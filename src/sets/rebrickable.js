@@ -1,4 +1,5 @@
 import { setSearchParams } from './filters.js'
+import { instructionTheme, matchesInstructionTheme } from './instruction-theme.js'
 import { knownBooks, validateSet } from './data.js?v=browser-recognition'
 const endpoint = '/api/rebrickable/'
 let enabled = false
@@ -20,11 +21,15 @@ async function request(path, signal) {
   return response.json()
 }
 export async function loadSetPage(query, signal, next, filters) {
-  const params = setSearchParams(query, filters)
-  const data = await request(next ?? `lego/sets/?${params}`, signal)
+  const selected=instructionTheme(filters?.themeId)
+  const params = setSearchParams(query, {...filters,themeId:selected})
+  const path=new URL(next ?? `lego/sets/?${params}`,new URL(endpoint,location.origin))
+  if(path.origin!==location.origin||path.pathname!==endpoint+'lego/sets/')throw Error('invalid-page')
+  path.searchParams.set('theme_id',selected)
+  const data = await request(path.href, signal)
   return {
     next: data.next ?? null,
-    items: data.results.map((set) => ({
+    items: data.results.filter(set=>matchesInstructionTheme(set.theme_id,selected)).map((set) => ({
       number: set.set_num,
       name: set.name,
       year: set.year,
