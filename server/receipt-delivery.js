@@ -1,4 +1,5 @@
 import {sendPostbox} from './mail.js'
+import {receiptTemplate} from './mail-templates.js'
 
 export const validNpdReceiptUrl=value=>typeof value==='string'&&!/[\r\n]/.test(value)&&/^https:\/\/lknpd\.nalog\.ru\/api\/v1\/receipt\/[0-9]{12}\/[A-Za-z0-9_-]{1,80}\/print$/.test(value)
 
@@ -7,9 +8,7 @@ export function createReceiptMailer(env=process.env,transport=sendPostbox){
  if(!username||!password||!from)return null
  return async(order)=>{
   if(!validNpdReceiptUrl(order.receipt_url))throw Error('invalid_receipt_url')
-  const num='BL-'+String(order.order_number).padStart(6,'0')
-  await transport({username,password,from,to:order.email,subject:'BrickLab 3D — чек НПД '+num,
-   text:['Спасибо за покупку в BrickLab 3D!','Заказ: '+num,'Товар: '+order.title,'Сумма: '+(Number(order.amount_kopecks)/100).toFixed(2)+' ₽','Чек ФНС: '+order.receipt_url,'Чек сформирован в «Мой налог». Если у вас есть вопросы, обратитесь в поддержку через сайт.'].join('\n')})
+  await transport({username,password,from,to:order.email,...receiptTemplate(order)})
  }
 }
 
