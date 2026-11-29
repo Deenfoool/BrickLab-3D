@@ -26,6 +26,29 @@ BEGIN
  END;
 END $$;
 INSERT INTO bricklab.admin_accounts(user_id) VALUES ('10000000-0000-4000-8000-000000000002');
+-- Buyer emails enqueue independently of Telegram; no historical or test mail.
+UPDATE bricklab.users SET email_verified_at=now() WHERE id='10000000-0000-4000-8000-000000000001';
+UPDATE bricklab.commerce_orders SET offer_version=repeat('a',64),accepted_at=now()
+ WHERE id='20000000-0000-4000-8000-000000000001';
+INSERT INTO bricklab.commerce_orders(id,user_id,sku,title,amount_kopecks,provider,environment,status,payment_id,paid_at,offer_version,accepted_at)
+ VALUES ('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','slots-20','Sandbox',9900,'yookassa','test','succeeded','test-fixture-c',now(),repeat('a',64),now());
+INSERT INTO bricklab.commerce_events(order_id,event) VALUES
+ ('20000000-0000-4000-8000-000000000001','succeeded'),
+ ('20000000-0000-4000-8000-000000000002','succeeded'),
+ ('20000000-0000-4000-8000-000000000003','succeeded') ON CONFLICT DO NOTHING;
+SET LOCAL ROLE bricklab_app;
+DO $mail$
+DECLARE n bigint; target bigint;
+BEGIN
+ IF has_table_privilege(current_user,'bricklab.commerce_customer_mail','SELECT,INSERT,UPDATE,DELETE') THEN RAISE EXCEPTION 'customer mail table exposed'; END IF;
+ SELECT count(*),min(event_id) INTO n,target FROM bricklab.commerce_claim_customer_mail();
+ IF n<>1 THEN RAISE EXCEPTION 'customer mail live/verified/approved filtering failed'; END IF;
+ IF (SELECT count(*) FROM bricklab.commerce_claim_customer_mail())<>0 THEN RAISE EXCEPTION 'customer mail lease failed'; END IF;
+ IF NOT bricklab.commerce_ack_customer_mail(target) THEN RAISE EXCEPTION 'customer mail ack failed'; END IF;
+ IF bricklab.commerce_ack_customer_mail(target) THEN RAISE EXCEPTION 'duplicate customer mail ack accepted'; END IF;
+END $mail$;
+RESET ROLE;
+DELETE FROM bricklab.commerce_orders WHERE id='20000000-0000-4000-8000-000000000003';
 SET LOCAL ROLE bricklab_app;
 DO $audit$
 DECLARE day date:=(now() AT TIME ZONE 'Europe/Moscow')::date;
