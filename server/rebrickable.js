@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { instructionTheme, matchesInstructionTheme } from '../src/sets/instruction-theme.js'
 const upstream = 'https://rebrickable.com'
 const prefix = '/api/rebrickable/'
 const pathPattern = /^lego\/sets\/(?:[A-Za-z0-9-]{1,40}\/(?:parts\/)?)?$/
@@ -18,6 +19,7 @@ function target(path, params) {
     } else return null
     url.searchParams.set(k,v)
   }
+  if(path==='lego/sets/')url.searchParams.set('theme_id',instructionTheme(url.searchParams.get('theme_id')))
   url.searchParams.sort()
   return url
 }
@@ -26,6 +28,7 @@ function nextPage(value, current) {
   const u = new URL(value,current)
   if(u.origin!==upstream || u.pathname!==current.pathname) throw Error('invalid-pagination')
   u.searchParams.delete('key')
+  if(current.pathname==='/api/v3/lego/sets/')u.searchParams.set('theme_id',current.searchParams.get('theme_id'))
   const safe=target(u.pathname.slice('/api/v3/'.length),u.searchParams)
   if(!safe) throw Error('invalid-pagination')
   return prefix+safe.pathname.slice('/api/v3/'.length)+safe.search
@@ -81,6 +84,10 @@ export function createRebrickableHandler({apiKey='',fetcher=globalThis.fetch,spa
       }
       const data=await limitedJson(r)
       if(!data||typeof data!=='object'||Array.isArray(data))throw Error('invalid-response')
+      if(url.pathname==='/api/v3/lego/sets/'){
+        if(!Array.isArray(data.results))throw Error('invalid-response')
+        data.results=data.results.filter(set=>matchesInstructionTheme(set?.theme_id,url.searchParams.get('theme_id')))
+      }
       if(Object.hasOwn(data,'next'))data.next=nextPage(data.next,url)
       if(Object.hasOwn(data,'previous'))delete data.previous
       const body=JSON.stringify(data)
