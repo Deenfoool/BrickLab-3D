@@ -3,6 +3,7 @@ import {createPaymentsHandler,paymentConfig} from './payments.js'
 import {createYookassaAdapter} from './yookassa.js'
 import {startTestPaymentReconciliation} from './payment-reconciliation.js'
 import {startCommerceTelegram} from './commerce-telegram.js'
+import {startCommerceMail} from './commerce-mail.js'
 import {startReceiptDelivery,createReceiptMailer} from './receipt-delivery.js'
 import {createInstructionRegions} from './instruction-regions.js'
 import {loadInstructionPolicy} from './instruction-access.js'
@@ -27,7 +28,7 @@ import { createCommunityHandler } from './community.js'
 const host = process.env.HOST || '0.0.0.0'
 const port = Number(process.env.PORT || 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer from 1 to 65535')
-let hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery
+let hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
 if (process.env.PGPASSWORD) {
   const { connectAuthStore } = await import('./db/auth-store.js')
   store = connectAuthStore()
@@ -64,6 +65,7 @@ if (process.env.PGPASSWORD) {
     liveReconciliation=startTestPaymentReconciliation({store,adapter:liveYookassa,environment:'live'})
     telegram=startCommerceTelegram({store})
     receiptDelivery=startReceiptDelivery({store,mailer:receiptMailer})
+    commerceMail=startCommerceMail({store})
     cleanup = setInterval(() => store.cleanup().catch(error => console.error('Session cleanup failed:', error.code || error.name)), 3600_000).unref()
   } catch (error) {
     await store.close()
@@ -79,11 +81,11 @@ const server = createBrickLabServer({ root, discovery, searchConfig:seoConfig(pr
 server.on('error', async error => {
   console.error('Unable to start BrickLab:', error.message)
   clearInterval(cleanup)
-  await Promise.all([reconciliation?.stop(),liveReconciliation?.stop(),telegram?.stop(),receiptDelivery?.stop()])
+  await Promise.all([reconciliation?.stop(),liveReconciliation?.stop(),telegram?.stop(),receiptDelivery?.stop(),commerceMail?.stop()])
   await store?.close()
   process.exitCode = 1
 })
-server.listen(port, host, () => {console.log(`BrickLab listening on ${host}:${port}`);reconciliation?.tick();liveReconciliation?.tick();telegram?.tick();receiptDelivery?.tick()})
+server.listen(port, host, () => {console.log(`BrickLab listening on ${host}:${port}`);reconciliation?.tick();liveReconciliation?.tick();telegram?.tick();receiptDelivery?.tick();commerceMail?.tick()})
 let stopping = false
 function shutdown() {
   if (stopping) return
@@ -93,7 +95,7 @@ function shutdown() {
   server.close(async error => {
     clearTimeout(timeout)
     await instructionFetch.close()
-    await Promise.all([reconciliation?.stop(),liveReconciliation?.stop(),telegram?.stop(),receiptDelivery?.stop()])
+    await Promise.all([reconciliation?.stop(),liveReconciliation?.stop(),telegram?.stop(),receiptDelivery?.stop(),commerceMail?.stop()])
     await store?.close()
     if (error) process.exitCode = 1
   })
