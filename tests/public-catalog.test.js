@@ -25,13 +25,14 @@ test('catalog limits routes and never forwards arbitrary parameters',async()=>{
 test('catalog authenticates upstream, rewrites pagination, caches repeated requests',async()=>{
   let n=0
   const h=createRebrickableHandler({apiKey:'private-test-key',spacing:0,fetcher:async(url,opts)=>{
-    n++;assert.equal(url.origin,'https://rebrickable.com');assert.equal(opts.headers.Authorization,'key private-test-key');assert.equal(opts.redirect,'error')
-    return Response.json({results:[],next:'https://rebrickable.com/api/v3/lego/sets/?page=2&key=private-test-key',previous:null})
+    n++;assert.equal(url.origin,'https://rebrickable.com');assert.equal(opts.headers.Authorization,'key private-test-key');assert.equal(opts.redirect,'error');assert.equal(url.searchParams.get('theme_id'),'1')
+    return Response.json({results:[{set_num:'8845-1',theme_id:1},{set_num:'non-technic-1',theme_id:52}],next:'https://rebrickable.com/api/v3/lego/sets/?page=2&key=private-test-key',previous:null})
   }})
   const p='/api/rebrickable/lego/sets/?page=1'
   const a=await call(h,p),b=await call(h,p)
   assert.equal(a.status,200);assert.equal(a.body,b.body);assert.equal(n,1)
-  assert.equal(JSON.parse(a.body).next,'/api/rebrickable/lego/sets/?page=2')
+  assert.equal(JSON.parse(a.body).next,'/api/rebrickable/lego/sets/?page=2&theme_id=1')
+  assert.deepEqual(JSON.parse(a.body).results.map(set=>set.set_num),['8845-1'])
   assert.ok(!a.body.includes('private-test-key'))
 })
 test('CSP reports log only the allowed directive',async()=>{
