@@ -1,0 +1,353 @@
+{
+  "parts": [
+    {
+      "id": "f0",
+      "design": "40490",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0.7071067811865476,
+        -0.7071067811865476,
+        0
+      ]
+    },
+    {
+      "id": "f1",
+      "design": "3673",
+      "position": [
+        0,
+        -40,
+        -10
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        -0.7071067811865476,
+        0
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "f2",
+      "design": "6558",
+      "position": [
+        0,
+        20,
+        -20
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0.7071067811865476,
+        0
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "f3",
+      "design": "6558",
+      "position": [
+        0,
+        40,
+        0
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0.7071067811865476,
+        0
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "f4",
+      "design": "6558",
+      "position": [
+        0,
+        60,
+        0
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0.7071067811865476,
+        0
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "f5",
+      "design": "41239",
+      "position": [
+        120,
+        -40,
+        -20.103801262194
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        0.5,
+        -0.5
+      ]
+    },
+    {
+      "id": "f6",
+      "design": "41239",
+      "position": [
+        120,
+        20,
+        -20.103801262194
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        0.5,
+        -0.5
+      ]
+    },
+    {
+      "id": "f7",
+      "design": "41239",
+      "position": [
+        120,
+        40,
+        -20.103801262194
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        0.5,
+        -0.5
+      ]
+    },
+    {
+      "id": "f8",
+      "design": "32278",
+      "position": [
+        120,
+        60,
+        -20.103801262194
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "f9",
+      "design": "32526p01",
+      "position": [
+        0,
+        -20,
+        -40.103801262194
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0,
+        -0.7071067811865476
+      ]
+    },
+    {
+      "id": "f10",
+      "design": "2477",
+      "position": [
+        40,
+        -20,
+        20
+      ],
+      "rotation": [
+        0.7071067811865476,
+        0,
+        0,
+        -0.7071067811865476
+      ],
+      "mirrored": true
+    }
+  ],
+  "connections": [
+    {
+      "shaft": {
+        "part": "f1",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f0",
+        "port": "shadow-078a52d5fd04"
+      },
+      "placement": {
+        "offset": 40,
+        "direction": -1,
+        "side": "end",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f1",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f5",
+        "port": "shadow-2e7d73523667"
+      },
+      "placement": {
+        "offset": 19.896198737806,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f2",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f0",
+        "port": "shadow-582837cd543e"
+      },
+      "placement": {
+        "offset": 0,
+        "direction": 1,
+        "side": "end",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f3",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f0",
+        "port": "shadow-be1f156a9c5d"
+      },
+      "placement": {
+        "offset": -20,
+        "direction": 1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f2",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f6",
+        "port": "shadow-2e7d73523667"
+      },
+      "placement": {
+        "offset": -20.103801262194,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f3",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f7",
+        "port": "shadow-2e7d73523667"
+      },
+      "placement": {
+        "offset": -40.103801262194,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f4",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f0",
+        "port": "shadow-14a5c8825943"
+      },
+      "placement": {
+        "offset": -20,
+        "direction": 1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f4",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f8",
+        "port": "bore-14"
+      },
+      "placement": {
+        "offset": -40.103801262194,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f2",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f9",
+        "port": "shadow-078a52d5fd04"
+      },
+      "placement": {
+        "offset": -40.103801262194,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "f4",
+        "port": "shaft"
+      },
+      "socket": {
+        "part": "f10",
+        "port": "shadow-1a3f880bd5a5"
+      },
+      "placement": {
+        "offset": 0,
+        "direction": 1,
+        "side": "end",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    }
+  ],
+  "fixed": [
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9"
+  ]
+}
