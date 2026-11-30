@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
-import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
+import { centeredOffset, connectionMode, evaluateInsertion, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 
 import { actuatorOffset, actuatorPhase, isRodPort } from '../mechanics/actuators.js'
 
@@ -92,6 +92,23 @@ export function candidateOffsets(shaft, socket, direction, side, depth) {
   for (const section of socket.sections) femaleEnds.push(femaleEnds.at(-1) + section.length)
   for (const f of femaleEnds) for (const m of maleEnds) points.push(f - m)
   return [...new Set(points)].map(offset => offset + depth)
+}
+
+// Capture a near-nominal pin seat in local connector coordinates, never on a
+// global grid. A deliberate free position outside the small capture band is
+// unchanged. Sliding axles, actuators, hinges and special connectors are excluded.
+export const pinSeatCapture = .25
+export function preferredPinOffset(male, female, direction, side, offset) {
+  if (!Number.isFinite(offset) || !['pin','friction-pin'].includes(male?.role) ||
+      female?.role !== 'bearing' || !female.openings.includes(side)) return offset
+  const mode = connectionMode(male, female)
+  if (!mode || mode.translation || mode.anchor || mode.axialRange) return offset
+  const near = candidateOffsets(male, female, direction, side, 0)
+    .filter(value => Math.abs(value - offset) <= pinSeatCapture &&
+      evaluateInsertion(male, female, { offset: value, direction, side }, { seated: true }).ok)
+    .sort((a,b) => Math.abs(a-offset)-Math.abs(b-offset))
+  if (!near.length || (near.length > 1 && Math.abs(Math.abs(near[0]-offset)-Math.abs(near[1]-offset)) < 1e-6)) return offset
+  return near[0]
 }
 
 // Find the actual offset and roll of a connection after a manual transform.
