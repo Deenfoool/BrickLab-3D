@@ -1,6 +1,7 @@
 import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-seats-2'
 import {createAssembly} from './model.js?v=precision-inspector-3'
-import {repairConnectorSeats} from './scene-snap.js?v=precision-inspector-3'
+import {repairConnectorSeats} from './scene-snap.js?v=precision-final-1'
+import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
 export function precisionIssueKinds(issue){
   const kinds=[]
@@ -33,11 +34,14 @@ export function previewPrecisionRepair(parts,links,{belts=[],fixed=new Set(),hid
   return {before,after,result,moved,resolved,safe,applicable:safe&&moved.length>0&&resolved.size>0}
 }
 
-export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],valid,onLocate,onApply}){
+export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],valid,onLocate,onApply}){
   if(signal.aborted||d.querySelector('dialog[open]'))return
   const ru=language==='ru',tr=(r,e)=>ru?r:e
   const report=auditPrecision(parts,links,{hidden})
   const byId=new Map(parts.map(p=>[p.id,p]))
+  const graph=inspectConstraintGraph(parts.filter(p=>!hidden.has(p.id)),links,report)
+  const loops=graph.filter(g=>g.loops>0)
+  const diagnostics=inspectRejectedConnections(parts,links,rejectedConnections,{belts,hidden}).filter(i=>i.reason!=='already-restored')
   const make=(tag,cls,txt)=>{const n=d.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
   const btn=(txt,fn,cls)=>{const b=make('button',cls,txt);b.type='button';b.addEventListener('click',fn);return b}
   const fmt=n=>n===0?'0':n<.001?n.toFixed(6):n.toFixed(3)
@@ -58,6 +62,38 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     [tr('Макс. угловое','Max angular'),fmt(Math.max(report.maxAngle,report.maxRoll)*180/Math.PI)+'°']
   ]){const tile=make('div','precision-stat');tile.append(make('small','',label),make('strong','',String(value)));stats.append(tile)}
   const coverage=make('p','precision-coverage',tr('Скрытые связи: ','Hidden links: ')+report.skipped+' · '+tr('Непроверенные: ','Unchecked: ')+report.unknown+' · '+tr('Отклонены при импорте: ','Rejected at import: ')+importIssues.length)
+  const structure=make('details','precision-extra')
+  structure.append(make('summary','',tr('Замкнутые конструкции','Closed structures')+' · '+loops.length))
+  structure.append(make('p','precision-note',tr('Цикл связей сам по себе не ошибка. Проверяются геометрические отклонения его компонента; свободные шарниры не блокируются.','A connection cycle is not itself an error. Deviations are measured within its component; free joints are not locked.')))
+  for(const g of loops.slice(0,30)){
+    const row=make('div','precision-extra-row')
+    row.append(make('span','',tr('Деталей: ','Parts: ')+g.partIds.length+' · '+tr('Независимых циклов: ','Independent cycles: ')+g.loops+' · '+tr('Отклонений в компоненте: ','Component deviations: ')+g.deviations),
+      btn(tr('Найти','Locate'),()=>{if(!valid())return;dialog.close();onLocate(g.partIds)}))
+    structure.append(row)
+  }
+  if(loops.length>30)structure.append(make('p','precision-note',tr('Первые 30 компонентов; остальные в отчёте.','First 30 components; remaining in report.')))
+  const recovery=make('details','precision-extra')
+  recovery.append(make('summary','',tr('Отклонённые связи импорта','Rejected import connections')+' · '+diagnostics.length))
+  recovery.append(make('p','precision-note',tr('Восстанавливаются только связи исходного файла с доступными портами. При неоднозначности или конфликте геометрия остаётся неизменной.','Only original file connections with available ports can be restored. Ambiguity or conflict leaves geometry unchanged.')))
+  const reasonLabels={
+    'invalid-endpoint':tr('Нет детали или порта','Missing part or port'),
+    'hidden-endpoint':tr('Деталь скрыта','Hidden part'),
+    'invalid-placement':tr('Некорректная запись','Invalid placement'),
+    'non-coaxial-ports':tr('Оси не совпадают','Non-coaxial ports'),
+    'placement-pose-mismatch':tr('Глубина или направление не совпадают','Placement mismatch'),
+    'invalid-rotation':tr('Несовместимый поворот','Invalid rotation'),
+    'socket-occupied':tr('Отверстие занято','Socket occupied'),
+    'shaft-occupied':tr('Участок оси занят','Shaft occupied'),
+    'incompatible-family':tr('Несовместимые типы портов','Incompatible connector families'),
+    'profile-interference':tr('Несовместимые профили','Profile interference'),
+    'exact-candidate':tr('Подходит без перемещения','Fits without movement')
+  }
+  for(const i of diagnostics.slice(0,50)){
+    const row=make('div','precision-extra-row')
+    row.append(make('span','',String(i.shaft?.part??'—')+' / '+String(i.shaft?.port??'—')+' → '+String(i.socket?.part??'—')+' / '+String(i.socket?.port??'—')+' · '+(reasonLabels[i.reason]??i.reason)),
+      btn(tr('Найти','Locate'),()=>{const ids=[i.shaft?.part,i.socket?.part].filter(id=>byId.has(id)&&!hidden.has(id));if(!valid()||!ids.length)return;dialog.close();onLocate(ids)}))
+    recovery.append(row)
+  }
   const controls=make('div','precision-controls')
   const search=make('input');search.type='search';search.placeholder=tr('Артикул, ID детали или порт','Design, part ID or port');search.setAttribute('aria-label',search.placeholder)
   const filter=make('select');filter.setAttribute('aria-label',tr('Тип отклонения','Deviation type'))
@@ -74,11 +110,13 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   const preview=btn(tr('Рассчитать исправления','Preview corrections'),calculate,'precision-primary')
   const apply=btn(tr('Применить исправления','Apply corrections'),applyPlan,'precision-primary');apply.hidden=true
   const exportBtn=btn(tr('Скачать отчёт','Export report'),exportReport)
-  actions.append(exportBtn,preview,apply)
+  const recover=btn(tr('Рассчитать восстановление','Preview import recovery'),calculateRecovery)
+  recover.hidden=!diagnostics.length
+  actions.append(exportBtn,recover,preview,apply)
   const warning=make('p','precision-note',tr('Проверяются соединительные порты, не пересечения поверхностей. Автоисправление ограничено проверенными посадками пинов, осей, втулок и System.','Checks connector ports, not surface collisions. Automatic repair is limited to supported pin, axle, bush and System seats.'))
   footer.append(status,actions,warning)
-  dialog.append(header,intro,stats,coverage,controls,summary,list,footer)
-  let plan=null,limit=50
+  dialog.append(header,intro,stats,coverage,structure,recovery,controls,summary,list,footer)
+  let plan=null,importPlan=null,limit=50
   function redraw(){
     const q=search.value.trim().toLowerCase(),kind=filter.value
     const filtered=report.issues.filter(i=>{
@@ -108,6 +146,8 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   function calculate(){
     if(!valid()){status.textContent=tr('Сборка изменилась. Открой проверку заново.','Model changed. Reopen inspection.');return}
     try{
+      importPlan=null
+      apply.textContent=tr('Применить исправления','Apply corrections')
       plan=previewPrecisionRepair(parts,links,{belts,fixed,hidden})
       filter.options[4].disabled=!plan.applicable
       if(!plan.applicable&&filter.value==='repairable')filter.value='all'
@@ -116,13 +156,25 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       redraw()
     }catch(error){console.error(error);plan=null;apply.hidden=true;filter.options[4].disabled=true;filter.value='all';status.textContent=tr('Расчёт не выполнен. Сборка не изменена.','Calculation failed. Model unchanged.');redraw()}
   }
+  function calculateRecovery(){
+    if(!valid())return
+    plan=null;filter.options[4].disabled=true;filter.value='all';apply.hidden=true
+    try{
+      importPlan=previewImportRecovery(parts,links,rejectedConnections,{belts,fixed,hidden})
+      apply.hidden=!importPlan.applicable
+      apply.textContent=tr('Восстановить связи','Restore connections')
+      status.textContent=importPlan.applicable?tr('Будет восстановлено связей: ','Connections to restore: ')+importPlan.restored+' · '+tr('Деталей переместится: ','Parts moved: ')+importPlan.moved:tr('Безопасный план восстановления не найден. Сборка не изменена.','No validated recovery plan. Model unchanged.')
+    }catch(error){console.error(error);importPlan=null;status.textContent=tr('Расчёт восстановления не выполнен.','Recovery calculation failed.')}
+    redraw()
+  }
   function applyPlan(){
-    if(!plan?.applicable||!valid()){apply.hidden=true;status.textContent=tr('План устарел. Открой проверку заново.','Plan expired. Reopen inspection.');return}
-    if(onApply(plan.result))dialog.close()
+    const active=importPlan??plan
+    if(!active?.applicable||!valid()){apply.hidden=true;status.textContent=tr('План устарел. Открой проверку заново.','Plan expired. Reopen inspection.');return}
+    if(onApply(active.result))dialog.close()
     else{apply.hidden=true;status.textContent=tr('Исправления не применены. Сборка не изменена.','Corrections not applied. Model unchanged.')}
   }
   function exportReport(){
-    const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,rejectedImportRecords:importIssues,
+    const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,rejectedImportRecords:importIssues,graph,importDiagnostics:diagnostics,importRecovery:importPlan?{restored:importPlan.restored,moved:importPlan.moved,applicable:importPlan.applicable}:null,
       preview:plan?{safe:plan.safe,applicable:plan.applicable,movedPartIds:plan.moved.map(p=>p.id),after:plan.after}:null}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
     const a=make('a');a.href=url;a.download='bricklab-precision-report.json';d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
