@@ -312,3 +312,68 @@ test('precision inspector cannot apply an empty or locked repair plan',()=>{
   assert.equal(previewPrecisionRepair([first,exact],[link]).applicable,false)
   assert.equal(previewPrecisionRepair([],[]).applicable,false)
 })
+
+test('System repair aligns both studs and quarter-turn orientation without moving the base',()=>{
+  const base=brick('base',[0,0,0]),top=brick('top',[0,-24,0])
+  const links=connectAligned(createAssembly([base,top],[]),[top],[base])
+  assert.equal(links.length,2)
+  const drift={...top,position:[.14,-24.02,0],rotation:axisTurn([0,1,0],.1).toArray()}
+  const plan=previewPrecisionRepair([base,drift],links,{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.before.issues.length,2)
+  assert.ok(plan.before.maxRoll>0)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.result.parts[0],base)
+  assert.ok(precisionSamePose(plan.result.parts[1],top))
+  assert.equal(plan.result.links.length,2)
+})
+
+test('ordinary bush repair corrects keyed roll without rounding arbitrary axial depth',()=>{
+  const bush={...brick('bush',[0,0,0]),design:'3713'}
+  const axle={...brick('axle',[0,0,0]),design:'3705'}
+  const male=portsFor(axle.design).find(p=>p.gender==='M')
+  const female=portsFor(bush.design).find(p=>p.gender==='F')
+  const exact={...axle,...joinedPose(axle,male,bush,female,{offset:-20.14,direction:1,roll:0,keyStep:Math.PI/2})}
+  const links=connectAligned(createAssembly([bush,exact],[]),[exact],[bush])
+  assert.equal(links.length,1)
+  const drift={...exact,rotation:axisTurn(female.axis,.1).multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const plan=previewPrecisionRepair([bush,drift],links,{fixed:new Set([bush.id])})
+  assert.equal(plan.applicable,true)
+  assert.ok(plan.before.maxRoll>0)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(Math.abs(plan.result.links[0].placement.offset+20.14)<1e-8)
+})
+
+test('sliding axle retains its measured axial position and free rotation during correction',()=>{
+  const base=brick('base',[0,0,0]),axle={...brick('axle',[0,0,0]),design:'3705'}
+  const male=portsFor(axle.design).find(p=>p.id==='shaft')
+  const female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...axle,...joinedPose(axle,male,base,female,{offset:-20.14,direction:1,roll:.37})}
+  const links=connectAligned(createAssembly([base,exact],[]),[exact],[base])
+  assert.equal(links.length,1)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const plan=previewPrecisionRepair([base,drift],links,{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(precisionSamePose(plan.result.parts[1],exact))
+  assert.ok(Math.abs(plan.result.links[0].placement.offset+20.14)<1e-8)
+  const fit=createAssembly(plan.result.parts,plan.result.links).connections[0].fit
+  assert.ok(fit.motion.travel[1]-fit.motion.travel[0]>0)
+  assert.equal(fit.motion.rotation,'continuous')
+})
+
+test('snap hysteresis retains a nearby target, releases stale depth and prefers supported seats',async()=>{
+  const {chooseSnapCandidate}=await import('../src/editor/snap.js')
+  const pose={position:[0,0,0],rotation:[0,0,0,1]}
+  const a={key:'a',pose,fit:{},distance:10,depth:10,shift:1,contactCount:1}
+  const b={...a,key:'b',distance:11,depth:11,shift:1.2}
+  assert.equal(chooseSnapCandidate([a,b],b),b)
+  assert.equal(chooseSnapCandidate([a,b],b,{cycle:true}),a)
+  assert.equal(chooseSnapCandidate([a,{...b,depth:20}],b),a)
+  const stronger={...a,contactCount:3}
+  assert.equal(chooseSnapCandidate([stronger,b],b),stronger)
+  const blocked={key:'b',distance:0,failure:'occupied'}
+  assert.equal(chooseSnapCandidate([a,blocked],b),a)
+  assert.equal(chooseSnapCandidate([],a),null)
+  assert.equal(chooseSnapCandidate([a,b],b,{gizmo:true}),b)
+})
