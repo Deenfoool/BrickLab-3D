@@ -17,7 +17,11 @@ const framePart=p=>{
   const ports=portsFor(p.design).filter(q=>!q.legacy)
   if(ports.some(q=>q.gender==='M'))return false
   const holes=ports.filter(q=>['bearing','key','blind-key'].includes(q.role))
-  return holes.some((a,i)=>holes.slice(i+1).some(b=>v(a.start).distanceTo(v(b.start))>=19.99))
+  return holes.some((a,i)=>holes.slice(i+1).some(b=>{
+    const u=v(a.axis).normalize(),w=v(b.axis).normalize(),d=v(b.start).sub(v(a.start))
+    // Opposite blind holes on one coaxial coupling are not a frame.
+    return !nearParallel(u,w)||d.cross(u).length()>=19.99
+  }))
 }
 function canonical(axis){
   const u=axis.clone().normalize()
@@ -131,7 +135,7 @@ export function previewFrameAlignment(parts,links,{belts=[],fixed=new Set(),hidd
       current=plan.result.parts;currentLinks=plan.result.links;report=after
       entry.reason=null;entry.moved=plan.moved.length
       for(const p of plan.moved)protectedIds.add(p.id)
-      for(const i of issues)preserveSeats.add(i.key)
+      for(const i of issues){preserveSeats.add(i.key);protectedIds.add(i.shaft.part);protectedIds.add(i.socket.part)}
       attempted.clear()
       break
     }
