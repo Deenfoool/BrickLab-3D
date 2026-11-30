@@ -6,6 +6,8 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { candidateOffsets, joinedPose, preferredPinOffset, samePose, worldPort } from './placement.js?v=linear-actuator-1'
 
+import { independentContactCount } from './precision.js?v=precision-seats-2'
+
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
 const pinPitch = 20
@@ -377,10 +379,17 @@ export function nearbyConnections(context) {
     // q and -q describe the same orientation. Ignore roundoff between coincident seats.
     const sign = Math.sign(rotation.find(value => Math.abs(value) > 1e-6))
     const poseKey = [...position, ...rotation.map(value => sign * value)].map(value => Math.round(value * 1e4)).join(',')
-    if (!contacts.has(poseKey)) contacts.set(poseKey, new Set())
-    const ownPort = candidate.shaft.part === moving.id ? candidate.shaft.port : candidate.socket.port
-    candidate.contacts = contacts.get(poseKey)
-    candidate.contacts.add(ownPort)
+    if (!contacts.has(poseKey)) contacts.set(poseKey, { evidence: [], candidates: [] })
+    const group=contacts.get(poseKey)
+    const male=candidate.shaft.part===moving.id
+    const own=male?candidate.shaft:candidate.socket
+    const target=male?candidate.socket:candidate.shaft
+    group.evidence.push({movingPort:JSON.stringify([own.part,own.port]),fixedPort:JSON.stringify([target.part,target.port])})
+    group.candidates.push(candidate)
+  }
+  for(const {evidence,candidates:group} of contacts.values()){
+    const support=independentContactCount(evidence)
+    for(const candidate of group)candidate.contactCount=support
   }
   for (const candidate of candidates) {
     // Give depth a vote only within a narrow band around the pointer.
@@ -389,7 +398,7 @@ export function nearbyConnections(context) {
   candidates.sort((a, b) =>
     Number(Boolean(b.pose)) - Number(Boolean(a.pose)) ||
     Math.floor(a.distance / 2) - Math.floor(b.distance / 2) ||
-    Math.floor(a.depth / 2) - Math.floor(b.depth / 2) || (b.contacts?.size ?? 0) - (a.contacts?.size ?? 0) ||
+    Math.floor(a.depth / 2) - Math.floor(b.depth / 2) || (b.contactCount ?? 0) - (a.contactCount ?? 0) ||
     a.depth - b.depth || a.distance - b.distance || (a.turn ?? 0) - (b.turn ?? 0) || a.key.localeCompare(b.key))
   // Multiple samples of one sliding seat must occupy only one Tab slot.
   const seen = new Set()
