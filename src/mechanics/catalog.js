@@ -9,6 +9,8 @@ import tiles from '../../catalog/system-tile-connectors.json' with { type: 'json
 import buggyParts from '../../catalog/dune-buggy-parts.json?v=rotation' with { type: 'json' }
 import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'json' }
 
+import { linearActuators, actuatorMounts } from './actuators.js'
+
 export { technic }
 
 const support = { ...engineParts, ...buggyParts }
@@ -89,9 +91,25 @@ export function portsFor(design) {
       ...(suspensionPorts[design] && /:(?:fake-)?spring-[01]$/.test(catalog.definitions[type].group ?? '') && { legacy: true }),
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
+    if (linearActuators[design]) {
+      const input=supported.find(port=>port.id===linearActuators[design].inputPort)
+      if(input)input.actuatorInput=true
+      supported.push(shockPort('actuator-housing-seat','actuator-housing','M',[0,0,0],[0,0,1],
+        {group:'large-actuator-mount',reference:[0,1,0]}))
+    }
+    if (actuatorMounts.has(design)) supported.push(shockPort('actuator-bracket-seat','actuator-mount','F',[0,0,0],[0,0,1],
+      {group:'large-actuator-mount',reference:[0,1,0]}))
     if (design === '88738' && profileDesign === '18938') {
       const gear = supported.find(port => port.role === 'gear')
       gear.sections = gear.sections.map(section => ({ ...section, length: 15 }))
+    }
+    // Single bevel pitch datums, measured from the LDraw tapered tooth bands.
+    if (design === '6589' || design === '87407') {
+      const small=design==='6589', teeth=small?12:20
+      supported.push({id:'bevel-teeth',role:'gear',gender:'M',openings:[],
+        start:[0,0,(small?2:-4.5)-3.5],axis:[0,0,1],
+        sections:[{shape:'G',radius:1.25*teeth,length:7,teeth}],
+        bevelFace:small?1:-1})
     }
     if (design === '69778' || design === '69779') {
       // Both LDraw tooth subparts span Z=-4.75…4.75 around the existing axle bore.
@@ -172,9 +190,11 @@ export const rotationPort = ports => ports.find(port => port.role === 'gear') ??
   ports.find(port => port.role === 'rim-seat' || port.role === 'tyre-seat') ?? ports[0]
 
 export function gearAt(part, design, center, axis) {
-  const section = portsFor(design).find(port => port.role === 'gear')?.sections[0]
+  const port = portsFor(design).find(port => port.role === 'gear')
+  const section=port?.sections[0]
   if (!section) throw new Error(`Design has no supported spur gear: ${design}`)
   return { part, center, axis, teeth: section.teeth, radius: section.radius, width: section.length,
+    ...(port.bevelFace&&{bevelFace:port.bevelFace}),
     ...(['94925', '18946', '69778', '69779'].includes(design) && { pressureAngle: Math.PI / 9 }) }
 }
 

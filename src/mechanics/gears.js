@@ -7,6 +7,7 @@ const MODULE_TOLERANCE = 0.001
 // Kinebrick and Sim Studio both detect spur meshes from axis, width and pitch geometry.
 // The ratio here is signed in the two supplied local axis conventions.
 export function evaluateSpurMesh(a, b) {
+  if(a.bevelFace||b.bevelFace)return {ok:false,reason:'single-bevel-profile'}
   const axisA = unit(a.axis)
   const axisB = unit(b.axis)
   if (!axisA || !axisB || !isVector(a.center) || !isVector(b.center)) {
@@ -41,4 +42,24 @@ export function evaluateSpurMesh(a, b) {
     if (flank(a) + flank(b) - tangent < Math.PI * module * cosine) return { ok: false, reason: 'pitch-distance' }
   }
   return { ok: true, ratio: -Math.sign(alignment) * a.teeth / b.teeth }
+}
+
+// Orthogonal, intersecting axes with two opposed conical pitch surfaces.
+export function evaluateBevelMesh(a,b){
+  const u=unit(a.axis),v=unit(b.axis)
+  if(!u||!v||!isVector(a.center)||!isVector(b.center))return {ok:false,reason:'invalid-gear-pose'}
+  if(![a,b].every(g=>[1,-1].includes(g.bevelFace)&&Number.isSafeInteger(g.teeth)&&g.teeth>0&&Number.isFinite(g.radius)&&g.radius>0))return {ok:false,reason:'unsupported-bevel-profile'}
+  if(Math.abs(2*a.radius/a.teeth-2*b.radius/b.teeth)>MODULE_TOLERANCE)return {ok:false,reason:'tooth-pitch'}
+  const alignment=dot(u,v)
+  if(Math.abs(alignment)>.025)return {ok:false,reason:'non-orthogonal-bevel-axes'}
+  const d=subtract(b.center,a.center),du=dot(d,u),dv=dot(d,v),den=1-alignment*alignment
+  const t=(du-alignment*dv)/den, q=(alignment*du-dv)/den
+  const gap=length(subtract(subtract(d,scale(u,t)),scale(v,-q)))
+  if(gap>.75)return {ok:false,reason:'skew-bevel-axes'}
+  if(t*a.bevelFace<=0||q*b.bevelFace<=0)return {ok:false,reason:'opposed-bevel-faces'}
+  if(Math.abs(Math.abs(t)-b.radius)>1.75||Math.abs(Math.abs(q)-a.radius)>1.75)return {ok:false,reason:'bevel-pitch-distance'}
+  return {ok:true,ratio:-a.bevelFace*b.bevelFace*a.teeth/b.teeth,kind:'bevel'}
+}
+export function evaluateGearMesh(a,b){
+  return a.bevelFace||b.bevelFace?evaluateBevelMesh(a,b):evaluateSpurMesh(a,b)
 }
