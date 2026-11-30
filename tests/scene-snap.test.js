@@ -379,3 +379,14 @@ test('snap hysteresis retains a nearby target, releases stale depth and prefers 
   assert.equal(chooseSnapCandidate([],a),null)
   assert.equal(chooseSnapCandidate([a,b],b,{gizmo:true}),b)
 })
+
+test('nominal pin seat lookup distinguishes an exact seat from an unsupported depth',async()=>{
+  const {nominalPinSeat,precisionSeatOffset}=await import('../src/editor/placement.js')
+  const male=portsFor('2780').find(p=>p.id==='shaft')
+  const female=portsFor('3700').find(p=>p.id==='bore')
+  assert.equal(nominalPinSeat(male,female,1,'start',-20),-20)
+  assert.equal(nominalPinSeat(male,female,1,'start',-20.4),null)
+  const stud=portsFor('3700').find(p=>p.id==='stud-left')
+  const anti=portsFor('3700').find(p=>p.id==='anti-stud-left')
+  assert.equal(precisionSeatOffset(stud,anti,1,'start',.14),0)
+})
