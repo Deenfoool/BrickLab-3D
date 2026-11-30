@@ -4,7 +4,7 @@ import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=precision-seats-4'
 
 import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=precision-seats-2'
 
@@ -505,7 +505,7 @@ export function chooseSnapCandidate(options,previous,{cycle=false,gizmo=false}={
   const first=options[0]
   if(!first)return null
   const index=options.findIndex(option=>option.key===previous?.key)
-  if(cycle)return options[(index+1)%options.length]
+  if(cycle)return {...options[(index+1)%options.length],manualSnap:true}
   const sticky=options[index]
   if(!sticky)return first
   if(Boolean(sticky.pose)!==Boolean(first.pose)||
@@ -513,6 +513,8 @@ export function chooseSnapCandidate(options,previous,{cycle=false,gizmo=false}={
   if(gizmo&&Boolean(sticky.pinSeat)!==Boolean(first.pinSeat))return first
   const delta=gizmo?sticky.shift-first.shift:sticky.distance-first.distance
   if(!Number.isFinite(delta)||delta>(gizmo?1.5:8))return first
+  // An explicit Tab choice stays selected inside the release band.
+  if(previous?.manualSnap)return {...sticky,manualSnap:true}
   // A substantially different depth is a different target, not cursor jitter.
   if(!gizmo&&Number.isFinite(sticky.depth)&&Number.isFinite(first.depth)&&sticky.depth>first.depth+4)return first
   // Multiple independent contacts win only when the stronger seat is nearby.
