@@ -1,18 +1,18 @@
 import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-seats-2'
 import {createAssembly} from './model.js?v=precision-inspector-3'
-import {repairPinSeats} from './scene-snap.js?v=precision-inspector-3'
+import {repairConnectorSeats} from './scene-snap.js?v=precision-inspector-3'
 
 export function precisionIssueKinds(issue){
   const kinds=[]
   if(issue.lateral>precisionLinear)kinds.push('lateral')
   if(Math.max(issue.axial,issue.seatError)>precisionLinear)kinds.push('axial')
-  if(issue.angle>precisionAngle||!issue.directionMatches)kinds.push('angle')
+  if(Math.max(issue.angle,issue.rollError??0)>precisionAngle||!issue.directionMatches)kinds.push('angle')
   return kinds
 }
 
 export function previewPrecisionRepair(parts,links,{belts=[],fixed=new Set(),hidden=new Set()}={}){
   const before=auditPrecision(parts,links,{hidden})
-  const result=repairPinSeats(parts,links,belts,fixed,hidden)
+  const result=repairConnectorSeats(parts,links,belts,fixed,hidden)
   const after=auditPrecision(result.parts,result.links,{hidden})
   const remaining=new Set(after.issues.map(connectionKey))
   const previous=new Set(before.issues.map(connectionKey))
@@ -22,7 +22,7 @@ export function previewPrecisionRepair(parts,links,{belts=[],fixed=new Set(),hid
   const worsened=after.issues.some(i=>{
     const old=oldIssues.get(connectionKey(i))
     return !old||i.lateral>old.lateral+1e-8||i.axial>old.axial+1e-8||
-      i.seatError>old.seatError+1e-8||i.angle>old.angle+1e-9||
+      i.seatError>old.seatError+1e-8||i.angle>old.angle+1e-9||(i.rollError??0)>(old.rollError??0)+1e-9||
       (old.directionMatches&&!i.directionMatches)
   })
   const checked=moved.length?createAssembly(result.parts,result.links,{belts}):null
@@ -55,7 +55,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     [tr('Проверено','Checked'),report.checked],
     [tr('Отклонения','Deviations'),report.issues.length],
     [tr('Макс. линейное','Max linear'),fmt(Math.max(report.maxAxial,report.maxLateral))+' LDU'],
-    [tr('Макс. угол осей','Max axis angle'),fmt(report.maxAngle*180/Math.PI)+'°']
+    [tr('Макс. угловое','Max angular'),fmt(Math.max(report.maxAngle,report.maxRoll)*180/Math.PI)+'°']
   ]){const tile=make('div','precision-stat');tile.append(make('small','',label),make('strong','',String(value)));stats.append(tile)}
   const coverage=make('p','precision-coverage',tr('Скрытые связи: ','Hidden links: ')+report.skipped+' · '+tr('Непроверенные: ','Unchecked: ')+report.unknown+' · '+tr('Отклонены при импорте: ','Rejected at import: ')+importIssues.length)
   const controls=make('div','precision-controls')
@@ -75,7 +75,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   const apply=btn(tr('Применить исправления','Apply corrections'),applyPlan,'precision-primary');apply.hidden=true
   const exportBtn=btn(tr('Скачать отчёт','Export report'),exportReport)
   actions.append(exportBtn,preview,apply)
-  const warning=make('p','precision-note',tr('Проверяются соединительные порты, не пересечения поверхностей. Автоисправление ограничено поддерживаемыми посадками пинов.','Checks connector ports, not surface collisions. Automatic repair is limited to supported pin seats.'))
+  const warning=make('p','precision-note',tr('Проверяются соединительные порты, не пересечения поверхностей. Автоисправление ограничено проверенными посадками пинов, осей, втулок и System.','Checks connector ports, not surface collisions. Automatic repair is limited to supported pin, axle, bush and System seats.'))
   footer.append(status,actions,warning)
   dialog.append(header,intro,stats,coverage,controls,summary,list,footer)
   let plan=null,limit=50
@@ -95,7 +95,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       top.append(make('strong','',i.shaftDesign+' ↔ '+i.socketDesign),btn(tr('Найти','Locate'),()=>{if(!valid())return;dialog.close();onLocate([i.shaft.part,i.socket.part].filter(id=>byId.has(id)))}))
       const names=make('p','precision-ports',i.shaft.part+' / '+i.shaft.port+' → '+i.socket.part+' / '+i.socket.port)
       const metrics=make('div','precision-metrics')
-      for(const [label,v] of [[tr('Поперечное','Lateral'),fmt(i.lateral)+' LDU'],[tr('Осевое','Axial'),fmt(Math.max(i.axial,i.seatError))+' LDU'],[tr('Угол','Angle'),fmt(i.angle*180/Math.PI)+'°']]){
+      for(const [label,v] of [[tr('Поперечное','Lateral'),fmt(i.lateral)+' LDU'],[tr('Осевое','Axial'),fmt(Math.max(i.axial,i.seatError))+' LDU'],[tr('Оси / поворот','Axes / twist'),fmt(i.angle*180/Math.PI)+'° / '+fmt((i.rollError??0)*180/Math.PI)+'°']]){
         const cell=make('div');cell.append(make('small','',label),make('span','',v));metrics.append(cell)
       }
       row.append(top,names,metrics)
