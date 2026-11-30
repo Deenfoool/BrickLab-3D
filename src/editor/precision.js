@@ -1,7 +1,7 @@
 import {Quaternion, Vector3} from 'three'
 import {connectionMode, portLength, evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
-import {joinedPose, preferredPinOffset, worldPort} from './placement.js?v=precision-seats-2'
+import {joinedPose, preferredPinOffset, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-seats-2'
 
 export const precisionLinear = .0001
 export const precisionAngle = 1e-6 // radians
@@ -29,6 +29,21 @@ export function portResidual(shaft,male,socket,female,placement) {
   const axial=Number.isFinite(placement?.offset)?Math.abs(offset-placement.offset):null
   return {offset,lateral,angle,direction,axial,
     directionMatches:placement?.direction===undefined||placement.direction===direction}
+}
+
+// Only conventional rigid stud seats and ordinary axle profiles are eligible.
+const ordinaryStud=(male,female)=>['stud:anti-stud','duplo-stud:duplo-anti-stud','stud-pin:hollow-stud'].includes(male?.role+':'+female?.role)
+const ordinaryAxle=(male,female)=>male?.role==='axle'&&['bearing','key','blind-key','bush'].includes(female?.role)&&!female.actuatorInput
+const ordinary=(male,female)=>!male?.legacy&&!female?.legacy&&Boolean(connectionMode(male,female))&&
+  (ordinaryStud(male,female)||ordinaryAxle(male,female))
+const angleDifference=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))
+
+export function keyedRollError(shaft,male,socket,female,placement){
+  if(!ordinary(male,female))return 0
+  const mode=connectionMode(male,female)
+  if(!['fixed','locked'].includes(mode.rotation))return 0
+  const roll=connectorRoll(shaft,male,socket,female)
+  return angleDifference(roll,Math.round(roll/(Math.PI/2))*Math.PI/2)
 }
 
 const isPin=(male,female)=>['pin','friction-pin'].includes(male?.role)&&female?.role==='bearing'&&
@@ -91,6 +106,74 @@ export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
     links:links.map(l=>updated.get(endpointKey(l))??l),replacements,updated}
 }
 
+// Correct ordinary stud/axle joints without changing the saved degree of
+// freedom. Prefer moving the less-connected part; never move both sides of
+// one constraint in the same pass. All incident links must be understood.
+export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set()){
+  const byId=new Map(parts.map(p=>[p.id,p])),order=new Map(parts.map((p,i)=>[p.id,i]))
+  const incident=new Map(),protectedIds=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
+  for(const l of links)for(const id of [l.shaft.part,l.socket.part]){
+    if(!incident.has(id))incident.set(id,[])
+    incident.get(id).push(l)
+  }
+  for(const p of parts)if(p.electric||portsFor(p.design).some(port=>port.role==='gear'||port.actuatorInput||port.shift!==undefined))protectedIds.add(p.id)
+  const replacements=new Map(),updated=new Map(),anchors=new Set()
+  const candidates=[...incident.keys()].sort((a,b)=>(incident.get(a).length-incident.get(b).length)||(order.get(b)-order.get(a)))
+  for(const id of candidates){
+    const moving=byId.get(id),edges=incident.get(id)
+    if(!moving||protectedIds.has(id)||anchors.has(id))continue
+    const constraints=[]
+    for(const link of edges){
+      const ownMale=link.shaft.part===id
+      const shaft=byId.get(link.shaft.part),socket=byId.get(link.socket.part)
+      const other=ownMale?socket:shaft
+      if(!shaft||!socket||!other||hidden.has(other.id)||replacements.has(other.id))break
+      const male=portsFor(shaft.design).find(p=>p.id===link.shaft.port)
+      const female=portsFor(socket.design).find(p=>p.id===link.socket.port)
+      const saved=link.placement
+      if(!ordinary(male,female)||!saved||!Number.isFinite(saved.offset)||
+        ![1,-1].includes(saved.direction)||!female.openings.includes(saved.side))break
+      const before=portResidual(shaft,male,socket,female,saved)
+      const roll=connectorRoll(shaft,male,socket,female)
+      const twist=keyedRollError(shaft,male,socket,female,saved)
+      if(!before.directionMatches||before.lateral>.25||before.angle>Math.PI/360||
+        twist>Math.PI/360||Math.abs(before.offset-saved.offset)>.25)break
+      const mode=connectionMode(male,female)
+      // The exact face is defined by the System connector. Ordinary axles
+      // retain their actual depth when sliding; bush joints retain saved depth.
+      const offset=ordinaryStud(male,female)?
+        (saved.side==='start'?0:portLength(female)):mode.translation?before.offset:saved.offset
+      if(Math.abs(offset-before.offset)>.25)break
+      const fit=evaluateInsertion(male,female,{...saved,offset,roll},{seated:true})
+      if(!fit.ok)break
+      constraints.push({link,shaft,socket,other,male,female,ownMale,before,twist,placement:fit.placement})
+    }
+    if(constraints.length!==edges.length)continue
+    if(constraints.every(c=>c.before.lateral<=precisionLinear&&c.before.angle<=precisionAngle&&
+      c.twist<=precisionAngle&&Math.abs(c.before.offset-c.placement.offset)<=precisionLinear))continue
+    const poses=constraints.map(c=>({...moving,...joinedPose(moving,c.ownMale?c.male:c.female,c.other,
+      c.ownMale?c.female:c.male,{...c.placement,roll:c.placement.keyStep?c.placement.roll:0})}))
+    const pose=poses.find(p=>constraints.every(c=>{
+      const shaft=c.ownMale?p:c.shaft,socket=c.ownMale?c.socket:p
+      const after=portResidual(shaft,c.male,socket,c.female,c.placement)
+      const own=c.ownMale?c.male:c.female
+      const start=worldPort(moving,own),end=worldPort(p,own),length=portLength(own)
+      return after.directionMatches&&after.lateral<=precisionLinear&&after.angle<=precisionAngle&&
+        after.axial<=precisionLinear&&keyedRollError(shaft,c.male,socket,c.female,c.placement)<=precisionAngle&&
+        start.start.distanceTo(end.start)<=.5&&start.start.clone().addScaledVector(start.axis,length)
+          .distanceTo(end.start.clone().addScaledVector(end.axis,length))<=.5
+    }))
+    if(!pose||precisionSamePose(moving,pose)||vector(moving.position).distanceTo(vector(pose.position))>.5)continue
+    replacements.set(id,pose)
+    for(const c of constraints){
+      anchors.add(c.other.id)
+      updated.set(endpointKey(c.link),{...c.link,placement:c.placement})
+    }
+  }
+  return {parts:parts.map(p=>replacements.get(p.id)??p),
+    links:links.map(l=>updated.get(endpointKey(l))??l),replacements,updated}
+}
+
 // Return actual link identities, not just counts: a new valid link must not
 // hide an existing valid connection lost by a proposed correction.
 export const connectionKey=endpointKey
@@ -101,7 +184,7 @@ export const contactEndpointKey=(assembly,endpoint)=>JSON.stringify([endpoint.pa
 export function auditPrecision(parts,links,{hidden=new Set()}={}){
   const byId=new Map(parts.map(p=>[p.id,p]))
   const issues=[]
-  let checked=0,skipped=0,unknown=0,maxLateral=0,maxAxial=0,maxAngle=0
+  let checked=0,skipped=0,unknown=0,maxLateral=0,maxAxial=0,maxAngle=0,maxRoll=0
   for(const link of links){
     const shaft=byId.get(link?.shaft?.part),socket=byId.get(link?.socket?.part)
     if(hidden.has(shaft?.id)||hidden.has(socket?.id)){skipped++;continue}
@@ -110,21 +193,23 @@ export function auditPrecision(parts,links,{hidden=new Set()}={}){
     if(!male||!female||male.legacy||female.legacy||!connectionMode(male,female)||
       !Number.isFinite(link.placement?.offset)){unknown++;continue}
     const residual=portResidual(shaft,male,socket,female,link.placement)
-    const nominal=preferredPinOffset(male,female,residual.direction,link.placement.side,residual.offset)
+    const nominal=precisionSeatOffset(male,female,residual.direction,link.placement.side,residual.offset)
+    const rollError=keyedRollError(shaft,male,socket,female,link.placement)
     const seatError=Math.abs(nominal-residual.offset)
     checked++
     maxLateral=Math.max(maxLateral,residual.lateral)
     maxAxial=Math.max(maxAxial,residual.axial,seatError)
     maxAngle=Math.max(maxAngle,residual.angle)
+    maxRoll=Math.max(maxRoll,rollError)
     if(!residual.directionMatches||residual.lateral>precisionLinear||residual.axial>precisionLinear||
-       seatError>precisionLinear||residual.angle>precisionAngle)
+       seatError>precisionLinear||residual.angle>precisionAngle||rollError>precisionAngle)
       issues.push({shaft:link.shaft,socket:link.socket,shaftDesign:shaft.design,socketDesign:socket.design,
-        lateral:residual.lateral,axial:residual.axial,seatError,angle:residual.angle,
+        lateral:residual.lateral,axial:residual.axial,seatError,angle:residual.angle,rollError,
         directionMatches:residual.directionMatches})
   }
-  issues.sort((a,b)=>Math.max(b.lateral,b.axial,b.seatError,b.angle/precisionAngle*precisionLinear)-
-    Math.max(a.lateral,a.axial,a.seatError,a.angle/precisionAngle*precisionLinear))
-  return {checked,skipped,unknown,maxLateral,maxAxial,maxAngle,issues}
+  issues.sort((a,b)=>Math.max(b.lateral,b.axial,b.seatError,Math.max(b.angle,b.rollError)/precisionAngle*precisionLinear)-
+    Math.max(a.lateral,a.axial,a.seatError,Math.max(a.angle,a.rollError)/precisionAngle*precisionLinear))
+  return {checked,skipped,unknown,maxLateral,maxAxial,maxAngle,maxRoll,issues}
 }
 
 // Distinct moving and fixed ports form a small bipartite graph. Maximum
