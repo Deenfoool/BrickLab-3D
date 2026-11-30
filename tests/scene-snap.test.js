@@ -542,3 +542,38 @@ test('EC500 blind cross-hole captures the hybrid tip but does not round a slidin
   assert.equal(nominalPinSeat(male,female,1,'start',-40.13611785600227),-40)
   assert.equal(nominalPinSeat(axle,female,1,'start',-40.13611785600227),null)
 })
+
+test('EC500 connector with a blind cross-hole preserves the opposite sliding axle while seating the hybrid pin',()=>{
+  const q=Math.SQRT1_2
+  const parts=[
+    {id:'pin',design:'18651',position:[0,0,0],rotation:[q,0,-q,0]},
+    {id:'beam',design:'32316',position:[0,-20,20],rotation:[q,0,0,q]},
+    {id:'bush',design:'3713',position:[0,0,-.06492588933133447],rotation:[1,0,0,0]},
+    {id:'connector',design:'42195',position:[0,0,-40.13611785600227],rotation:[1,0,0,0]},
+    {id:'axle',design:'32073',position:[0,0,-113.21599922065468],rotation:[q,0,-q,0]}
+  ]
+  const joint=(part,male,socket,female,offset,direction,side,roll,keyStep)=>({
+    shaft:{part,port:male},socket:{part:socket,port:female},
+    placement:{offset,direction,side,roll,keyStep}
+  })
+  const pin='shadow-6f8e8f323356'
+  const links=[
+    joint('pin',pin,'beam','bore-2',0,1,'end',Math.PI/2,null),
+    joint('pin',pin,'bush','bore',40.064925889331334,-1,'end',-Math.PI/2,Math.PI/2),
+    joint('pin',pin,'connector','shadow-9cd45c2d45f8',-40.13611785600227,1,'start',Math.PI/2,Math.PI/2),
+    joint('axle','shadow-a58c2a9d7718','connector','shadow-09124f8aa584',6.920118635347592,-1,'start',-Math.PI/2,Math.PI/2)
+  ]
+  assert.equal(createAssembly(parts,links).connections.length,4)
+  const plan=previewPrecisionRepair(parts,links,{fixed:new Set(['pin','beam','bush','axle'])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.moved.length,1)
+  assert.equal(plan.moved[0].id,'connector')
+  assert.ok(Math.abs(plan.moved[0].position[2]+40)<1e-8)
+  const corrected=createAssembly(plan.result.parts,plan.result.links)
+  assert.equal(corrected.connections.length,4)
+  const sliding=corrected.connections.find(l=>l.shaft.part==='axle')
+  assert.ok(Math.abs(sliding.fit.placement.offset-links[3].placement.offset)>.13)
+  assert.ok(Math.abs(sliding.fit.placement.offset-links[3].placement.offset)<.14)
+  assert.ok(sliding.fit.motion.travel[1]-sliding.fit.motion.travel[0]>0)
+  assert.ok(!plan.after.issues.some(i=>i.socket.part==='connector'))
+})
