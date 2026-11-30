@@ -630,3 +630,44 @@ test('EC500 ten clutch gears align both planes and all four selector guides with
   assert.equal(integrated.gearResolved,2)
   assert.equal(integrated.gearAfter.issues.length,0)
 })
+
+test('EC500 adjoining frame aligns five pin seats together while preserving all exact neighbours',async()=>{
+  const {auditFrameSeats,previewFrameAlignment}=await import('../src/editor/precision-frame.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-frame-supports.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const fixed=new Set(fixture.fixed)
+  const snapshot=JSON.stringify(fixture)
+  assert.equal(createAssembly(parts,links).connections.length,10)
+  const before=auditFrameSeats(parts,links)
+  assert.equal(before.issues.length,5)
+  assert.ok(Math.abs(before.maxError-.103801262194)<1e-8)
+  const plan=previewFrameAlignment(parts,links,{fixed})
+  assert.equal(plan.applicable,true,JSON.stringify(plan.diagnostics))
+  assert.equal(plan.resolved,5)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.moved.length,6)
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,10)
+  assert.equal(JSON.stringify(fixture),snapshot)
+  for(const [i,p] of parts.entries()){
+    const n=plan.result.parts[i]
+    assert.deepEqual(n.rotation,p.rotation)
+    if(fixed.has(p.id))assert.equal(n,p)
+    else{
+      assert.ok(Math.abs(n.position[0]-p.position[0])<1e-8)
+      assert.ok(Math.abs(n.position[1]-p.position[1])<1e-8)
+      assert.ok(Math.abs(n.position[2]-p.position[2]+.103801262194)<1e-8)
+    }
+  }
+  assert.equal(previewFrameAlignment(plan.result.parts,plan.result.links,{fixed}).applicable,false)
+  const locked=previewFrameAlignment(parts,links,{fixed:new Set([...fixed,'f0'])})
+  assert.equal(locked.applicable,false)
+  assert.deepEqual(locked.result.parts,parts)
+  const selected=previewFrameAlignment(parts,links,{selected:['f0']})
+  assert.equal(selected.applicable,false)
+  assert.deepEqual(selected.result.parts,parts)
+  const integrated=previewPrecisionRepair(parts,links,{fixed})
+  assert.equal(integrated.applicable,true)
+  assert.equal(integrated.frameResolved,5)
+  assert.equal(integrated.frameAfter.issues.length,0)
+  assert.equal(createAssembly(integrated.result.parts,integrated.result.links).connections.length,10)
+})
