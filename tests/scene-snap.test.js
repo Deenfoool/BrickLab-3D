@@ -743,6 +743,19 @@ test('51149 recognizes the transverse pivot and the actual blind axle end',async
   const installed={...axle,...joinedPose(axle,shaft,lever,pivot,placement)}
   const link={shaft:{part:axle.id,port:shaft.id},socket:{part:lever.id,port:pivot.id},placement}
   assert.equal(createAssembly([lever,installed],[link]).connections.length,1)
+  const {nearbyConnections}=await import('../src/editor/snap.js')
+  const assembly=createAssembly([lever,axle],[])
+  const line=worldPort(axle,shaft)
+  for(const [side,direction,offset] of [['start',1,0],['end',-1,40]]){
+    const target=line.start.clone().addScaledVector(line.axis,side==='end'?40:0)
+    const candidates=nearbyConnections({scene:{pixelDistance:p=>p.distanceTo(target)},assembly,
+      parts:[axle],moving:lever,event:{},depth:0,roll:0})
+    const mount=candidates.find(p=>p.fit?.ok&&p.socket.port===blind.id)
+    assert.ok(mount,'Missing snap at shaft '+side)
+    assert.equal(mount.fit.placement.side,'end')
+    assert.equal(mount.fit.placement.direction,direction)
+    assert.ok(Math.abs(mount.fit.placement.offset-offset)<1e-8)
+  }
   const old=portsFor('6641').filter(p=>p.role==='shift-tip')
   assert.equal(old.length,7)
   assert.deepEqual(catchPorts.filter(p=>p.role==='shift-tip'),old)
