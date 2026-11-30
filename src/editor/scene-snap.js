@@ -6,6 +6,7 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
+import { connectionKey, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
@@ -115,51 +116,50 @@ function sameAdjustment(a, b) {
     rotation(a.rotation).angleTo(rotation(b.rotation)) < Math.PI / 1800
 }
 
-// A deliberately narrow repair: only an already linked pin with exactly one
-// saved joint, no belt, no gear port, and no lock. Never move a frame to
-// correct a pin or change the internal geometry of a closed mechanism.
-function repairLeafPinSeats(parts, links, belts, fixed) {
-  const byId = new Map(parts.map(part => [part.id, part]))
-  const degree = new Map()
-  for (const link of links) for (const id of [link.shaft.part, link.socket.part])
-    degree.set(id, (degree.get(id) ?? 0) + 1)
-  const beltParts = new Set(belts.flatMap(belt => [belt.a?.part, belt.b?.part]))
-  const corrected = new Map()
-  const nextLinks = links.map(link => {
-    const shaft = byId.get(link.shaft.part), socket = byId.get(link.socket.part)
-    if (!shaft || !socket || fixed.has(shaft.id) || degree.get(shaft.id) !== 1 || beltParts.has(shaft.id) ||
-        portsFor(shaft.design).some(port => port.role === 'gear')) return link
-    const male = portsFor(shaft.design).find(port => port.id === link.shaft.port)
-    const female = portsFor(socket.design).find(port => port.id === link.socket.port)
-    if (!male || !female || !['pin','friction-pin'].includes(male.role) || female.role !== 'bearing' ||
-        male.legacy || female.legacy || !link.placement) return link
-    const measured = retainedPlacement(shaft, male, socket, female)?.placement
-    if (!measured) return link
-    const {offset,direction} = measured
-    const a=worldPort(shaft,male),b=worldPort(socket,female)
-    // Only the axial degree is repaired here. A skewed axis needs a different solver.
-    if (a.axis.clone().cross(b.axis).length() > 1e-6 ||
-        a.start.clone().sub(b.start).addScaledVector(b.axis,-offset).length() > .0001) return link
-    const seat = preferredPinOffset(male, female, direction, link.placement.side, offset)
-    const shift = seat-offset
-    if (Math.abs(shift) <= .0001) return link
-    corrected.set(shaft.id, {...shaft,position:vector(shaft.position).addScaledVector(b.axis,shift).toArray()})
-    return {...link,placement:{...link.placement,offset:seat}}
-  })
-  if (!corrected.size) return {parts,links}
-  const nextParts = parts.map(part => corrected.get(part.id) ?? part)
-  // All-or-nothing: do not normalize any existing poses if one saved constraint
-  // or belt cannot be reconstructed at its proposed new position.
+function repairPinSeats(parts, links, belts, fixed) {
+  const proposal = proposePinRepairs(parts, links, belts, fixed)
+  if (!proposal.replacements.size) return {parts,links}
   const before = createAssembly(parts,links,{belts})
-  const after = createAssembly(nextParts,nextLinks,{belts})
-  if (before.connections.length !== links.length || after.connections.length !== nextLinks.length ||
-      before.belts.length !== belts.length || after.belts.length !== belts.length) return {parts,links}
-  return {parts:nextParts,links:nextLinks}
+  const after = createAssembly(proposal.parts,proposal.links,{belts})
+  const valid = new Set(after.connections.map(connectionKey))
+  if (before.connections.some(link=>!valid.has(connectionKey(link))) ||
+      [...proposal.updated.keys()].some(key=>!valid.has(key)) ||
+      before.belts.length !== after.belts.length) return {parts,links}
+  // A socket may itself be moved by a different proposal. Recheck the actual
+  // combined result, not just the independent local hypotheses.
+  const byId = new Map(proposal.parts.map(p=>[p.id,p]))
+  for(const link of proposal.updated.values()){
+    const shaft=byId.get(link.shaft.part),socket=byId.get(link.socket.part)
+    const male=portsFor(shaft.design).find(p=>p.id===link.shaft.port)
+    const female=portsFor(socket.design).find(p=>p.id===link.socket.port)
+    const residual=portResidual(shaft,male,socket,female,link.placement)
+    if(!residual.directionMatches||residual.lateral>precisionLinear||
+       residual.angle>precisionAngle||residual.axial>precisionLinear)return {parts,links}
+  }
+  return {parts:proposal.parts,links:proposal.links}
 }
 
+// Only count evidence from different moving and stationary ports. Repeated
+// samples of one bore do not increase the confidence of an adjustment.
+function supportCount(evidence) {
+  const usedMoving=new Set(),usedFixed=new Set()
+  let count=0
+  for(const {movingPort,fixedPort} of evidence){
+    if(usedMoving.has(movingPort)||usedFixed.has(fixedPort))continue
+    usedMoving.add(movingPort);usedFixed.add(fixedPort);count++
+  }
+  return count
+}
+
+function evidenceFor(proposal){
+  const {moving,fixed,link}=proposal
+  const male=link.shaft.part===moving.id
+  return {movingPort:JSON.stringify([moving.id,(male?link.shaft:link.socket).port]),
+    fixedPort:JSON.stringify([fixed.id,(male?link.socket:link.shaft).port]),fixed}
+}
 export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed = new Set() } = {}) {
   const original = new Map(parts.map(part => [part.id, part]))
-  const repaired = repairLeafPinSeats(parts, links, belts, new Set([...fixed,...hidden]))
+  const repaired = repairPinSeats(parts, links, belts, new Set([...fixed,...hidden]))
   const current = new Map(repaired.parts.map(part => [part.id,part]))
   const assembly = createAssembly(repaired.parts, repaired.links, { belts })
   const nextLinks = [...repaired.links]
@@ -217,23 +217,35 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
             rotation(pose.rotation).angleTo(rotation(start.rotation)) > maxTurn
         })) return
         const duplicate = options.findIndex(option => sameAdjustment(option.poses[0], poses[0]))
+        let evidence=[evidenceFor(proposal)]
         if (duplicate >= 0) {
-          if (options[duplicate].score <= proposal.score) return
+          const previous=options[duplicate]
+          if(precisionSamePose(previous.poses[0],poses[0])){
+            evidence=[...previous.evidence,...evidence]
+            if(previous.score<=proposal.score){previous.evidence=evidence;return}
+          }else if(previous.score<=proposal.score)return
           options.splice(duplicate, 1)
         }
-        options.push({ ...proposal, poses, mover, size: mover.ids.length })
+        options.push({ ...proposal, poses, mover, size: mover.ids.length, evidence })
         options.sort((a, b) => a.score - b.score)
         while (options.at(-1).score > options[0].score + nearTie) options.pop()
         choices.set(mover, options)
       })
     }
 
-    const clear = [...choices.values()].filter(options => options.length === 1)
-      .map(([proposal]) => proposal).sort((a, b) => a.score - b.score)
+    const clear = [...choices.values()].flatMap(options => {
+      if(options.length===1)return options
+      const ranked=options.map(option=>({option,support:supportCount(option.evidence)}))
+        .sort((a,b)=>b.support-a.support)
+      // Keep ambiguous seats unchanged unless multiple independent connector
+      // pairs support exactly the same transform.
+      return ranked[0].support>1&&ranked[0].support>ranked[1].support?[ranked[0].option]:[]
+    }).sort((a,b)=>a.score-b.score)
     let changed = false
-    for (const { moving, fixed: stationary, mover, size, pose, poses, link } of clear) {
+    for (const { moving, fixed: stationary, mover, size, pose, poses, link, evidence } of clear) {
       if (current.get(moving.id) !== moving || current.get(stationary.id) !== stationary ||
-          bodyOf(moving.id) !== mover || mover.ids.length !== size || mover === bodyOf(stationary.id)) continue
+          bodyOf(moving.id) !== mover || mover.ids.length !== size || mover === bodyOf(stationary.id) ||
+          evidence.some(({fixed})=>current.get(fixed.id)!==fixed)) continue
       const a = link.shaft.part === moving.id ? pose : stationary
       const b = link.socket.part === moving.id ? pose : stationary
       const fit = connectPlaced(assembly, a, b, link)
@@ -249,7 +261,7 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
 
   const nextParts = parts.map(part => {
     const pose = current.get(part.id)
-    return samePose(part, pose) ? part : pose
+    return precisionSamePose(part, pose) ? part : pose
   })
   return { parts: nextParts, links: nextLinks, added: nextLinks.length - links.length,
     adjusted: nextParts.filter((part, index) => part !== parts[index]).length }
