@@ -1,0 +1,1218 @@
+{
+  "parts": [
+    {
+      "id": "p0",
+      "design": "18651",
+      "position": [
+        80,
+        0,
+        -42.299028942469
+      ],
+      "rotation": [
+        -0.707106781186548,
+        0,
+        -0.707106781186547,
+        0
+      ]
+    },
+    {
+      "id": "p1",
+      "design": "18651",
+      "position": [
+        0,
+        0,
+        -41.740839881835
+      ],
+      "rotation": [
+        -0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p2",
+      "design": "18651",
+      "position": [
+        160,
+        0,
+        -40.823459617051
+      ],
+      "rotation": [
+        -0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p3",
+      "design": "18651",
+      "position": [
+        80,
+        0,
+        38
+      ],
+      "rotation": [
+        0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p4",
+      "design": "18651",
+      "position": [
+        40,
+        0,
+        40
+      ],
+      "rotation": [
+        0.707106781186548,
+        0,
+        -0.707106781186547,
+        0
+      ]
+    },
+    {
+      "id": "p5",
+      "design": "18651",
+      "position": [
+        120,
+        0,
+        40
+      ],
+      "rotation": [
+        0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p6",
+      "design": "18946",
+      "position": [
+        80,
+        0,
+        -42.451738040147
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p7",
+      "design": "18946",
+      "position": [
+        120,
+        0,
+        -41.9375162453
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p8",
+      "design": "18946",
+      "position": [
+        0,
+        0,
+        -41.326171001881
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p9",
+      "design": "18946",
+      "position": [
+        40,
+        0,
+        -40.455249306291
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p10",
+      "design": "18946",
+      "position": [
+        160,
+        0,
+        -40.408790737098
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p11",
+      "design": "18946",
+      "position": [
+        120,
+        0,
+        38.689510417187
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p12",
+      "design": "18946",
+      "position": [
+        0,
+        0,
+        38.714409424457
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p13",
+      "design": "18946",
+      "position": [
+        80,
+        0,
+        38.826662283343
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p14",
+      "design": "18946",
+      "position": [
+        40,
+        0,
+        39.585331120047
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p15",
+      "design": "18946",
+      "position": [
+        160,
+        0,
+        39.63178968924
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p16",
+      "design": "18947",
+      "position": [
+        120,
+        0,
+        -1.9375162453
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p17",
+      "design": "18947",
+      "position": [
+        0,
+        0,
+        -1.285590575543
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p18",
+      "design": "18947",
+      "position": [
+        40,
+        0,
+        -0.455249306291
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p19",
+      "design": "18947",
+      "position": [
+        160,
+        0,
+        -0.36821031076
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "p20",
+      "design": "18948",
+      "position": [
+        120,
+        0,
+        -1.9375162453
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p21",
+      "design": "18948",
+      "position": [
+        0,
+        0,
+        -1.285590575543
+      ],
+      "rotation": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p22",
+      "design": "18948",
+      "position": [
+        40,
+        0,
+        -0.455249306291
+      ],
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "p23",
+      "design": "18948",
+      "position": [
+        160,
+        0,
+        -0.36821031076
+      ],
+      "rotation": [
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p24",
+      "design": "32073",
+      "position": [
+        120,
+        0,
+        -61.9375162453
+      ],
+      "rotation": [
+        0,
+        -0.707106781186547,
+        0,
+        0.707106781186548
+      ]
+    },
+    {
+      "id": "p25",
+      "design": "32073",
+      "position": [
+        40,
+        0,
+        -60.455249306291
+      ],
+      "rotation": [
+        -0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p26",
+      "design": "42195",
+      "position": [
+        80,
+        0,
+        -2
+      ],
+      "rotation": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p27",
+      "design": "59426",
+      "position": [
+        0,
+        0,
+        65.714409424457
+      ],
+      "rotation": [
+        -0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p28",
+      "design": "59426",
+      "position": [
+        160,
+        0,
+        66.63178968924
+      ],
+      "rotation": [
+        -0.707106781186547,
+        0,
+        -0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p29",
+      "design": "2477",
+      "position": [
+        0,
+        -80,
+        120.103801262194
+      ],
+      "rotation": [
+        0.707106781186548,
+        0,
+        0,
+        -0.707106781186547
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "p30",
+      "design": "2477",
+      "position": [
+        160,
+        -80,
+        120.103801262194
+      ],
+      "rotation": [
+        0.707106781186548,
+        0,
+        0,
+        -0.707106781186547
+      ]
+    },
+    {
+      "id": "p31",
+      "design": "32278",
+      "position": [
+        80,
+        0,
+        80
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "p32",
+      "design": "32316",
+      "position": [
+        80,
+        0,
+        60
+      ],
+      "rotation": [
+        0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "p33",
+      "design": "32526p01",
+      "position": [
+        -40,
+        -80,
+        60
+      ],
+      "rotation": [
+        0.707106781186548,
+        0,
+        0,
+        -0.707106781186548
+      ]
+    },
+    {
+      "id": "p34",
+      "design": "32526p01",
+      "position": [
+        200,
+        -80,
+        60
+      ],
+      "rotation": [
+        0.707106781186548,
+        0,
+        0,
+        -0.707106781186548
+      ],
+      "mirrored": true
+    },
+    {
+      "id": "p35",
+      "design": "69779",
+      "position": [
+        40,
+        0,
+        -81.123377313541
+      ],
+      "rotation": [
+        0.707106781186548,
+        -0.707106781186547,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "p36",
+      "design": "71710",
+      "position": [
+        80,
+        0,
+        -61.123377313541
+      ],
+      "rotation": [
+        0.707106781186547,
+        0,
+        0.707106781186548,
+        0
+      ]
+    },
+    {
+      "id": "p37",
+      "design": "94925",
+      "position": [
+        120,
+        0,
+        -81.404415694152
+      ],
+      "rotation": [
+        0,
+        0,
+        -1,
+        0
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "shaft": {
+        "part": "p3",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p32",
+        "port": "bore-3"
+      },
+      "placement": {
+        "offset": 2,
+        "direction": 1,
+        "side": "end",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p3",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p26",
+        "port": "shadow-9cd45c2d45f8"
+      },
+      "placement": {
+        "offset": -40,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p3",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p13",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -19.173337716657,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p0",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p26",
+        "port": "shadow-09124f8aa584"
+      },
+      "placement": {
+        "offset": -40.299028942469,
+        "direction": 1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p0",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p6",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -19.847290902322,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p4",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p32",
+        "port": "bore-5"
+      },
+      "placement": {
+        "offset": 0,
+        "direction": 1,
+        "side": "end",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p5",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p32",
+        "port": "bore-1"
+      },
+      "placement": {
+        "offset": 0,
+        "direction": 1,
+        "side": "end",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p5",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p20",
+        "port": "shadow-9cd45c2d45f8"
+      },
+      "placement": {
+        "offset": -41.9375162453,
+        "direction": 1,
+        "side": "start",
+        "roll": 3.141592653589793,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p5",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p11",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -21.310489582813,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p4",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p14",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -20.414668879953,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p4",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p22",
+        "port": "shadow-09124f8aa584"
+      },
+      "placement": {
+        "offset": -40.455249306291,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p20",
+        "port": "selector-spline"
+      },
+      "socket": {
+        "part": "p16",
+        "port": "selector-guide"
+      },
+      "placement": {
+        "offset": -2,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p24",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p20",
+        "port": "shadow-09124f8aa584"
+      },
+      "placement": {
+        "offset": -80,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p25",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p22",
+        "port": "shadow-9cd45c2d45f8"
+      },
+      "placement": {
+        "offset": -80,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p24",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p7",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": 80,
+        "direction": -1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p25",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p9",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": 80,
+        "direction": -1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p28",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p30",
+        "port": "shadow-a7bc9f0f6912"
+      },
+      "placement": {
+        "offset": 118.472011572954,
+        "direction": -1,
+        "side": "end",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p28",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p31",
+        "port": "bore-4"
+      },
+      "placement": {
+        "offset": 78.36821031076,
+        "direction": -1,
+        "side": "end",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p2",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p10",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -20.414668879953,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p2",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p23",
+        "port": "shadow-09124f8aa584"
+      },
+      "placement": {
+        "offset": -40.455249306291,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p23",
+        "port": "selector-spline"
+      },
+      "socket": {
+        "part": "p19",
+        "port": "selector-guide"
+      },
+      "placement": {
+        "offset": 58,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p28",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p23",
+        "port": "shadow-9cd45c2d45f8"
+      },
+      "placement": {
+        "offset": 18,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p28",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p15",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -18,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p28",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p34",
+        "port": "shadow-1a3f880bd5a5"
+      },
+      "placement": {
+        "offset": 58.36821031076,
+        "direction": -1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p27",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p33",
+        "port": "shadow-1a3f880bd5a5"
+      },
+      "placement": {
+        "offset": 59.285590575543,
+        "direction": -1,
+        "side": "end",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p1",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p8",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -20.414668879953,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p1",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p21",
+        "port": "shadow-09124f8aa584"
+      },
+      "placement": {
+        "offset": -40.455249306291,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p27",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p21",
+        "port": "shadow-9cd45c2d45f8"
+      },
+      "placement": {
+        "offset": 18,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p27",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p12",
+        "port": "shadow-822c8e6a0934"
+      },
+      "placement": {
+        "offset": -18,
+        "direction": 1,
+        "side": "start",
+        "roll": 1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p27",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p31",
+        "port": "bore-12"
+      },
+      "placement": {
+        "offset": 79.285590575543,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p27",
+        "port": "shadow-0dbccecb9076"
+      },
+      "socket": {
+        "part": "p29",
+        "port": "shadow-a7bc9f0f6912"
+      },
+      "placement": {
+        "offset": 119.389391837738,
+        "direction": -1,
+        "side": "start",
+        "roll": -1.5707963267948966,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p25",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p36",
+        "port": "shadow-6be407f5c801"
+      },
+      "placement": {
+        "offset": -39.33187199275,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p2",
+        "port": "shadow-6f8e8f323356"
+      },
+      "socket": {
+        "part": "p36",
+        "port": "shadow-387a9135a21c"
+      },
+      "placement": {
+        "offset": 0.29991769649,
+        "direction": 1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": null
+      }
+    },
+    {
+      "shaft": {
+        "part": "p21",
+        "port": "selector-spline"
+      },
+      "socket": {
+        "part": "p17",
+        "port": "selector-guide"
+      },
+      "placement": {
+        "offset": 58,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p22",
+        "port": "selector-spline"
+      },
+      "socket": {
+        "part": "p18",
+        "port": "selector-guide"
+      },
+      "placement": {
+        "offset": 58,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p24",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p37",
+        "port": "shadow-2cd46f6f575a"
+      },
+      "placement": {
+        "offset": -20.533100551148,
+        "direction": 1,
+        "side": "end",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    },
+    {
+      "shaft": {
+        "part": "p25",
+        "port": "shadow-a58c2a9d7718"
+      },
+      "socket": {
+        "part": "p35",
+        "port": "shadow-2cd46f6f575a"
+      },
+      "placement": {
+        "offset": 39.33187199275,
+        "direction": -1,
+        "side": "start",
+        "roll": 0,
+        "keyStep": 1.5707963267948966
+      }
+    }
+  ],
+  "fixed": [
+    "p29",
+    "p30",
+    "p31",
+    "p32",
+    "p33",
+    "p34",
+    "p35",
+    "p36",
+    "p37"
+  ]
+}

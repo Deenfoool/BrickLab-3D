@@ -121,7 +121,7 @@ function validPinSeats(male,female,direction,side){
     .filter(offset=>evaluateInsertion(male,female,{offset,direction,side},{seated:true}).ok))
   return options.get(key)
 }
-export function nominalPinSeat(male, female, direction, side, offset) {
+export function nominalPinSeat(male, female, direction, side, offset, capture=pinSeatCapture) {
   const roundPin=['pin','friction-pin'].includes(male?.role)&&female?.role==='bearing'
   const hybridPin=['axle-pin','friction-axle-pin'].includes(male?.role)&&
     ['bearing','key','blind-key','bush'].includes(female?.role)&&!female.actuatorInput
@@ -132,7 +132,7 @@ export function nominalPinSeat(male, female, direction, side, offset) {
   const mode = connectionMode(male, female)
   if (!mode || mode.translation || mode.anchor || mode.axialRange) return null
   const near = validPinSeats(male, female, direction, side)
-    .filter(value => Math.abs(value - offset) <= pinSeatCapture)
+    .filter(value => Math.abs(value - offset) <= capture)
     .sort((a,b) => Math.abs(a-offset)-Math.abs(b-offset))
   if (!near.length || (near.length > 1 && Math.abs(Math.abs(near[0]-offset)-Math.abs(near[1]-offset)) < 1e-6)) return null
   return near[0]

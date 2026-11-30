@@ -167,7 +167,7 @@ test('scene snap repairs a saved single-joint pin seat and respects locked pins'
   assert.equal(locked.parts[1],displaced)
 })
 
-const {auditPrecision, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
+const {auditPrecision, connectionKey, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
   await import('../src/editor/precision.js')
 
 function pinFrame(){
@@ -586,4 +586,130 @@ test('EC500 connector with a blind cross-hole preserves the opposite sliding axl
   assert.ok(Math.abs(sliding.fit.placement.offset-links[3].placement.offset)<.14)
   assert.ok(sliding.fit.motion.travel[1]-sliding.fit.motion.travel[0]>0)
   assert.ok(!plan.after.issues.some(i=>i.socket.part==='connector'))
+})
+
+test('EC500 ten clutch gears align both planes and all four selector guides without losing connections',async()=>{
+  const {auditGearRows,previewGearAlignment}=await import('../src/editor/precision-gears.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-clutch-gear-rows.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const fixed=new Set(fixture.fixed)
+  const snapshot=JSON.stringify(fixture)
+  const assembly=createAssembly(parts,links)
+  assert.equal(assembly.connections.length,37)
+  const before=auditGearRows(parts,links)
+  assert.equal(before.issues.length,2)
+  assert.deepEqual(before.issues.map(r=>r.partIds.length).sort(),[5,5])
+  assert.ok(Math.abs(before.maxSpread-2.042947303049)<1e-7)
+  const plan=previewGearAlignment(parts,links,{fixed})
+  assert.equal(plan.applicable,true,JSON.stringify(plan.diagnostics))
+  assert.equal(plan.resolved,2)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(plan.after.maxSpread<.0001)
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,37)
+  assert.equal(JSON.stringify(fixture),snapshot)
+  const poses=new Map(plan.result.parts.map(p=>[p.id,p]))
+  for(const p of parts){
+    const next=poses.get(p.id)
+    assert.deepEqual(next.rotation,p.rotation)
+    assert.ok(new Vector3().fromArray(next.position).distanceTo(new Vector3().fromArray(p.position))<=3.000001)
+    if(fixed.has(p.id))assert.equal(next,p)
+  }
+  for(const [a,b] of [['p20','p16'],['p21','p17'],['p22','p18'],['p23','p19']]){
+    assert.ok(Math.abs(poses.get(a).position[2]-poses.get(b).position[2])<.0001)
+    const gears=plan.result.parts.filter(p=>p.design==='18946'&&Math.abs(p.position[0]-poses.get(a).position[0])<.0001)
+    assert.equal(gears.length,2)
+    for(const g of gears)assert.ok(Math.abs(Math.abs(g.position[2]-poses.get(a).position[2])-40)<.0001)
+  }
+  const repeat=previewGearAlignment(plan.result.parts,plan.result.links,{fixed})
+  assert.equal(repeat.applicable,false)
+  const blocked=previewGearAlignment(parts,links,{fixed:new Set(parts.map(p=>p.id))})
+  assert.equal(blocked.applicable,false)
+  assert.deepEqual(blocked.result.parts,parts)
+  const integrated=previewPrecisionRepair(parts,links,{fixed})
+  assert.equal(integrated.applicable,true)
+  assert.equal(integrated.gearResolved,2)
+  assert.equal(integrated.gearAfter.issues.length,0)
+})
+
+test('EC500 adjoining frame aligns five pin seats together while preserving all exact neighbours',async()=>{
+  const {auditFrameSeats,previewFrameAlignment}=await import('../src/editor/precision-frame.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-frame-supports.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const fixed=new Set(fixture.fixed)
+  const snapshot=JSON.stringify(fixture)
+  assert.equal(createAssembly(parts,links).connections.length,10)
+  const before=auditFrameSeats(parts,links)
+  assert.equal(before.issues.length,5)
+  assert.ok(Math.abs(before.maxError-.103801262194)<1e-8)
+  const plan=previewFrameAlignment(parts,links,{fixed})
+  assert.equal(plan.applicable,true,JSON.stringify(plan.diagnostics))
+  assert.equal(plan.resolved,5)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.moved.length,6)
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,10)
+  assert.equal(JSON.stringify(fixture),snapshot)
+  for(const [i,p] of parts.entries()){
+    const n=plan.result.parts[i]
+    assert.deepEqual(n.rotation,p.rotation)
+    if(fixed.has(p.id))assert.equal(n,p)
+    else{
+      assert.ok(Math.abs(n.position[0]-p.position[0])<1e-8)
+      assert.ok(Math.abs(n.position[1]-p.position[1])<1e-8)
+      assert.ok(Math.abs(n.position[2]-p.position[2]+.103801262194)<1e-8)
+    }
+  }
+  assert.equal(previewFrameAlignment(plan.result.parts,plan.result.links,{fixed}).applicable,false)
+  const locked=previewFrameAlignment(parts,links,{fixed:new Set([...fixed,'f0'])})
+  assert.equal(locked.applicable,false)
+  assert.deepEqual(locked.result.parts,parts)
+  const selected=previewFrameAlignment(parts,links,{selected:['f0']})
+  assert.equal(selected.applicable,false)
+  assert.deepEqual(selected.result.parts,parts)
+  const integrated=previewPrecisionRepair(parts,links,{fixed})
+  assert.equal(integrated.applicable,true)
+  assert.equal(integrated.frameResolved,5)
+  assert.equal(integrated.frameAfter.issues.length,0)
+  assert.equal(createAssembly(integrated.result.parts,integrated.result.links).connections.length,10)
+})
+
+test('one visible-scene action repairs the EC500 frame and preserves original links',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-frame-supports.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const fixed=new Set(fixture.fixed)
+  const snapshot=JSON.stringify(fixture)
+  const plan=connectVisibleScene(parts,links,{fixed})
+  assert.ok(plan.adjusted>=6,JSON.stringify(plan.phases))
+  assert.equal(plan.remainingFrame,0)
+  assert.ok(links.every(l=>plan.links.some(n=>connectionKey(n)===connectionKey(l))))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,plan.links.length)
+  assert.equal(JSON.stringify(fixture),snapshot)
+  for(const p of parts.filter(p=>fixed.has(p.id)))assert.ok(precisionSamePose(plan.parts.find(n=>n.id===p.id),p))
+})
+
+test('one visible-scene action aligns both EC500 gear rows',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-clutch-gear-rows.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const plan=connectVisibleScene(parts,links,{fixed:new Set(fixture.fixed)})
+  assert.ok(plan.adjusted>0,JSON.stringify(plan.phases))
+  assert.equal(plan.remainingRows,0)
+  assert.ok(links.every(l=>plan.links.some(n=>connectionKey(n)===connectionKey(l))))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,plan.links.length)
+})
+
+test('one visible-scene action discovers nearby joints, protects hidden parts and is repeatable',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const base=brick('base',[0,0,0]),top=brick('top',[.14,-24,0]),invisible=brick('hidden',[0,-48,0])
+  const parts=[base,top,invisible],hidden=new Set(['hidden']),fixed=new Set(['base'])
+  const plan=connectVisibleScene(parts,[],{fixed,hidden})
+  assert.equal(plan.added,2)
+  assert.equal(plan.adjusted,1)
+  assert.equal(plan.parts[0],base)
+  assert.equal(plan.parts[2],invisible)
+  assert.ok(plan.links.every(l=>l.shaft.part!=='hidden'&&l.socket.part!=='hidden'))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,2)
+  const repeat=connectVisibleScene(plan.parts,plan.links,{fixed,hidden})
+  assert.equal(repeat.added,0)
+  assert.equal(repeat.adjusted,0)
 })
