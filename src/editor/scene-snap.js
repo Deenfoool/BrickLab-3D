@@ -117,8 +117,8 @@ function sameAdjustment(a, b) {
     rotation(a.rotation).angleTo(rotation(b.rotation)) < Math.PI / 1800
 }
 
-function repairPinSeats(parts, links, belts, fixed, hidden) {
-  const proposal = proposePinRepairs(parts, links, belts, fixed, hidden)
+export function repairPinSeats(parts, links, belts = [], fixed = new Set(), hidden = new Set()) {
+  const proposal = proposePinRepairs(parts, links, belts, new Set([...fixed,...hidden]), hidden)
   if (!proposal.replacements.size) return {parts,links}
   const before = createAssembly(parts,links,{belts})
   const after = createAssembly(proposal.parts,proposal.links,{belts})
