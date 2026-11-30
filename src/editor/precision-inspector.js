@@ -1,8 +1,8 @@
-import {auditPrecision,connectionKey,precisionLinear,precisionAngle,precisionSamePose} from './precision.js?v=precision-practical-2'
-import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=precision-frame-1'
-import {auditFrameSeats,previewFrameAlignment} from './precision-frame.js?v=precision-frame-1'
-import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-2'
-import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
+import {auditPrecision,connectionKey,precisionLinear,precisionAngle,precisionSamePose} from './precision.js?v=catch-51149-1'
+import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=catch-51149-1'
+import {auditFrameSeats,previewFrameAlignment} from './precision-frame.js?v=catch-51149-1'
+import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=catch-51149-1'
+import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 
 export function precisionIssueKinds(issue){
   const kinds=[]
