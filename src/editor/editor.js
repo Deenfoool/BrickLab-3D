@@ -17,7 +17,7 @@ import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=
 import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=volvo-actuator-xl-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
-import { nearbyConnections, translationSnaps } from './snap.js?v=volvo-actuator-xl-1'
+import { nearbyConnections, translationSnaps } from './snap.js?v=precision-seats-2'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=volvo-actuator-xl-1'
@@ -236,6 +236,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
               <div class="editor-connection-menu">
                 <button type="button" data-el="beltTool" title="${t.beltAdd}">${t.belt}</button>
                 <button type="button" data-el="trackTool" title="${trackText.name}">${trackText.tool}</button>
+                <button type="button" data-el="precisionAudit">${language==='ru'?'Проверить точность':'Check precision'}</button>
               </div>
             </details>
             <button type="button" data-el="snap" title="${t.snap}" aria-label="${t.snap}" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0zM4 8h5m6 0h5"/></svg></button>
@@ -1128,6 +1129,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     library.setPlacement(!movesExisting ? moving?.design : undefined, pendingPart?.part.design, building)
     el('snapAll').disabled = !building || snappingScene || dragActive() || Boolean(pendingPart) ||
       state.parts.filter(part => !hidden.has(part.id)).length < 2
+    el('precisionAudit').disabled = !building || snappingScene || dragActive() || Boolean(moving || pendingPart)
     el('snap').disabled = !building
     el('snap').setAttribute('aria-pressed', String(snapEnabled))
     el('undo').disabled = simulating(mode) || !undo.length
@@ -1358,6 +1360,47 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (snap?.mesh?.ok || hasNewConnection(previousLinks, state.links)) audio.play('snap')
   }
 
+  async function openPrecisionAudit(){
+    if(el('precisionAudit').disabled)return
+    const before=state
+    try{
+      const {auditPrecision}=await import('./precision.js?v=precision-seats-2')
+      if(signal.aborted||state!==before||mode!=='build'||dragActive()||moving||pendingPart)return
+      const report=auditPrecision(state.parts,state.links,{hidden})
+      const fmt=n=>n===0?'0':n<.001?n.toFixed(6):n.toFixed(3)
+      choiceDialog(tr('Точность соединений','Connection precision'),({dialog,body,status,button})=>{
+        status.textContent=tr('Проверено: ','Checked: ')+report.checked+' · '+tr('Отклонений: ','Deviations: ')+report.issues.length
+        const d=window.document
+        const summary=d.createElement('p')
+        summary.textContent=tr('Макс. поперечное: ','Max lateral: ')+fmt(report.maxLateral)+' LDU · '+tr('Осевое: ','Axial: ')+fmt(report.maxAxial)+' LDU · '+tr('Угол осей: ','Axis angle: ')+fmt(report.maxAngle*180/Math.PI)+'°'
+        const note=d.createElement('p')
+        note.textContent=tr('Скрытые связи: ','Hidden links: ')+report.skipped+' · '+tr('Непроверенные: ','Unchecked: ')+report.unknown+' · '+tr('Отклонённые при загрузке записи: ','Rejected import records: ')+initialIssues.length
+        body.append(summary,note)
+        const limitation=d.createElement('p')
+        limitation.textContent=tr('Проверяются сохранённые соединения, а не все поверхности деталей. Нулевые отклонения не гарантируют отсутствие коллизий.','Checks saved connectors, not all part surfaces. Zero deviations do not guarantee absence of collisions.')
+        body.append(limitation)
+        for(const issue of report.issues.slice(0,100)){
+          const row=d.createElement('div');row.className='choice-row'
+          const label=d.createElement('span')
+          label.textContent=issue.shaftDesign+' / '+issue.shaft.port+' ↔ '+issue.socketDesign+' / '+issue.socket.port+' · '+tr('поперечное ','lateral ')+fmt(issue.lateral)+' LDU · '+tr('осевое ','axial ')+fmt(Math.max(issue.axial,issue.seatError))+' LDU · '+fmt(issue.angle*180/Math.PI)+'°'
+          if(!issue.directionMatches)label.textContent+=' · '+tr('направление не совпадает','direction mismatch')
+          row.append(label,button(tr('Найти','Locate'),()=>{
+            if(state!==before||signal.aborted)return
+            dialog.close()
+            const ids=[issue.shaft.part,issue.socket.part]
+            selectParts(ids);scene.focus(ids)
+          }))
+          body.append(row)
+        }
+        if(report.issues.length>100){const p=d.createElement('p');p.textContent=tr('Показаны первые 100 отклонений.','Showing the first 100 deviations.');body.append(p)}
+        body.append(button(tr('Выровнять доступные соединения','Align available connections'),()=>{
+          if(state!==before||signal.aborted)return
+          dialog.close();void snapAllParts()
+        }))
+      })
+    }catch(error){console.error(error);setMessage(tr('Не удалось проверить точность.','Precision audit failed.'));render()}
+  }
+
   async function snapAllParts() {
     if (el('snapAll').disabled) return
     const before = state
@@ -1366,7 +1409,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { snapScene } = await import('./scene-snap.js?v=volvo-actuator-xl-1')
+      const { snapScene } = await import('./scene-snap.js?v=precision-seats-2')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1666,6 +1709,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     updateSoundControl()
   })
   on(el('snapAll'), 'click', snapAllParts)
+  on(el('precisionAudit'), 'click', ()=>void openPrecisionAudit())
   on(el('undo'), 'click', () => restore(undo, redo))
   on(el('redo'), 'click', () => restore(redo, undo))
   on(el('frame'), 'click', scene.resetView)
