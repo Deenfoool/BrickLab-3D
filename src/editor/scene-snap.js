@@ -6,7 +6,7 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
-import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, proposeOrdinaryRepairs, keyedRollError, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
+import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, proposeOrdinaryRepairs, keyedRollError, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-final-1'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
@@ -17,11 +17,21 @@ const rotation = value => new Quaternion().fromArray(value).normalize()
 
 function nearbyPairs(parts, margin) {
   const entries = parts.map(part => ({ part, box: connectorEnvelope(part).clone().expandByScalar(margin) }))
-    .filter(({ box }) => !box.isEmpty()).sort((a, b) => a.box.min.x - b.box.min.x)
+    .filter(({ box }) => !box.isEmpty())
+  if(entries.length<2)return []
+  // Sweep along the widest distribution of connector envelopes. Tall or
+  // long assemblies no longer degrade solely because their X coordinates agree.
+  const ranges=[0,1,2].map(axis=>{
+    let lo=Infinity,hi=-Infinity
+    for(const {box} of entries){const mid=(box.min.getComponent(axis)+box.max.getComponent(axis))/2;lo=Math.min(lo,mid);hi=Math.max(hi,mid)}
+    return hi-lo
+  })
+  const axis=ranges.indexOf(Math.max(...ranges))
+  entries.sort((a,b)=>a.box.min.getComponent(axis)-b.box.min.getComponent(axis))
   const pairs = []
   for (let i = 0; i < entries.length; i++) {
     const a = entries[i]
-    for (let j = i + 1; j < entries.length && entries[j].box.min.x <= a.box.max.x; j++) {
+    for (let j = i + 1; j < entries.length && entries[j].box.min.getComponent(axis) <= a.box.max.getComponent(axis); j++) {
       const b = entries[j]
       if (a.box.intersectsBox(b.box)) pairs.push([a.part, b.part])
     }
@@ -270,6 +280,17 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
     const pose = current.get(part.id)
     return precisionSamePose(part, pose) ? part : pose
   })
-  return { parts: nextParts, links: nextLinks, added: nextLinks.length - links.length,
-    adjusted: nextParts.filter((part, index) => part !== parts[index]).length }
+  const adjusted=nextParts.filter((part,index)=>part!==parts[index]).length
+  if(adjusted||nextLinks.length!==links.length){
+    const checked=createAssembly(nextParts,nextLinks,{belts})
+    const accepted=new Set(checked.connections.map(connectionKey))
+    const previous=createAssembly(parts,links,{belts})
+    const beltIds=new Set(checked.belts.map(b=>b.record.id))
+    if(nextLinks.some(l=>!accepted.has(connectionKey(l)))||
+      checked.connections.length!==nextLinks.length||
+      previous.connections.some(l=>!accepted.has(connectionKey(l)))||
+      previous.belts.length!==checked.belts.length||previous.belts.some(b=>!beltIds.has(b.record.id)))
+      return {parts,links,added:0,adjusted:0,conflict:true}
+  }
+  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted}
 }
