@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { candidateOffsets, joinedPose, retainedPlacement, samePose, worldPort } from './placement.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, preferredPinOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=linear-actuator-1'
 import { connectorEnvelope } from './snap.js?v=linear-actuator-1'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=linear-actuator-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
@@ -87,7 +87,8 @@ function proposedSeats(moving, fixed, assembly, accept) {
       for (const side of female.openings) {
         const depth = mode.axialRange ? projected - centeredOffset(male, female, direction)
           : mode.anchor === 'slide' ? projected - mode.stroke[1] : 0
-        const offsets = new Set([projected, ...candidateOffsets(male, female, direction, side, depth)])
+        const preferred = preferredPinOffset(male, female, direction, side, projected)
+        const offsets = new Set([preferred, ...candidateOffsets(male, female, direction, side, depth)])
         for (const offset of offsets) {
           if (Math.abs(offset - projected) > maxMove + reach * Math.sin(maxTurn)) continue
           const fit = assembly.previewInsertion(shaft, socket, { offset, direction, side, roll }, { seated: true })
@@ -132,7 +133,17 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
 
   function attachAligned() {
     for (const [a, b] of nearbyPairs(visible(), .015)) {
-      for (const link of connectAligned(assembly, [a], [b])) {
+      const accept = (shaft, male, socket, female) => {
+        const first = bodyOf(shaft.id), second = bodyOf(socket.id)
+        if (first === second || (first.fixed && second.fixed)) return true
+        const measured = retainedPlacement(shaft, male, socket, female)?.placement
+        if (!measured) return true
+        const {offset, direction} = measured
+        // Do not freeze a correctable axial error into a newly inferred link.
+        return !female.openings.some(side =>
+          Math.abs(preferredPinOffset(male, female, direction, side, offset) - offset) > .0001)
+      }
+      for (const link of connectAligned(assembly, [a], [b], { accept })) {
         nextLinks.push(link)
         join(a.id, b.id)
       }
