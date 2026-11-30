@@ -133,6 +133,28 @@ export function preferredPinOffset(male, female, direction, side, offset) {
   return near[0]
 }
 
+// Measure roll in the socket plane even before the two axes are perfectly
+// aligned. A free roll remains a degree of freedom, not a precision defect.
+export function connectorRoll(shaft,male,socket,female){
+  const axis=worldPort(socket,female).axis
+  const projected=(port,pose)=>{
+    const ref=handed(reference(port,pose),pose).applyQuaternion(rotation(pose.rotation))
+    return ref.addScaledVector(axis,-ref.dot(axis)).normalize()
+  }
+  const a=projected(male,shaft),b=projected(female,socket)
+  return Math.atan2(axis.dot(b.clone().cross(a)),b.dot(a))
+}
+
+export function precisionSeatOffset(male,female,direction,side,offset){
+  const pin=preferredPinOffset(male,female,direction,side,offset)
+  if(pin!==offset)return pin
+  const mode=connectionMode(male,female)
+  if(!mode?.seat||!female.openings.includes(side)||!Number.isFinite(offset))return offset
+  const target=side==='start'?0:portLength(female)
+  if(Math.abs(target-offset)>pinSeatCapture)return offset
+  return evaluateInsertion(male,female,{offset:target,direction,side},{seated:true}).ok?target:offset
+}
+
 // Find the actual offset and roll of a connection after a manual transform.
 export function retainedPlacement(shaft, male, socket, female, previous) {
   const a = worldPort(shaft, male)
