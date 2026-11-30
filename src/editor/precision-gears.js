@@ -1,10 +1,10 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
+import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 import {connectionMode,evaluateInsertion,portLength} from '../mechanics/axial.js?v=linear-actuator-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
-import {worldPort,nominalPinSeat} from './placement.js?v=precision-frame-1'
-import {createAssembly,gearPoses} from './model.js?v=precision-final-1'
-import {connectionKey,portResidual,precisionSamePose} from './precision.js?v=precision-practical-2'
+import {worldPort,nominalPinSeat} from './placement.js?v=catch-51149-1'
+import {createAssembly,gearPoses} from './model.js?v=catch-51149-1'
+import {connectionKey,portResidual,precisionSamePose} from './precision.js?v=catch-51149-1'
 
 const linear=1e-4, parallel=1e-8, maxShift=3
 const v=a=>new Vector3().fromArray(a)

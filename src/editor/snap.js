@@ -3,10 +3,10 @@ import { Box3, Plane, Quaternion, Vector3 } from 'three'
 import { measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
-import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=precision-practical-2'
+import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=catch-51149-1'
+import { bottomSeatOffset, candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=catch-51149-1'
 
-import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=precision-practical-2'
+import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=catch-51149-1'
 
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
@@ -277,6 +277,9 @@ export function nearbyConnections(context) {
             : [])
           points = [...points, ...withinSnapRange(scene, event, shoulders)]
         }
+        // A blind socket is approached from the physical end of the axle,
+        // never from a cursor projection in the middle of its shaft.
+        if(!movingShaft&&female.bottomSeat)points=targets.filter(t=>t.along===undefined)
         if (!points.length) continue
         const pin = depth === 0 && fitsLongPin
         let stack = []
@@ -323,7 +326,10 @@ export function nearbyConnections(context) {
                   offsets.push(...candidateOffsets(male, female, direction, entry, depthFromCenter))
                 } else offsets.push(offset)
               }
-              if (depth === 0) offsets = [...new Set(offsets.map(offset => precisionSeatOffset(male, female, direction, entry, offset)))]
+              if (depth === 0) {
+                const bottom=bottomSeatOffset(male,female,direction,entry)
+                offsets=bottom===null?[...new Set(offsets.map(offset=>precisionSeatOffset(male,female,direction,entry,offset)))]:[bottom]
+              }
               for (const offset of offsets) {
                 if (displacement && Math.abs(offset - (movingShaft ? axial : -direction * axial)) > 12.01) continue
                 const placement = { direction, side: entry, offset, roll }

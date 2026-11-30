@@ -1,6 +1,8 @@
-import {createAssembly,connectPlaced} from './model.js?v=precision-final-1'
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
-import {repairConnectorSeats} from './scene-snap.js?v=precision-final-1'
+import {createAssembly,connectPlaced} from './model.js?v=catch-51149-1'
+import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=catch-51149-1'
+import {repairConnectorSeats} from './scene-snap.js?v=catch-51149-1'
+import {bottomSeatOffset,joinedPose,retainedPlacement} from './placement.js?v=catch-51149-1'
+import {evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 
 // Diagnose actual rejected records with the same insertion rules as the
 // editor. A closed graph is not inherently a rigid or inconsistent mechanism.
@@ -107,6 +109,50 @@ export function previewImportRecovery(parts,links,rejected,{belts=[],hidden=new 
       i.rollError>p.rollError+precisionAngle/10||(p.directionMatches&&!i.directionMatches)}))return null
     return {result,restored:added.length,moved:result.parts.filter((p,i)=>!precisionSamePose(p,parts[i])).length,
       after:next,diagnostics,applicable:true}
+  }
+  // Old 51149 files treated the longitudinal blind bore as a through
+  // hole. Restore the original joint by seating the loose catch against
+  // the real bottom, never moving its shaft or an already mounted catch.
+  const catchMounts=candidates.filter(d=>d.reason!=='exact-candidate')
+  const byId=new Map(parts.map(p=>[p.id,p]))
+  let correctedParts=parts,correctedLinks=links
+  const corrected=[]
+  for(const d of catchMounts){
+    const l=rejected[d.index],a=byId.get(l.shaft.part),b=byId.get(l.socket.part)
+    if(b?.design!=='51149'||l.socket.port!=='shadow-bd9238322ea4'||
+       fixed.has(b.id)||hidden.has(b.id)||hidden.has(a?.id)||
+       correctedLinks.some(link=>endpoints(link).includes(b.id))||
+       rejected.filter(other=>usable(other)&&endpoints(other).includes(b.id)).length!==1||
+       belts.some(belt=>belt.a?.part===b.id||belt.b?.part===b.id))continue
+    const base=createAssembly(correctedParts,correctedLinks,{belts})
+    const male=base.port(a.id,l.shaft.port),female=base.port(b.id,l.socket.port)
+    if(!male||!female)continue
+    const measured=retainedPlacement(a,male,b,female,l.placement)
+    if(!measured||measured.placement.direction!==(l.placement.direction??1)||
+       Math.abs(measured.placement.offset-l.placement.offset)>.01)continue
+    const offset=bottomSeatOffset(male,female,measured.placement.direction,'end')
+    if(offset===null||offset-measured.placement.offset<=.01||
+       offset-measured.placement.offset>3)continue
+    const fit=evaluateInsertion(male,female,{...measured.placement,side:'end',offset},{seated:true})
+    if(!fit.ok)continue
+    const pose={...b,...joinedPose(b,female,a,male,fit.placement)}
+    if(Math.hypot(...pose.position.map((v,i)=>v-b.position[i]))>3.000001||
+       Math.abs(Math.abs(pose.rotation.reduce((s,v,i)=>s+v*b.rotation[i],0))-1)>1e-8)continue
+    const candidate={...l,placement:fit.placement}
+    const result=checkedResult(correctedParts.map(p=>p.id===b.id?pose:p),[...correctedLinks,candidate],belts)
+    if(!approve(result,[...corrected,candidate]))continue
+    correctedParts=result.parts;correctedLinks=result.links;corrected.push(candidate)
+    byId.set(b.id,pose)
+  }
+  if(corrected.length){
+    const remaining=rejected.filter(l=>!corrected.some(c=>key(c)===key(l)))
+    const rest=remaining.length?previewImportRecovery(correctedParts,correctedLinks,remaining,{belts,hidden,fixed}):null
+    if(rest?.applicable){
+      const combined=approve(rest.result,rest.result.links.filter(l=>!existing.has(connectionKey(l))))
+      if(combined)return combined
+    }
+    const accepted=approve({parts:correctedParts,links:correctedLinks},corrected)
+    if(accepted)return accepted
   }
   // Recover the entire compatible batch or none. Never pick an arbitrary
   // winner when two imported records compete for the same occupied port.

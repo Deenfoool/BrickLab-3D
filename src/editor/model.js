@@ -7,9 +7,9 @@ import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=belt-drive'
 import { cardanCoupling } from '../mechanics/cardan.js'
 import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js'
-import { gearAt, gearRacks, portsFor, rotationPort, technic } from '../mechanics/catalog.js?v=linear-actuator-2'
-import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=precision-final-1'
-import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=selector-drag'
+import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=catch-51149-1'
+import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=catch-51149-1'
+import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=catch-51149-1'
 import { motorSupply } from '../mechanics/motors.js'
 import { linearActuatorMotion, actuatorPreview } from './actuator-motion.js'
 import { linearActuators, validActuatorExtension, validActuatorPhase } from '../mechanics/actuators.js'
@@ -161,12 +161,12 @@ export function connectAligned(assembly, changed, fixed, { accept = () => true }
 }
 
 export function linkedSelector(selected, parts, assembly) {
-  if (!selected || !parts.some(part => part.design === '6641')) return null
+  if (!selected || !parts.some(part => changeoverCatches.has(part.design))) return null
   return selectorLinkages(parts, assemblyJoints(parts, assembly), assembly).find(linkage => linkage.contains(selected)) ?? null
 }
 
 export function recoverSelectorLinks(parts, assembly) {
-  if (!parts.some(part => part.design === '6641')) return { parts, assembly }
+  if (!parts.some(part => changeoverCatches.has(part.design))) return { parts, assembly }
   const missing = selectorLinkages(parts, assemblyJoints(parts, assembly), assembly, true).filter(linkage => linkage.missing)
   for (const linkage of missing) {
     const transforms = linkage.recover()
@@ -208,7 +208,7 @@ export function shiftSelector(selected, direction, parts, assembly, linkage = li
     const sign = worldPort(lever, tip).axis.dot(axis) > 0 ? 1 : -1
     const next = portsFor(lever.design).find(p => Math.abs(p.shift - travel * sign) < .01)
     if (!next) return
-    const pivot = worldPort(lever, portsFor(lever.design).find(p => p.role === 'key'))
+    const pivot = worldPort(lever, portsFor(lever.design).find(p => p.id === changeoverPivotId))
     const turn = turnPose(pivot.start, pivot.axis, Math.asin(next.shift / 22) - Math.asin(tip.shift / 22))
     const body = jointBodies(byId.keys(), assemblyJoints(parts, assembly)).byPart.get(lever.id)
     for (const id of body.ids) edits.set(id, movePose(byId.get(id), turn))

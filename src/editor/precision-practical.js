@@ -1,8 +1,8 @@
 import {Quaternion,Vector3} from 'three'
-import {createAssembly} from './model.js?v=precision-final-1'
-import {auditPrecision,connectionKey,precisionSamePose,proposeOrdinaryRepairs,proposePinRepairs} from './precision.js?v=precision-practical-2'
-import {snapScene} from './scene-snap.js?v=precision-practical-2'
-import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
+import {createAssembly} from './model.js?v=catch-51149-1'
+import {auditPrecision,connectionKey,precisionSamePose,proposeOrdinaryRepairs,proposePinRepairs} from './precision.js?v=catch-51149-1'
+import {snapScene} from './scene-snap.js?v=catch-51149-1'
+import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 
 const ids=l=>[l.shaft.part,l.socket.part]
 const vec=v=>new Vector3().fromArray(v)

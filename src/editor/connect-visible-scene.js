@@ -1,11 +1,11 @@
-import {createAssembly,gearPoses} from './model.js?v=precision-final-1'
-import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=precision-practical-2'
+import {createAssembly,gearPoses} from './model.js?v=catch-51149-1'
+import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=catch-51149-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
-import {snapScene} from './scene-snap.js?v=precision-practical-2'
-import {previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
-import {previewPrecisionRepair} from './precision-inspector.js?v=precision-auto-1'
-import {auditFrameSeats} from './precision-frame.js?v=precision-frame-1'
-import {auditGearRows} from './precision-gears.js?v=precision-frame-1'
+import {snapScene} from './scene-snap.js?v=catch-51149-1'
+import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
+import {previewPrecisionRepair} from './precision-inspector.js?v=catch-51149-1'
+import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
+import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
 
 const ends=l=>[l.shaft.part,l.socket.part]
 const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x))

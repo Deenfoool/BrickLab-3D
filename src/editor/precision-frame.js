@@ -1,9 +1,9 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
+import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 import {connectionMode} from '../mechanics/axial.js?v=linear-actuator-1'
-import {worldPort,nominalPinSeat} from './placement.js?v=precision-frame-1'
-import {connectionKey,portResidual,precisionSamePose} from './precision.js?v=precision-practical-2'
-import {solveAxialGroup} from './precision-gears.js?v=precision-frame-1'
+import {worldPort,nominalPinSeat} from './placement.js?v=catch-51149-1'
+import {connectionKey,portResidual,precisionSamePose} from './precision.js?v=catch-51149-1'
+import {solveAxialGroup} from './precision-gears.js?v=catch-51149-1'
 
 const tolerance=1e-4,capture=.5,maxAttempts=32
 const v=a=>new Vector3().fromArray(a)
