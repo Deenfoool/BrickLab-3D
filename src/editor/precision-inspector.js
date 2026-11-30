@@ -95,7 +95,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       top.append(make('strong','',i.shaftDesign+' ↔ '+i.socketDesign),btn(tr('Найти','Locate'),()=>{if(!valid())return;dialog.close();onLocate([i.shaft.part,i.socket.part].filter(id=>byId.has(id)))}))
       const names=make('p','precision-ports',i.shaft.part+' / '+i.shaft.port+' → '+i.socket.part+' / '+i.socket.port)
       const metrics=make('div','precision-metrics')
-      for(const [label,v] of [[tr('Поперечное','Lateral'),fmt(i.lateral)+' LDU'],[tr('Осевое','Axial'),fmt(Math.max(i.axial,i.seatError))+' LDU'],[tr('Оси / поворот','Axes / twist'),fmt(i.angle*180/Math.PI)+'° / '+fmt((i.rollError??0)*180/Math.PI)+'°']]){
+      for(const [label,v] of [[tr('Поперечное','Lateral'),fmt(i.lateral)+' LDU'],[tr('Осевое','Axial'),fmt(Math.max(i.axial,i.seatError))+' LDU'],[tr('Угол осей','Axis angle'),fmt(i.angle*180/Math.PI)+'°'],[tr('Поворот вокруг оси','Twist'),fmt((i.rollError??0)*180/Math.PI)+'°']]){
         const cell=make('div');cell.append(make('small','',label),make('span','',v));metrics.append(cell)
       }
       row.append(top,names,metrics)
@@ -119,6 +119,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   function applyPlan(){
     if(!plan?.applicable||!valid()){apply.hidden=true;status.textContent=tr('План устарел. Открой проверку заново.','Plan expired. Reopen inspection.');return}
     if(onApply(plan.result))dialog.close()
+    else{apply.hidden=true;status.textContent=tr('Исправления не применены. Сборка не изменена.','Corrections not applied. Model unchanged.')}
   }
   function exportReport(){
     const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,rejectedImportRecords:importIssues,
