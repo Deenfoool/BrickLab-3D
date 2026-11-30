@@ -79,10 +79,21 @@ export function joinedPose(movingPose, movingPort, fixedPose, fixedPort, placeme
   return { position: position.toArray(), rotation: q.toArray() }
 }
 
+// A blind end marked as a placement datum is different from a freely
+// sliding axle bore. The default installation is against the physical
+// bottom; an explicit depth adjustment can withdraw it without penetration.
+export function bottomSeatOffset(shaft,socket,direction,side){
+  if(socket.bottomSeat!=='start'||side!=='end'||![1,-1].includes(direction)||
+     !socket.openings.includes(side)||!connectionMode(shaft,socket))return null
+  return -Math.min(0,direction*portLength(shaft))
+}
+
 export function candidateOffsets(shaft, socket, direction, side, depth) {
   const shaftSize = portLength(shaft)
   const socketSize = portLength(socket)
   const mode = connectionMode(shaft, socket)
+  const bottom=bottomSeatOffset(shaft,socket,direction,side)
+  if(bottom!==null)return [bottom+depth]
   if (mode?.axialRange) {
     const [min, max] = mode.axialRange
     return [centeredOffset(shaft, socket, direction) + Math.max(min, Math.min(max, depth))]
