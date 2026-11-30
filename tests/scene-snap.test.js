@@ -218,6 +218,7 @@ test('pin repair leaves deliberate partial seating and belts alone',()=>{
   const drift={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(first,female).axis,-.14).toArray()}
   const beltProtected=proposePinRepairs([first,drift],[link],[{a:{part:drift.id},b:{part:first.id}}],new Set())
   assert.equal(beltProtected.replacements.size,0)
+  assert.equal(proposePinRepairs([first,drift],[link],[],new Set(),new Set([first.id])).replacements.size,0)
 })
 
 test('precision audit measures actual residuals and keeps input records unchanged',()=>{
@@ -246,4 +247,36 @@ test('precision pose comparison treats equivalent quaternion signs as identical'
   assert.ok(precisionSamePose(a,{...a,rotation:a.rotation.map(v=>-v)}))
   assert.ok(!precisionSamePose(a,{...a,position:[.00014,0,0]}))
   assert.ok(!precisionSamePose(a,{...a,rotation:axisTurn([0,1,0],.001).toArray()}))
+})
+
+test('near-antiparallel axes align without a residual tilt',()=>{
+  const {first,exact,male,female,links}=pinFrame()
+  const rotated={...exact,rotation:axisTurn([0,1,0],179.99999)
+    .multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const link=links.find(l=>l.socket.part===first.id)
+  const pose={...rotated,...joinedPose(rotated,male,first,female,{...link.placement,roll:0})}
+  const error=portResidual(pose,male,first,female,link.placement)
+  assert.ok(error.angle<1e-8)
+  assert.ok(error.lateral<1e-8)
+  assert.ok(error.axial<1e-8)
+})
+
+test('repeated rigid transforms and reflections preserve local geometry',async()=>{
+  const {movePose,turnPose}=await import('../src/mechanics/linkage.js')
+  const {mirrorPose}=await import('../src/editor/placement.js')
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const center=new Vector3(17.25,-42.14,8.5),axis=new Vector3(1,2,3).normalize()
+  const forward=turnPose(center,axis,.037),back=turnPose(center,axis,-.037)
+  let a=first,b=exact
+  for(let i=0;i<1000;i++){
+    a=movePose(movePose(a,forward),back)
+    b=movePose(movePose(b,forward),back)
+    a=mirrorPose(mirrorPose(a,0,[17.25,0,0]),0,[17.25,0,0])
+    b=mirrorPose(mirrorPose(b,0,[17.25,0,0]),0,[17.25,0,0])
+  }
+  assert.ok(precisionSamePose(a,first))
+  assert.ok(precisionSamePose(b,exact))
+  assert.ok(Math.abs(Math.hypot(...b.rotation)-1)<1e-12)
+  assert.equal(auditPrecision([a,b],[link]).issues.length,0)
 })
