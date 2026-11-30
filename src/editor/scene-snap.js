@@ -15,7 +15,7 @@ const nearTie = .15
 const vector = value => new Vector3().fromArray(value)
 const rotation = value => new Quaternion().fromArray(value).normalize()
 
-function nearbyPairs(parts, margin) {
+function nearbyPairs(parts, margin, stableOrder = false) {
   const entries = parts.map(part => ({ part, box: connectorEnvelope(part).clone().expandByScalar(margin) }))
     .filter(({ box }) => !box.isEmpty())
   if(entries.length<2)return []
@@ -26,7 +26,7 @@ function nearbyPairs(parts, margin) {
     for(const {box} of entries){const mid=(box.min.getComponent(axis)+box.max.getComponent(axis))/2;lo=Math.min(lo,mid);hi=Math.max(hi,mid)}
     return hi-lo
   })
-  const axis=ranges.indexOf(Math.max(...ranges))
+  const axis=stableOrder?0:ranges.indexOf(Math.max(...ranges))
   entries.sort((a,b)=>a.box.min.getComponent(axis)-b.box.min.getComponent(axis))
   const pairs = []
   for (let i = 0; i < entries.length; i++) {
@@ -174,24 +174,65 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
   const original = new Map(parts.map(part => [part.id, part]))
   const repaired = repairConnectorSeats(parts, links, belts, fixed, hidden)
   const current = new Map(repaired.parts.map(part => [part.id,part]))
-  const assembly = createAssembly(repaired.parts, repaired.links, { belts })
+  let assembly = createAssembly(repaired.parts, repaired.links, { belts })
   const nextLinks = [...repaired.links]
-  const { bodyOf, join } = components(parts, new Set([...fixed, ...hidden]))
+  let { bodyOf, join } = components(parts, new Set([...fixed, ...hidden]))
   for (const { shaft, socket } of links) join(shaft.part, socket.part)
   for (const { a, b } of assembly.belts) join(a, b)
   const visible = () => [...current.values()].filter(part => !hidden.has(part.id))
 
   // Retain existing gear meshes as well as saved connector and belt links.
   const gears = new Map(gearPoses(parts).map(gear => [gear.part, gear]))
-  for (const [a, b] of nearbyPairs(parts.filter(part => gears.has(part.id)), 1)) {
-    if (evaluateGearMesh(gears.get(a.id), gears.get(b.id)).ok) join(a.id, b.id)
-  }
+  const meshPairs=nearbyPairs(parts.filter(part => gears.has(part.id)), 1)
+    .filter(([a,b])=>evaluateGearMesh(gears.get(a.id),gears.get(b.id)).ok)
+  for(const [a,b] of meshPairs)join(a.id,b.id)
 
-  function attachAligned() {
-    for (const [a, b] of nearbyPairs(visible(), .015)) {
+  // First establish the complete physically admissible topology in the
+  // original deterministic occupancy order. Precision must not silently
+  // discard valid contacts in an already assembled mechanism.
+  const baselineLinks=[]
+  for(const [a,b] of nearbyPairs(visible(),.015,true)){
+    for(const link of connectAligned(assembly,[a],[b])){
+      baselineLinks.push(link);join(a.id,b.id)
+    }
+  }
+  const deferred=new Set()
+  const byId=current
+  for(const link of baselineLinks){
+    const shaft=byId.get(link.shaft.part),socket=byId.get(link.socket.part)
+    const body=bodyOf(shaft.id)
+    // Only an isolated pair is eligible for speculative correction during
+    // link discovery. Existing multi-part mechanisms retain measured seats;
+    // intentional changes to them belong to the explicit precision inspector.
+    if(body.ids.length!==2||bodyOf(socket.id)!==body||
+      (fixed.has(shaft.id)&&fixed.has(socket.id)))continue
+    const male=assembly.port(shaft.id,link.shaft.port),female=assembly.port(socket.id,link.socket.port)
+    if(!male||!female)continue
+    const residual=portResidual(shaft,male,socket,female,link.placement)
+    const pin=['pin','friction-pin'].includes(male.role)&&female.role==='bearing'
+    const stud=connectionMode(male,female)?.seat
+    if(!(pin||stud))continue
+    if(residual.lateral>precisionLinear||residual.angle>precisionAngle||
+      keyedRollError(shaft,male,socket,female,link.placement)>precisionAngle||
+      Math.abs(precisionSeatOffset(male,female,residual.direction,link.placement.side,residual.offset)-residual.offset)>precisionLinear)
+      deferred.add(connectionKey(link))
+  }
+  if(deferred.size){
+    const retained=baselineLinks.filter(link=>!deferred.has(connectionKey(link)))
+    assembly=createAssembly(repaired.parts,[...repaired.links,...retained],{belts})
+    ;({bodyOf,join}=components(parts,new Set([...fixed,...hidden])))
+    for(const {shaft,socket} of [...links,...retained])join(shaft.part,socket.part)
+    for(const {a,b} of assembly.belts)join(a,b)
+    for(const [a,b] of meshPairs)join(a.id,b.id)
+    nextLinks.push(...retained)
+  }else nextLinks.push(...baselineLinks)
+
+  function attachAligned(preserve=false) {
+    for (const [a, b] of nearbyPairs(visible(), .015,true)) {
       const accept = (shaft, male, socket, female) => {
+        if(preserve)return true
         const first = bodyOf(shaft.id), second = bodyOf(socket.id)
-        if (first === second || (first.fixed && second.fixed)) return true
+        if (first === second || (first.fixed && second.fixed) || first.ids.length+second.ids.length>2) return true
         const measured = retainedPlacement(shaft, male, socket, female)?.placement
         if (!measured) return true
         const {offset, direction} = measured
@@ -210,7 +251,6 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
     }
   }
 
-  attachAligned()
   for (;;) {
     const choices = new Map()
     for (const [a, b] of nearbyPairs(visible(), maxMove)) {
@@ -276,6 +316,9 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
     attachAligned()
   }
 
+  // If a deferred pair could not be corrected unambiguously, retain its
+  // mechanically valid measured joint instead of silently losing it.
+  attachAligned(true)
   const nextParts = parts.map(part => {
     const pose = current.get(part.id)
     return precisionSamePose(part, pose) ? part : pose
