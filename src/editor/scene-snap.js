@@ -6,7 +6,7 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
-import { connectionKey, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
+import { connectionKey, independentContactCount, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
@@ -141,16 +141,6 @@ function repairPinSeats(parts, links, belts, fixed) {
 
 // Only count evidence from different moving and stationary ports. Repeated
 // samples of one bore do not increase the confidence of an adjustment.
-function supportCount(evidence) {
-  const usedMoving=new Set(),usedFixed=new Set()
-  let count=0
-  for(const {movingPort,fixedPort} of evidence){
-    if(usedMoving.has(movingPort)||usedFixed.has(fixedPort))continue
-    usedMoving.add(movingPort);usedFixed.add(fixedPort);count++
-  }
-  return count
-}
-
 function evidenceFor(proposal){
   const {moving,fixed,link}=proposal
   const male=link.shaft.part===moving.id
@@ -235,7 +225,7 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
 
     const clear = [...choices.values()].flatMap(options => {
       if(options.length===1)return options
-      const ranked=options.map(option=>({option,support:supportCount(option.evidence)}))
+      const ranked=options.map(option=>({option,support:independentContactCount(option.evidence)}))
         .sort((a,b)=>b.support-a.support)
       // Keep ambiguous seats unchanged unless multiple independent connector
       // pairs support exactly the same transform.
