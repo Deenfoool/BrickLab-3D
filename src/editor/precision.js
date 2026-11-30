@@ -94,3 +94,56 @@ export function proposePinRepairs(parts,links,belts,fixed) {
 // Return actual link identities, not just counts: a new valid link must not
 // hide an existing valid connection lost by a proposed correction.
 export const connectionKey=endpointKey
+
+// A read-only audit of saved connectors. Unknown ports are reported separately
+// from numerical deviations. It is not a mesh collision or strength analysis.
+export function auditPrecision(parts,links,{hidden=new Set()}={}){
+  const byId=new Map(parts.map(p=>[p.id,p]))
+  const issues=[]
+  let checked=0,skipped=0,unknown=0,maxLateral=0,maxAxial=0,maxAngle=0
+  for(const link of links){
+    const shaft=byId.get(link?.shaft?.part),socket=byId.get(link?.socket?.part)
+    if(hidden.has(shaft?.id)||hidden.has(socket?.id)){skipped++;continue}
+    const male=shaft&&portsFor(shaft.design).find(p=>p.id===link.shaft.port)
+    const female=socket&&portsFor(socket.design).find(p=>p.id===link.socket.port)
+    if(!male||!female||male.legacy||female.legacy||!connectionMode(male,female)||
+      !Number.isFinite(link.placement?.offset)){unknown++;continue}
+    const residual=portResidual(shaft,male,socket,female,link.placement)
+    const nominal=preferredPinOffset(male,female,residual.direction,link.placement.side,residual.offset)
+    const seatError=Math.abs(nominal-residual.offset)
+    checked++
+    maxLateral=Math.max(maxLateral,residual.lateral)
+    maxAxial=Math.max(maxAxial,residual.axial,seatError)
+    maxAngle=Math.max(maxAngle,residual.angle)
+    if(!residual.directionMatches||residual.lateral>precisionLinear||residual.axial>precisionLinear||
+       seatError>precisionLinear||residual.angle>precisionAngle)
+      issues.push({shaft:link.shaft,socket:link.socket,shaftDesign:shaft.design,socketDesign:socket.design,
+        lateral:residual.lateral,axial:residual.axial,seatError,angle:residual.angle,
+        directionMatches:residual.directionMatches})
+  }
+  issues.sort((a,b)=>Math.max(b.lateral,b.axial,b.seatError,b.angle/precisionAngle*precisionLinear)-
+    Math.max(a.lateral,a.axial,a.seatError,a.angle/precisionAngle*precisionLinear))
+  return {checked,skipped,unknown,maxLateral,maxAxial,maxAngle,issues}
+}
+
+// Distinct moving and fixed ports form a small bipartite graph. Maximum
+// matching avoids counting repeated targets or missing a valid combination
+// merely because candidate enumeration order changed.
+export function independentContactCount(evidence){
+  const graph=new Map()
+  for(const {movingPort,fixedPort} of evidence){
+    if(!graph.has(movingPort))graph.set(movingPort,new Set())
+    graph.get(movingPort).add(fixedPort)
+  }
+  const assigned=new Map()
+  function augment(own,seen){
+    for(const target of graph.get(own)??[]){
+      if(seen.has(target))continue
+      seen.add(target)
+      if(!assigned.has(target)||augment(assigned.get(target),seen)){assigned.set(target,own);return true}
+    }
+    return false
+  }
+  for(const own of graph.keys())augment(own,new Set())
+  return assigned.size
+}
