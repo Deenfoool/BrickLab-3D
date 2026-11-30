@@ -88,7 +88,7 @@ function crossing(a,b,ignored){
   if(Math.abs(na.dot(nb))>1-EPS)return null
   for(const [edges,face,n] of [[a,b,nb],[b,a,na]])for(let i=0;i<3;i++){
     const p=edgeCross(edges[i],edges[(i+1)%3],face,n)
-    if(p&&!ignored(p))return p
+    if(p&&!ignored(p))return {point:p,normal:n}
   }
   return null
 }
@@ -144,7 +144,7 @@ function intersectNodes(a,b,relative,toWorld,allow,budget){
         if(--budget.left<0)return {limited:true}
         if(!ta.box.intersectsBox(boxB(tb)))continue
         const hit=crossing(ta.vertices,transformed(tb),ignore)
-        if(hit)return {point:hit.applyMatrix4(toWorld)}
+        if(hit)return {point:hit.point.applyMatrix4(toWorld),normal:hit.normal.transformDirection(toWorld)}
       }
     }else if(!x.triangles&&(y.triangles||x.box.getSize(new Vector3()).lengthSq()>=y.box.getSize(new Vector3()).lengthSq())){
       pending.push([x.left,y],[x.right,y])
@@ -155,8 +155,36 @@ function intersectNodes(a,b,relative,toWorld,allow,budget){
   // coplanar contact remains legal.
   const bp=representative(b).clone().applyMatrix4(relative)
   if(!ignore(bp)&&interior(a,bp,budget))return {point:bp.applyMatrix4(toWorld)}
-  const ap=representative(a).clone(),inB=ap.clone().applyMatrix4(relative.clone().invert())
+  const inverse=relative.clone().invert(),ap=representative(a).clone(),inB=ap.clone().applyMatrix4(inverse)
   if(!ignore(ap)&&interior(b,inB,budget))return {point:ap.applyMatrix4(toWorld)}
+  // Coincident edges of two parallel faces can avoid transverse crossings.
+  // Probe a bounded set of face interiors on either side of the surface.
+  // A probe is valid only when both parity tests agree that it is solid.
+  function probes(node,other,transform,world){
+    const stack=[node];let tested=0
+    while(stack.length&&tested<24){
+      if(--budget.left<0)return null
+      const n=stack.pop()
+      if(!n.box.clone().applyMatrix4(transform).intersectsBox(other.box))continue
+      if(!n.triangles){stack.push(n.left,n.right);continue}
+      for(const t of n.triangles){
+        if(tested++>=24)break
+        const [x,y,z]=t.vertices,center=x.clone().add(y).add(z).multiplyScalar(1/3)
+        const normal=y.clone().sub(x).cross(z.clone().sub(x)).normalize()
+        for(const sign of [-1,1]){
+          const local=center.clone().addScaledVector(normal,sign*.002)
+          const target=local.clone().applyMatrix4(transform)
+          if(!other.box.containsPoint(target)||allow(world(local))||
+             !interior(node,local,budget)||!interior(other,target,budget))continue
+          return world(local)
+        }
+      }
+    }
+    return null
+  }
+  const pa=probes(a,b,inverse,p=>p.clone().applyMatrix4(toWorld))
+  const pb=pa??probes(b,a,relative,p=>p.clone().applyMatrix4(relative).applyMatrix4(toWorld))
+  if(pb)return {point:pb}
   return budget.left<0?{limited:true}:null
 }
 function regionForLink(link,a,b){
@@ -234,7 +262,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
         if(!overlaps(x.node.box.clone().applyMatrix4(ma),y.node.box.clone().applyMatrix4(mb)))continue
         const hit=intersectNodes(x.node,y.node,relative,ma,allow,budget)
         if(hit?.limited)return {kind:'budget',ids}
-        if(hit?.point)return {kind:'contact',ids,point:hit.point.toArray()}
+        if(hit?.point)return {kind:'contact',ids,point:hit.point.toArray(),normal:hit.normal?.toArray()}
       }
     }
     return null
@@ -256,7 +284,19 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
     }
     return max
   }
-  return {check,travel,missing}
+  function contactTravel(contact,a,b){
+    if(!contact?.point||!contact.ids?.length)return null
+    const before=new Map(a.map(p=>[p.id,p])),after=new Map(b.map(p=>[p.id,p]))
+    const shifts=contact.ids.map(id=>{
+      const start=before.get(id)??original.get(id),end=after.get(id)??original.get(id)
+      if(!start||!end)return new Vector3()
+      const local=vec(contact.point).applyMatrix4(matrix(end).invert())
+      return vec(contact.point).sub(local.applyMatrix4(matrix(start)))
+    })
+    const d=shifts[0].sub(shifts[1]??new Vector3())
+    return contact.normal?Math.abs(d.dot(vec(contact.normal))):d.length()
+  }
+  return {check,travel,missing,contactTravel}
 }
 
 // Bounded, sampled swept-motion validation. Evaluate the ORIGINAL
@@ -284,17 +324,37 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.75,maxSamp
     const hit=scene.check(s.poses)
     if(!hit){value=next;poses=s.poses;continue}
     contact=hit
+    let blockedValue=next,blockedPoses=s.poses
     if(hit.kind==='contact'||hit.kind==='locked'){
       let low=value,high=next
       for(let i=0;i<14&&Math.abs(high-low)>1e-5;i++){
         const mid=(low+high)/2,t=sample(mid)
         if(!t.poses)break
         const h=scene.check(t.poses)
-        if(h){high=mid;if(h.kind==='contact')contact=h}
+        if(h){high=mid;if(h.kind==='contact'){contact=h;blockedValue=mid;blockedPoses=t.poses}}
         else {low=mid;value=mid;poses=t.poses}
       }
+    }
+    if(contact.kind==='contact'&&Math.abs(blockedValue-value)>1e-8){
+      const travel=scene.contactTravel?.(contact,poses,blockedPoses)
+      if(Number.isFinite(travel))contact={...contact,lduPerUnit:travel/Math.abs(blockedValue-value)}
     }
     break
   }
   return {value,poses,blocked:!!contact,contact,samples}
+}
+
+// Virtual work estimate, not a material stress solver. Input torque is
+// reflected to the contact using the local motion Jacobian. The assumed
+// spring stiffness is deliberately user-configurable; no mesh deformation
+// or measured ABS properties are claimed.
+export function estimateContactLoad(contact,{torqueNm,stiffnessNPerMm=100,linearForceN,unit='degrees'}={}){
+  const jac=contact?.lduPerUnit
+  if(!Number.isFinite(jac)||jac<=1e-8||!Number.isFinite(stiffnessNPerMm)||stiffnessNPerMm<=0)return null
+  const metersPerUnit=jac*.0004
+  const force=unit==='linear'
+    ? Number.isFinite(linearForceN)&&linearForceN>=0?linearForceN*.0004/metersPerUnit:null
+    : Number.isFinite(torqueNm)&&torqueNm>=0?torqueNm/(metersPerUnit*180/Math.PI):null
+  if(force===null||!Number.isFinite(force)||force>1e6)return null
+  return {forceN:force,deflectionMm:force/stiffnessNPerMm,stiffnessNPerMm,torqueNm:unit==='linear'?null:torqueNm}
 }
