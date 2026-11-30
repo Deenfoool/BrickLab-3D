@@ -17,7 +17,6 @@ const guide=p=>portsFor(p.design).some(q=>q.role==='selector-spline')
 const clutchGear=p=>portsFor(p.design).filter(q=>q.role==='clutch-face').length>=2
 const sameAxis=(a,b)=>1-Math.abs(a.dot(b))<parallel
 const projected=(p,a)=>v(p).dot(a)
-const pairKey=(a,b)=>JSON.stringify([a,b].sort())
 function canonical(a){
   const n=a.clone().normalize(),i=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)].indexOf(Math.max(Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)))
   return n.getComponent(i)<0?n.negate():n
@@ -101,14 +100,15 @@ function offsetRange(male,female,placement){
   const start=knots.indexOf(o)
   const bound=(good,bad)=>{
     for(let k=0;k<36;k++){const mid=(good+bad)/2;if(valid(mid))good=mid;else bad=mid}
+    // Prefer exact profile boundaries to positions exploiting fit tolerance.
     return good
   }
   const sweep=step=>{
     let last=o
     for(let i=start+step;i>=0&&i<knots.length;i+=step){
       const end=knots[i],middle=(last+end)/2
-      if(!valid(middle))return bound(last,middle)
-      if(!valid(end))return bound(middle,end)
+      if(!valid(middle)){const limit=bound(last,middle);return Math.abs(limit-last)<1e-5?last:limit}
+      if(!valid(end)){const limit=bound(middle,end);return Math.abs(limit-last)<1e-5?last:limit}
       last=end
     }
     return last
@@ -240,7 +240,7 @@ function solveGroup(parts,links,belts,group,anchors){
       const next=resultMap.get(key)
       return !next||old.fit.motion.rotation!==next.fit.motion.rotation||
         old.fit.placement.direction!==next.fit.placement.direction||
-        Math.abs(old.fit.placement.roll-next.fit.placement.roll)>1e-5
+        Math.abs(Math.sin((old.fit.placement.roll-next.fit.placement.roll)/2))>1e-6
     }))return {reason:'connection-validation'}
   const oldGears=gearPoses(parts),newGears=new Map(gearPoses(nextParts).map(g=>[g.part,g]))
   // No existing gear mesh may disappear, and no new mesh may be introduced.
@@ -250,8 +250,10 @@ function solveGroup(parts,links,belts,group,anchors){
     const old=evaluateGearMesh(a,b),next=evaluateGearMesh(newGears.get(a.part),newGears.get(b.part))
     if(old.ok!==next.ok||old.ok&&old.ratio!==next.ratio)return {reason:'mesh-validation'}
   }
-  const nextRows=gearRows(nextParts,nextLinks,new Set()).filter(r=>group.rows.some(old=>old.id===r.id))
-  if(nextRows.length!==group.rows.length||nextRows.some(r=>r.spread>linear))return {reason:'row-validation'}
+  for(const row of group.rows){
+    const depths=row.partIds.map(id=>projected(newGears.get(id).center,u))
+    if(Math.max(...depths)-Math.min(...depths)>linear)return {reason:'row-validation'}
+  }
   const moved=nextParts.filter((p,i)=>!precisionSamePose(p,parts[i]))
   return {result:{parts:nextParts,links:nextLinks},moved,guideConstraints}
 }
@@ -261,7 +263,7 @@ export function previewGearAlignment(parts,links,{belts=[],fixed=new Set(),hidde
   const before=auditGearRows(parts,links,{hidden})
   const rows=gearRows(parts,links,hidden),groups=affectedGroups(parts,links,rows)
   let current=parts,currentLinks=links
-  const diagnostics=[]
+  const diagnostics=[],protectedIds=new Set()
   for(const group of groups){
     if(!group.rows.some(r=>r.spread>linear)||chosen.size&&![...group.ids].some(id=>chosen.has(id)))continue
     // Re-read row geometry after any independent accepted group.
@@ -271,11 +273,11 @@ export function previewGearAlignment(parts,links,{belts=[],fixed=new Set(),hidde
     const plan=solveGroup(current,currentLinks,belts,refreshed,anchors)
     diagnostics.push({rows:group.rows.map(r=>r.id),partIds:group.rows.flatMap(r=>r.partIds),
       reason:plan.reason??null,moved:plan.moved?.length??0,guideConstraints:plan.guideConstraints??0})
-    if(plan.result){current=plan.result.parts;currentLinks=plan.result.links}
+    if(plan.result){current=plan.result.parts;currentLinks=plan.result.links;for(const id of group.ids)protectedIds.add(id)}
   }
   const after=auditGearRows(current,currentLinks,{hidden})
   const moved=current.filter((p,i)=>!precisionSamePose(p,parts[i]))
   const remaining=new Set(after.issues.map(r=>r.id))
   const resolved=before.issues.filter(r=>!remaining.has(r.id)).length
-  return {before,after,result:{parts:current,links:currentLinks},moved,resolved,diagnostics,applicable:moved.length>0&&resolved>0}
+  return {before,after,result:{parts:current,links:currentLinks},moved,resolved,diagnostics,protectedIds,applicable:moved.length>0&&resolved>0}
 }
