@@ -1,5 +1,5 @@
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-seats-2'
-import {createAssembly} from './model.js?v=precision-inspector-3'
+import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
+import {createAssembly} from './model.js?v=precision-final-1'
 import {repairConnectorSeats} from './scene-snap.js?v=precision-final-1'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
