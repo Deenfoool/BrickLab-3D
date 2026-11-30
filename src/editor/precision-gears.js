@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
 import {connectionMode,evaluateInsertion,portLength} from '../mechanics/axial.js?v=linear-actuator-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
-import {worldPort} from './placement.js?v=precision-practical-2'
+import {worldPort,nominalPinSeat} from './placement.js?v=precision-frame-1'
 import {createAssembly,gearPoses} from './model.js?v=precision-final-1'
 import {connectionKey,portResidual,precisionSamePose} from './precision.js?v=precision-practical-2'
 
@@ -137,11 +137,11 @@ function solveDifference(count,edges,cap,extra=[]){
   }
   return null
 }
-function solveGroup(parts,links,belts,group,anchors){
+export function solveAxialGroup(parts,links,belts,group,anchors,{cap=maxShift,frameTargets=new Map(),preserveSeats=new Set(),frameMode=false}={}){
   const u=group.axis,byId=new Map(parts.map(p=>[p.id,p]))
   const members=[...group.ids].filter(id=>!anchors.has(id))
   if(!members.length)return {reason:'locked'}
-  if(members.length>96)return {reason:'group-limit'}
+  if(members.length>(frameMode?256:96))return {reason:'group-limit'}
   const index=new Map(members.map((id,i)=>[id,i+1])),idx=id=>index.get(id)??0
   const edges=[],le=(a,b,c)=>edges.push([idx(b),idx(a),c]),eq=(a,b,c)=>{le(a,b,c);le(b,a,-c)}
   const interval=(a,b,s,lo,hi)=>s>0?(le(a,b,hi),le(b,a,-lo)):(le(b,a,hi),le(a,b,-lo))
@@ -153,6 +153,12 @@ function solveGroup(parts,links,belts,group,anchors){
   const rowIds=new Set(group.rows.flatMap(r=>r.partIds))
   const attach=(map,key,data)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(data)}
   const incident=links.filter(l=>ends(l).some(id=>group.ids.has(id)))
+  const physicalKey=(ep,p)=>JSON.stringify([ep.part,p?.slot?['slot',p.slot]:['port',ep.port]])
+  const occupiedKeys=new Set(incident.flatMap(l=>[physicalKey(l.shaft,port(byId.get(l.shaft.part),l.shaft.port)),physicalKey(l.socket,port(byId.get(l.socket.part),l.socket.port))]))
+  // Include every neighbour occupying a touched port, even when both of
+  // its endpoints are stationary. Otherwise a shared shaft may be overfilled.
+  const incidentKeys=new Set(incident.map(connectionKey))
+  for(const l of links)if(!incidentKeys.has(connectionKey(l))&&(occupiedKeys.has(physicalKey(l.shaft,port(byId.get(l.shaft.part),l.shaft.port)))||occupiedKeys.has(physicalKey(l.socket,port(byId.get(l.socket.part),l.socket.port)))))incident.push(l)
   for(const link of incident){
     const a=byId.get(link.shaft.part),b=byId.get(link.socket.part)
     const male=port(a,link.shaft.port),female=port(b,link.socket.port)
@@ -160,20 +166,28 @@ function solveGroup(parts,links,belts,group,anchors){
     const m=worldPort(a,male),f=worldPort(b,female)
     const residual=portResidual(a,male,b,female,link.placement),mode=connectionMode(male,female)
     if(!mode||!residual.directionMatches)return {reason:'invalid-placement'}
-    const s=f.axis.dot(u),t=m.axis.dot(u),shaftKey=JSON.stringify([a.id,male.id])
+    const s=f.axis.dot(u),t=m.axis.dot(u),shaftKey=physicalKey(link.shaft,male)
     const placement={...link.placement,offset:residual.offset}
     // An angled link or special mechanism travels rigidly with its mate.
     // Preserve the selector's present detent and every engaged clutch.
-    if(!sameAxis(f.axis,u)||!sameAxis(m.axis,u)||!canAdjustDepth(male,female))eq(a.id,b.id,0)
+    const key=connectionKey(link),target=frameTargets.get(key)
+    const parallelLink=sameAxis(f.axis,u)&&sameAxis(m.axis,u)
+    const exactSeat=frameMode&&parallelLink?nominalPinSeat(male,female,residual.direction,placement.side,residual.offset,.5):null
+    if(!parallelLink||!canAdjustDepth(male,female)||preserveSeats.has(key)||
+       (target===undefined&&exactSeat!==null&&Math.abs(exactSeat-residual.offset)<=linear))eq(a.id,b.id,0)
     else{
       const range=offsetRange(male,female,placement)
       if(!range)return {reason:'invalid-seat'}
       interval(a.id,b.id,Math.sign(s),range[0]-residual.offset,range[1]-residual.offset)
+      if(target!==undefined){
+        if(target<range[0]-1e-8||target>range[1]+1e-8)return {reason:'incompatible-seats'}
+        eq(a.id,b.id,(target-residual.offset)*Math.sign(s))
+      }
     }
     if(!mode.anchor&&!mode.axialRange&&!mode.clutch&&!mode.rimSeat&&!mode.seat&&sameAxis(f.axis,u)&&sameAxis(m.axis,u)){
       const fit=accepted.get(connectionKey(link)).fit
       pushOccupancy('shaft:'+shaftKey,{other:b.id,range:fit.occupancy.shaft,sign:Math.sign(t)})
-      pushOccupancy('socket:'+JSON.stringify([b.id,female.id]),{other:a.id,range:fit.occupancy.socket,sign:Math.sign(s)})
+      pushOccupancy('socket:'+physicalKey(link.socket,female),{other:a.id,range:fit.occupancy.socket,sign:Math.sign(s)})
     }
     if(rowIds.has(b.id)&&female.role==='bearing')attach(gearMounts,shaftKey,{part:b,port:female})
     if(guide(b)&&female.role==='blind-key')attach(guideMounts,shaftKey,{part:b,port:female,side:link.placement.side})
@@ -208,9 +222,9 @@ function solveGroup(parts,links,belts,group,anchors){
     if(delta.clone().cross(u).length()>linear||Math.abs(delta.dot(u))>maxShift)continue
     eq(gear.part.id,mate.part.id,delta.dot(u));guideConstraints++
   }
-  let solution=solveDifference(members.length+1,edges,maxShift)
+  let solution=solveDifference(members.length+1,edges,cap)
   if(!solution)return {reason:'incompatible-seats'}
-  let lo=0,hi=maxShift
+  let lo=0,hi=cap
   for(let i=0;i<24;i++){
     const mid=(lo+hi)/2,trial=solveDifference(members.length+1,edges,mid)
     if(trial){hi=mid;solution=trial}else lo=mid
@@ -218,7 +232,7 @@ function solveGroup(parts,links,belts,group,anchors){
   // Preserve stationary supports wherever feasible, then solve with the
   // smallest common displacement budget. No world-grid rounding.
   const held=[]
-  for(const id of members.filter(id=>!rowIds.has(id))){
+  for(const id of (frameMode?[]:members.filter(id=>!rowIds.has(id)))){
     const i=idx(id),trial=solveDifference(members.length+1,edges,hi+1e-7,[...held,[0,i,0],[i,0,0]])
     if(trial){held.push([0,i,0],[i,0,0]);solution=trial}
   }
@@ -266,10 +280,14 @@ function solveGroup(parts,links,belts,group,anchors){
     const depths=row.partIds.map(id=>projected(newGears.get(id).center,u))
     if(Math.max(...depths)-Math.min(...depths)>linear)return {reason:'row-validation'}
   }
+  for(const [key,target] of frameTargets){
+    const link=nextLinks.find(l=>connectionKey(l)===key)
+    if(!link||Math.abs(link.placement.offset-target)>linear)return {reason:'frame-validation'}
+  }
   const moved=nextParts.filter((p,i)=>!precisionSamePose(p,parts[i]))
   return {result:{parts:nextParts,links:nextLinks},moved,guideConstraints}
 }
-export function previewGearAlignment(parts,links,{belts=[],fixed=new Set(),hidden=new Set(),selected=[]}={}){
+export function previewGearAlignment(parts,links,{belts=[],fixed=new Set(),hidden=new Set(),selected=[],preserveSeats=new Set()}={}){
   const anchors=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])]),chosen=new Set(selected)
   if(chosen.size)for(const p of parts)if(!chosen.has(p.id))anchors.add(p.id)
   const before=auditGearRows(parts,links,{hidden})
@@ -282,7 +300,7 @@ export function previewGearAlignment(parts,links,{belts=[],fixed=new Set(),hidde
     const byRow=new Map(gearRows(current,currentLinks,hidden).map(r=>[r.id,r]))
     const refreshed={...group,rows:group.rows.map(r=>byRow.get(r.id))}
     if(refreshed.rows.some(r=>!r))continue
-    const plan=solveGroup(current,currentLinks,belts,refreshed,anchors)
+    const plan=solveAxialGroup(current,currentLinks,belts,refreshed,anchors,{preserveSeats})
     diagnostics.push({rows:group.rows.map(r=>r.id),partIds:group.rows.flatMap(r=>r.partIds),
       reason:plan.reason??null,moved:plan.moved?.length??0,guideConstraints:plan.guideConstraints??0})
     if(plan.result){current=plan.result.parts;currentLinks=plan.result.links;for(const id of group.ids)protectedIds.add(id)}
