@@ -17,7 +17,7 @@ import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=
 import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=volvo-actuator-xl-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
-import { nearbyConnections, translationSnaps } from './snap.js?v=precision-seats-2'
+import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=precision-seats-4'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=volvo-actuator-xl-1'
@@ -1178,12 +1178,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       : (!pastedGroup || pastedGroup.snap) && snapAllowed(event)
       ? nearbyConnections({ scene, assembly: placementAssembly, parts: snapTargets().filter(part => !pastedGroup?.items.some(item => item.id === part.id)), moving: freePosition ?? moving, event, depth, roll, ray })
       : []
-    const index = options.findIndex(option => option.key === candidate?.key)
-    const sticky = options[index]
-    const first = options[0]
-    if (cycle && options.length) candidate = options[(index + 1) % options.length]
-    else if (sticky && Boolean(sticky.fit || sticky.mesh) === Boolean(first.fit || first.mesh) && sticky.distance <= first.distance + 8) candidate = sticky
-    else candidate = first
+    candidate=chooseSnapCandidate(options,candidate,{cycle})
     pose = candidate?.pose ? { ...moving, ...candidate.pose } : freePosition
     scene.setGhost(pose, candidate?.point, Boolean(candidate?.failure))
     if (movesExisting && pastedGroup && pose) scene.previewParts(groupTransforms(pastedGroup.items, pastedGroup.anchor, pose))
@@ -1619,12 +1614,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       const members = state.parts.filter(item => additional.has(item.id))
       const options = translationSnaps([gizmoRaw, ...groupTransforms(members, gizmoPart, gizmoRaw)],
         snapTargets(), transform, scene, scene.gizmo.axis ?? '', 0)
-      const previous = options.findIndex(option => option.key === gizmoSnap?.key)
-      const first = options[0]
-      const sticky = options[previous]
-      if (cycle && first) gizmoSnap = options[(previous + 1) % options.length]
-      else gizmoSnap = sticky && Boolean(sticky.pinSeat) === Boolean(first.pinSeat) &&
-        sticky.shift <= first.shift + 1.5 ? sticky : first ?? null
+      gizmoSnap=chooseSnapCandidate(options,gizmoSnap,{cycle,gizmo:true})
     } else gizmoSnap = null
     const pose = gizmoSnap?.pose ? { ...gizmoRaw, ...gizmoSnap.pose } : gizmoRaw
     scene.setGhost(pose, gizmoSnap?.point)
