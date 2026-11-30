@@ -85,7 +85,7 @@ export function joinedPose(movingPose, movingPort, fixedPose, fixedPort, placeme
 export function bottomSeatOffset(shaft,socket,direction,side){
   if(socket.bottomSeat!=='start'||side!=='end'||![1,-1].includes(direction)||
      !socket.openings.includes(side)||!connectionMode(shaft,socket))return null
-  return -Math.min(0,direction*portLength(shaft))
+  return Math.max(0,-direction*portLength(shaft))
 }
 
 export function candidateOffsets(shaft, socket, direction, side, depth) {
