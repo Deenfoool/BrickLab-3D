@@ -499,3 +499,46 @@ test('explicit geometry search discovers unlinked nearby parts in selected scope
   assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,2)
   assert.deepEqual(top.position,[.14,-24,0])
 })
+
+// Reduced, translated connector geometry from the user's EC500 assembly.
+// Only these four part poses and four joints are necessary for the regression.
+test('EC500 double hybrid-pin connector corrects the actual 0.138142 LDU offset',()=>{
+  const q=Math.SQRT1_2
+  const parts=[
+    {id:'beam',design:'32278',position:[0,0,0],rotation:[q,q,0,0]},
+    {id:'pin-a',design:'18651',position:[-20,0,60],rotation:[0,1,0,0]},
+    {id:'pin-b',design:'18651',position:[-20,0,20],rotation:[0,1,0,0]},
+    {id:'connector',design:'32184',position:[-20.138142392298164,0,40],rotation:[0,q,q,0]}
+  ]
+  const joint=(part,socket,port,offset,side,roll,keyStep)=>({
+    shaft:{part,port:'shadow-6f8e8f323356'},socket:{part:socket,port},
+    placement:{offset,direction:1,side,roll,keyStep}
+  })
+  const links=[
+    joint('pin-a','beam','bore-5',0,'end',0,null),
+    joint('pin-b','beam','bore-7',0,'end',0,null),
+    joint('pin-a','connector','shadow-2b9497b6f819',-20.138142392298164,'start',-Math.PI/2,Math.PI/2),
+    joint('pin-b','connector','shadow-4e8b47a2cd87',-20.138142392298164,'start',-Math.PI/2,Math.PI/2)
+  ]
+  assert.equal(createAssembly(parts,links).connections.length,4)
+  const report=auditPrecision(parts,links)
+  assert.equal(report.issues.length,2)
+  assert.ok(Math.abs(report.maxAxial-.138142392298164)<1e-8)
+  const plan=previewPrecisionRepair(parts,links,{fixed:new Set(['beam','pin-a','pin-b'])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.moved.length,1)
+  assert.equal(plan.moved[0].id,'connector')
+  assert.ok(Math.abs(plan.moved[0].position[0]+20)<1e-8)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,4)
+  assert.equal(previewPrecisionRepair(plan.result.parts,plan.result.links).applicable,false)
+})
+
+test('EC500 blind cross-hole captures the hybrid tip but does not round a sliding axle',async()=>{
+  const {nominalPinSeat}=await import('../src/editor/placement.js')
+  const male=portsFor('18651').find(p=>p.id==='shadow-6f8e8f323356')
+  const female=portsFor('42195').find(p=>p.id==='shadow-9cd45c2d45f8')
+  const axle=portsFor('3705').find(p=>p.id==='shaft')
+  assert.equal(nominalPinSeat(male,female,1,'start',-40.13611785600227),-40)
+  assert.equal(nominalPinSeat(axle,female,1,'start',-40.13611785600227),null)
+})
