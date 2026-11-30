@@ -103,7 +103,8 @@ function proposedSeats(moving, fixed, assembly, accept) {
           }
           const shift = movingPosition.distanceTo(vector(pose.position))
           const turn = movingRotation.angleTo(rotation(pose.rotation))
-          if (shift > maxMove || turn > maxTurn || samePose(moving, pose)) continue
+          const pinSeat=['pin','friction-pin'].includes(male.role)&&female.role==='bearing'
+          if (shift > maxMove || turn > maxTurn || (pinSeat?precisionSamePose(moving,pose):samePose(moving, pose))) continue
           accept({ moving, fixed, pose, link: { shaft, socket, placement }, score: shift + turn * maxMove / maxTurn })
         }
       }
@@ -122,9 +123,11 @@ function repairPinSeats(parts, links, belts, fixed, hidden) {
   const before = createAssembly(parts,links,{belts})
   const after = createAssembly(proposal.parts,proposal.links,{belts})
   const valid = new Set(after.connections.map(connectionKey))
+  const beltIds=new Set(after.belts.map(belt=>belt.record.id))
   if (before.connections.some(link=>!valid.has(connectionKey(link))) ||
       [...proposal.updated.keys()].some(key=>!valid.has(key)) ||
-      before.belts.length !== after.belts.length) return {parts,links}
+      before.belts.length !== after.belts.length ||
+      before.belts.some(belt=>!beltIds.has(belt.record.id))) return {parts,links}
   // A socket may itself be moved by a different proposal. Recheck the actual
   // combined result, not just the independent local hypotheses.
   const byId = new Map(proposal.parts.map(p=>[p.id,p]))
@@ -172,9 +175,13 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
         const measured = retainedPlacement(shaft, male, socket, female)?.placement
         if (!measured) return true
         const {offset, direction} = measured
-        // Do not freeze a correctable axial error into a newly inferred link.
+        // Do not freeze a correctable pin error into a newly inferred link.
+        if(['pin','friction-pin'].includes(male.role)&&female.role==='bearing'){
+          const residual=portResidual(shaft,male,socket,female,measured)
+          if(residual.lateral>precisionLinear||residual.angle>precisionAngle)return false
+        }
         return !female.openings.some(side =>
-          Math.abs(preferredPinOffset(male, female, direction, side, offset) - offset) > .0001)
+          Math.abs(preferredPinOffset(male, female, direction, side, offset) - offset) > precisionLinear)
       }
       for (const link of connectAligned(assembly, [a], [b], { accept })) {
         nextLinks.push(link)
