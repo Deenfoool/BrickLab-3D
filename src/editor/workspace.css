@@ -169,3 +169,41 @@
 .instruction-auto-controls{display:grid;gap:7px;margin:6px 0 12px;padding:8px;background:#253141;border:1px solid #46566b;border-radius:8px}.instruction-auto-controls label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#c5d3e4}.instruction-auto-controls select{background:#192330;color:#eef3fa;border:1px solid #53667c;border-radius:6px;padding:5px}.instruction-auto-controls button{width:100%;margin:0!important}
 
 .instruction-pdf-preview{position:fixed;inset:0;width:min(960px,96vw);height:94dvh;max-height:94dvh;margin:auto;padding:0;border:1px solid #53667c;border-radius:12px;background:#1d2734;color:#eef3fa;overflow:hidden}.instruction-pdf-preview[open]{display:flex;flex-direction:column}.instruction-pdf-preview::backdrop{background:#101820aa}.instruction-pdf-preview .studio-header{flex:none}.instruction-pdf-page{flex:1;min-height:0;overflow:auto;text-align:center;padding:12px}.instruction-pdf-page img{display:block;width:min(100%,650px);height:auto;margin:auto;box-shadow:0 6px 24px #0006}
+
+/* Precision inspector: dedicated responsive dialog, bounded result list. */
+.precision-inspector.bricklab-choice{width:min(780px,calc(100vw - 24px));max-width:780px;max-height:calc(100dvh - 32px);padding:22px;border-radius:20px;background:#1c2531;color:#e8eef6;overflow:auto;box-sizing:border-box}
+.precision-inspector:not([open]),.precision-inspector [hidden]{display:none!important}
+.precision-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.precision-inspector .precision-eyebrow{margin:0 0 6px;font-size:10px;letter-spacing:1.6px;color:#e9b873;font-weight:700}
+.precision-inspector h2{margin:0;font-size:23px;line-height:1.25}
+.precision-inspector .precision-close{font-size:23px;line-height:1;min-width:36px;justify-content:center;padding:8px}
+.precision-intro,.precision-coverage,.precision-note,.precision-ports{font-size:12px;line-height:1.6;color:#b6c4d5;overflow-wrap:anywhere}
+.precision-intro{margin:10px 0 16px}
+.precision-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.precision-stat{display:grid;gap:8px;padding:12px;min-width:0;background:#263344;border:1px solid #3b4b60;border-radius:12px}
+.precision-stat small,.precision-metrics small{font-size:11px;color:#b1c0d3}
+.precision-stat strong{font-size:clamp(14px,2.1vw,21px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.precision-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,200px);gap:8px;margin:12px 0 6px}
+.precision-controls input,.precision-controls select{box-sizing:border-box;width:100%;min-width:0;border:1px solid #526074;border-radius:9px;background:#18212d;color:#eef3fa;padding:10px;font:inherit;font-size:13px}
+.precision-inspector :is(button,input,select):focus-visible{outline:2px solid #f4bf79;outline-offset:2px}
+.precision-result-count{font-size:11px;color:#aab8ca;margin:8px 0}
+.precision-results{display:grid;gap:8px;max-height:34dvh;min-height:70px;overflow:auto;overscroll-behavior:contain;padding:2px 4px 2px 0}
+.precision-issue{border:1px solid #425166;background:#253142;border-radius:12px;padding:12px}
+.precision-issue-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.precision-issue-title strong{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.precision-inspector .precision-issue-title button{margin:0;padding:7px 10px;font-size:12px;flex:none}
+.precision-ports{margin:6px 0 10px}
+.precision-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.precision-metrics>div{display:grid;gap:4px;padding:8px;background:#1b2634;border-radius:7px}
+.precision-metrics span{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.precision-empty{color:#bac9d9;padding:16px;text-align:center;border:1px dashed #46566b;border-radius:10px;margin:0;font-size:13px}
+.precision-footer{border-top:1px solid #3d4c60;margin-top:16px;padding-top:12px}
+.precision-plan-status{font-size:13px;line-height:1.5;color:#f4d0a0;margin:0 0 8px}
+.precision-plan-status:empty{display:none}
+.precision-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.precision-inspector .precision-actions button{margin:0;min-height:36px;font-size:13px}
+.precision-inspector button.precision-primary{background:#eeb76c;color:#1b2230;font-weight:700}
+.precision-inspector button.precision-primary:hover{background:#ffcb83}
+.precision-resolved{font-size:12px;color:#a7dfbd;margin:8px 0 0}
+.precision-note{margin:8px 0 0}
+@media(max-width:600px){.precision-inspector.bricklab-choice{padding:14px}.precision-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.precision-controls{grid-template-columns:1fr}.precision-results{max-height:30dvh}.precision-actions button{flex:1;justify-content:center}.precision-header h2{font-size:19px}}
