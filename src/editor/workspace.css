@@ -214,3 +214,6 @@
 .precision-extra-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #3b4b60;font-size:12px;color:#c5d3e2}
 .precision-extra-row span{min-width:0;overflow-wrap:anywhere}
 .precision-inspector .precision-extra-row button{flex:none;padding:6px 9px;margin:0;font-size:12px}
+
+.precision-controls{grid-template-columns:minmax(0,1fr) minmax(0,175px) minmax(0,190px)}
+@media(max-width:720px){.precision-controls{grid-template-columns:1fr}}
