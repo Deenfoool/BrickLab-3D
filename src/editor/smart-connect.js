@@ -1,7 +1,7 @@
-import {portsFor} from '../mechanics/catalog.js?v=volvo-spur-gears'
+import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 import {connectionMode} from '../mechanics/axial.js?v=torque-clutch'
-import {candidateOffsets,joinedPose} from './placement.js?v=torque-clutch'
-import {createAssembly,connectPlaced} from './model.js?v=volvo-spur-gears'
+import {candidateOffsets,joinedPose} from './placement.js?v=catch-51149-1'
+import {createAssembly,connectPlaced} from './model.js?v=catch-51149-1'
 // Only move a loose part. Never silently sever an existing joint or belt.
 export function smartConnections(moving,fixed,parts,links,belts=[]){
  if(!moving||!fixed||moving.id===fixed.id||links.some(l=>l.shaft.part===moving.id||l.socket.part===moving.id)||belts.some(l=>l.a.part===moving.id||l.b.part===moving.id))return []
