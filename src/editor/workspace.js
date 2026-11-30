@@ -25,6 +25,7 @@ const icons = {
   inspector:'M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6',
   instruction:'M12 6C8 3 5 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-3 0-7-1-10 2zm0 0v15',
   focus:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
+  precision:'M12 2v4m0 12v4M2 12h4m12 0h4M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14m-2 7 2 2 3-4',
   grid:'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
   axes:'M12 12V3m0 9-9 8m9-8 9 8M9 6l3-3 3 3',
   pin:'m9 3 6 0-1 6 4 4v2H6v-2l4-4-1-6m3 12v6',
@@ -108,6 +109,8 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
   cmdButton(projectItems,'photo','camera','Photo Studio')
   cmdButton(projectItems,'instructions','instruction','Instruction Studio')
   cmdButton(projectItems,'live','users',tr('Совместная сессия','Live collaboration'))
+  section(projectItems,tr('Инженерные инструменты','Engineering tools'))
+  cmdButton(projectItems,'precision','precision',tr('Проверка точности','Precision inspector'))
   section(projectItems,tr('Навигация','Navigation'))
   cmdButton(projectItems,'home','exit',tr('Закрыть проект','Close project'))
   project.append(projectItems);back.after(project,status)
