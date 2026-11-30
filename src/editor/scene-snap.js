@@ -1,12 +1,12 @@
 import { Quaternion, Vector3 } from 'three'
-import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=precision-final-1'
-import { connectorEnvelope } from './snap.js?v=precision-final-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=precision-practical-2'
+import { connectorEnvelope } from './snap.js?v=precision-practical-2'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=precision-final-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
-import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, proposeOrdinaryRepairs, keyedRollError, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-final-1'
+import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, proposeOrdinaryRepairs, keyedRollError, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-practical-2'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
