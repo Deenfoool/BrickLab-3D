@@ -35,7 +35,7 @@ import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
 import { beltTravel, promoteLegacyBelts } from '../mechanics/belts.js?v=belt-drive'
 import { componentBundle, expandComponents } from './components.js?v=belt-drive'
-import { editorLabels } from './labels.js?v=volvo-actuator-xl-1'
+import { editorLabels } from './labels.js?v=precision-auto-1'
 import { readPreference, writePreference } from '../menu/preferences.js?v=full-settings'
 import { mountTutorial, showEditorTip } from './tutorial.js?v=academy-1'
 
@@ -240,7 +240,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
             </details>
             <button type="button" data-el="snap" title="${t.snap}" aria-label="${t.snap}" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0zM4 8h5m6 0h5"/></svg></button>
             <button type="button" data-el="groupSelection" title="${t.createGroup}" hidden>${t.groupSelection}</button>
-            <button type="button" class="editor-dock-snap-all" data-el="snapAll" title="${t.snapAllTitle}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6m-8 10 2 2 7-7"/></svg>${t.snapAll}</button>
+            <button type="button" class="editor-dock-snap-all" data-el="snapAll" title="${t.snapAllTitle}" aria-label="${t.snapAllTitle}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6m-8 10 2 2 7-7"/></svg>${t.snapAll}</button>
             <button type="button" data-el="frame" title="${t.reset}" aria-label="${t.reset}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5m5-3h6m-3-3v6"/></svg></button>
           </div>
           <div class="editor-paint-tools" data-el="paintTools" role="group" aria-label="${t.paint}" hidden>
@@ -1370,7 +1370,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-frame-1')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-auto-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
@@ -1397,7 +1397,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { snapScene } = await import('./scene-snap.js?v=precision-practical-2')
+      const { connectVisibleScene } = await import('./connect-visible-scene.js?v=precision-auto-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1408,13 +1408,15 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...unknownLinks.flatMap(link => [link.shaft?.part, link.socket?.part]),
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
-      const result = snapScene(state.parts, state.links, { belts: state.belts, hidden, fixed })
+      const result = connectVisibleScene(state.parts, state.links, { belts: state.belts, hidden, fixed, rejected: rejectedConnections })
+      const remaining = result.remaining ? tr(` · Осталось отклонений: ${result.remaining} (см. проверку точности)`, ` · Remaining deviations: ${result.remaining} (see precision inspector)`) : ''
+      const partial = result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : ''
       if (result.added || result.adjusted) {
         if(!commit({ ...state, parts: result.parts, links: result.links }))return
         audio.play('snap')
-        if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted))
+        if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted) + remaining + partial)
       } else {
-        setMessage(result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch)
+        setMessage((result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch) + remaining + partial)
       }
     } catch (error) {
       if (signal.aborted) return
