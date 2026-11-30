@@ -6,7 +6,7 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
-import { connectionKey, independentContactCount, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
+import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
@@ -116,8 +116,8 @@ function sameAdjustment(a, b) {
     rotation(a.rotation).angleTo(rotation(b.rotation)) < Math.PI / 1800
 }
 
-function repairPinSeats(parts, links, belts, fixed) {
-  const proposal = proposePinRepairs(parts, links, belts, fixed)
+function repairPinSeats(parts, links, belts, fixed, hidden) {
+  const proposal = proposePinRepairs(parts, links, belts, fixed, hidden)
   if (!proposal.replacements.size) return {parts,links}
   const before = createAssembly(parts,links,{belts})
   const after = createAssembly(proposal.parts,proposal.links,{belts})
@@ -141,15 +141,15 @@ function repairPinSeats(parts, links, belts, fixed) {
 
 // Only count evidence from different moving and stationary ports. Repeated
 // samples of one bore do not increase the confidence of an adjustment.
-function evidenceFor(proposal){
+function evidenceFor(proposal,assembly){
   const {moving,fixed,link}=proposal
   const male=link.shaft.part===moving.id
-  return {movingPort:JSON.stringify([moving.id,(male?link.shaft:link.socket).port]),
-    fixedPort:JSON.stringify([fixed.id,(male?link.socket:link.shaft).port]),fixed}
+  return {movingPort:contactEndpointKey(assembly,male?link.shaft:link.socket),
+    fixedPort:contactEndpointKey(assembly,male?link.socket:link.shaft),fixed}
 }
 export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed = new Set() } = {}) {
   const original = new Map(parts.map(part => [part.id, part]))
-  const repaired = repairPinSeats(parts, links, belts, new Set([...fixed,...hidden]))
+  const repaired = repairPinSeats(parts, links, belts, new Set([...fixed,...hidden]),hidden)
   const current = new Map(repaired.parts.map(part => [part.id,part]))
   const assembly = createAssembly(repaired.parts, repaired.links, { belts })
   const nextLinks = [...repaired.links]
@@ -207,7 +207,7 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
             rotation(pose.rotation).angleTo(rotation(start.rotation)) > maxTurn
         })) return
         const duplicate = options.findIndex(option => sameAdjustment(option.poses[0], poses[0]))
-        let evidence=[evidenceFor(proposal)]
+        let evidence=[evidenceFor(proposal,assembly)]
         if (duplicate >= 0) {
           const previous=options[duplicate]
           if(precisionSamePose(previous.poses[0],poses[0])){
