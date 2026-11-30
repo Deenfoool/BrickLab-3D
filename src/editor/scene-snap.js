@@ -1,12 +1,12 @@
 import { Quaternion, Vector3 } from 'three'
-import { candidateOffsets, joinedPose, preferredPinOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=linear-actuator-1'
 import { connectorEnvelope } from './snap.js?v=linear-actuator-1'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=linear-actuator-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
-import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
+import { connectionKey, contactEndpointKey, independentContactCount, precisionSamePose, proposePinRepairs, proposeOrdinaryRepairs, keyedRollError, portResidual, precisionLinear, precisionAngle } from './precision.js?v=precision-seats-2'
 
 const maxMove = 4
 const maxTurn = 8 * Math.PI / 180
@@ -88,7 +88,7 @@ function proposedSeats(moving, fixed, assembly, accept) {
       for (const side of female.openings) {
         const depth = mode.axialRange ? projected - centeredOffset(male, female, direction)
           : mode.anchor === 'slide' ? projected - mode.stroke[1] : 0
-        const preferred = preferredPinOffset(male, female, direction, side, projected)
+        const preferred = precisionSeatOffset(male, female, direction, side, projected)
         const offsets = new Set([preferred, ...candidateOffsets(male, female, direction, side, depth)])
         for (const offset of offsets) {
           if (Math.abs(offset - projected) > maxMove + reach * Math.sin(maxTurn)) continue
@@ -103,7 +103,7 @@ function proposedSeats(moving, fixed, assembly, accept) {
           }
           const shift = movingPosition.distanceTo(vector(pose.position))
           const turn = movingRotation.angleTo(rotation(pose.rotation))
-          const pinSeat=['pin','friction-pin'].includes(male.role)&&female.role==='bearing'
+          const pinSeat=(['pin','friction-pin'].includes(male.role)&&female.role==='bearing')||mode.seat
           if (shift > maxMove || turn > maxTurn || (pinSeat?precisionSamePose(moving,pose):samePose(moving, pose))) continue
           accept({ moving, fixed, pose, link: { shaft, socket, placement }, score: shift + turn * maxMove / maxTurn })
         }
@@ -117,8 +117,7 @@ function sameAdjustment(a, b) {
     rotation(a.rotation).angleTo(rotation(b.rotation)) < Math.PI / 1800
 }
 
-export function repairPinSeats(parts, links, belts = [], fixed = new Set(), hidden = new Set()) {
-  const proposal = proposePinRepairs(parts, links, belts, new Set([...fixed,...hidden]), hidden)
+function validateRepair(parts,links,belts,proposal){
   if (!proposal.replacements.size) return {parts,links}
   const before = createAssembly(parts,links,{belts})
   const after = createAssembly(proposal.parts,proposal.links,{belts})
@@ -137,9 +136,20 @@ export function repairPinSeats(parts, links, belts = [], fixed = new Set(), hidd
     const female=portsFor(socket.design).find(p=>p.id===link.socket.port)
     const residual=portResidual(shaft,male,socket,female,link.placement)
     if(!residual.directionMatches||residual.lateral>precisionLinear||
-       residual.angle>precisionAngle||residual.axial>precisionLinear)return {parts,links}
+       residual.angle>precisionAngle||residual.axial>precisionLinear||
+       keyedRollError(shaft,male,socket,female,link.placement)>precisionAngle)return {parts,links}
   }
   return {parts:proposal.parts,links:proposal.links}
+}
+
+export function repairPinSeats(parts,links,belts=[],fixed=new Set(),hidden=new Set()){
+  return validateRepair(parts,links,belts,proposePinRepairs(parts,links,belts,new Set([...fixed,...hidden]),hidden))
+}
+
+export function repairConnectorSeats(parts,links,belts=[],fixed=new Set(),hidden=new Set()){
+  const pin=repairPinSeats(parts,links,belts,fixed,hidden)
+  return validateRepair(pin.parts,pin.links,belts,
+    proposeOrdinaryRepairs(pin.parts,pin.links,belts,fixed,hidden))
 }
 
 // Only count evidence from different moving and stationary ports. Repeated
@@ -152,7 +162,7 @@ function evidenceFor(proposal,assembly){
 }
 export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed = new Set() } = {}) {
   const original = new Map(parts.map(part => [part.id, part]))
-  const repaired = repairPinSeats(parts, links, belts, new Set([...fixed,...hidden]),hidden)
+  const repaired = repairConnectorSeats(parts, links, belts, fixed, hidden)
   const current = new Map(repaired.parts.map(part => [part.id,part]))
   const assembly = createAssembly(repaired.parts, repaired.links, { belts })
   const nextLinks = [...repaired.links]
@@ -176,12 +186,12 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
         if (!measured) return true
         const {offset, direction} = measured
         // Do not freeze a correctable pin error into a newly inferred link.
-        if(['pin','friction-pin'].includes(male.role)&&female.role==='bearing'){
+        if((['pin','friction-pin'].includes(male.role)&&female.role==='bearing')||connectionMode(male,female)?.seat){
           const residual=portResidual(shaft,male,socket,female,measured)
-          if(residual.lateral>precisionLinear||residual.angle>precisionAngle)return false
+          if(residual.lateral>precisionLinear||residual.angle>precisionAngle||keyedRollError(shaft,male,socket,female,measured)>precisionAngle)return false
         }
         return !female.openings.some(side =>
-          Math.abs(preferredPinOffset(male, female, direction, side, offset) - offset) > precisionLinear)
+          Math.abs(precisionSeatOffset(male, female, direction, side, offset) - offset) > precisionLinear)
       }
       for (const link of connectAligned(assembly, [a], [b], { accept })) {
         nextLinks.push(link)
