@@ -6,7 +6,7 @@ import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.j
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
 import { candidateOffsets, joinedPose, preferredPinOffset, samePose, worldPort } from './placement.js?v=linear-actuator-1'
 
-import { independentContactCount } from './precision.js?v=precision-seats-2'
+import { contactEndpointKey, independentContactCount } from './precision.js?v=precision-seats-2'
 
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
@@ -384,7 +384,7 @@ export function nearbyConnections(context) {
     const male=candidate.shaft.part===moving.id
     const own=male?candidate.shaft:candidate.socket
     const target=male?candidate.socket:candidate.shaft
-    group.evidence.push({movingPort:JSON.stringify([own.part,own.port]),fixedPort:JSON.stringify([target.part,target.port])})
+    group.evidence.push({movingPort:contactEndpointKey(assembly,own),fixedPort:contactEndpointKey(assembly,target)})
     group.candidates.push(candidate)
   }
   for(const {evidence,candidates:group} of contacts.values()){
