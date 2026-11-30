@@ -49,6 +49,7 @@ export function inspectConstraintGraph(parts,links,report){
 }
 
 export function inspectRejectedConnections(parts,links,rejected,{belts=[],hidden=new Set()}={}){
+  if(!rejected.length)return []
   const byId=new Map(parts.map(p=>[p.id,p]))
   const base=createAssembly(parts,links,{belts})
   const existing=new Set(base.connections.map(connectionKey))
@@ -109,9 +110,14 @@ export function previewImportRecovery(parts,links,rejected,{belts=[],hidden=new 
   }
   // Recover the entire compatible batch or none. Never pick an arbitrary
   // winner when two imported records compete for the same occupied port.
+  if(exact.length===candidates.length&&exact.length){
+    const direct=approve(checkedResult(parts,[...links,...exact],belts),exact)
+    if(direct)return direct
+  }
   if(candidates.length&&candidates.length<=200){
     const added=candidates.map(d=>({...rejected[d.index],placement:{direction:1,...rejected[d.index].placement,...(d.placement??{})}}))
-    const blocked=new Set([...fixed,...hidden])
+    const involved=new Set(added.flatMap(endpoints))
+    const blocked=new Set([...fixed,...hidden,...parts.filter(p=>!involved.has(p.id)).map(p=>p.id)])
     // Protect endpoints of every unresolved/excluded record.
     const candidateIndexes=new Set(candidates.map(d=>d.index))
     for(const d of diagnostics)if(!candidateIndexes.has(d.index)&&d.reason!=='already-restored')
