@@ -1378,7 +1378,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
       const result = snapScene(state.parts, state.links, { belts: state.belts, hidden, fixed })
-      if (result.added) {
+      if (result.added || result.adjusted) {
         commit({ ...state, parts: result.parts, links: result.links })
         audio.play('snap')
         if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted))
