@@ -468,3 +468,34 @@ test('unlinked multi-part assembly preserves all valid measured joints before pr
   assert.equal(createAssembly(result.parts,result.links).connections.length,3)
   assert.equal(snapScene(result.parts,result.links,{fixed:new Set(parts.map(p=>p.id))}).adjusted,0)
 })
+
+const {previewGeometryAlignment}=await import('../src/editor/precision-practical.js')
+
+test('inspector corrects a rigid subgroup across an erroneous bridge without breaking internal joints',()=>{
+  const a=brick('a',[0,0,0]),b=brick('b',[0,-24,0]),c=brick('c',[0,-48,0]),d=brick('d',[0,-72,0])
+  const parts=[a,b,c,d]
+  const assembly=createAssembly(parts,[])
+  const links=[...connectAligned(assembly,[b],[a]),...connectAligned(assembly,[c],[b]),...connectAligned(assembly,[d],[c])]
+  assert.equal(links.length,6)
+  const drift=[a,b,...[c,d].map(p=>({...p,position:[.14,p.position[1],0]}))]
+  const plan=previewPrecisionRepair(drift,links,{fixed:new Set(['a','b'])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.moved.length,2)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(plan.result.parts.every((p,i)=>precisionSamePose(p,parts[i])))
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,6)
+  assert.equal(previewPrecisionRepair(drift,links,{fixed:new Set(['a','b','d'])}).applicable,false)
+})
+
+test('explicit geometry search discovers unlinked nearby parts in selected scope',()=>{
+  const base=brick('base',[0,0,0]),top=brick('top',[.14,-24,0])
+  const parts=[base,top]
+  const plan=previewGeometryAlignment(parts,[],{selected:['top']})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.added,2)
+  assert.equal(plan.moved.length,1)
+  assert.equal(plan.result.parts[0],base)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(createAssembly(plan.result.parts,plan.result.links).connections.length,2)
+  assert.deepEqual(top.position,[.14,-24,0])
+})
