@@ -314,12 +314,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
   const connectionKey=link=>JSON.stringify([link?.shaft?.part,link?.shaft?.port,link?.socket?.part,link?.socket?.port])
   const acceptedKeys=new Map(),unavailableLinks=new Set(unknownLinks)
   for(const link of assembly.connections){const k=connectionKey(link);acceptedKeys.set(k,(acceptedKeys.get(k)??0)+1)}
-  const initialIssues=[]
+  const initialIssues=[], rejectedConnections=[]
   for(const link of source.connections){
     if(unavailableLinks.has(link))continue
     const k=connectionKey(link),count=acceptedKeys.get(k)??0
     if(count)acceptedKeys.set(k,count-1)
-    else initialIssues.push({kind:'connection',a:link?.shaft?.part,b:link?.socket?.part,portA:link?.shaft?.port,portB:link?.socket?.port})
+    else {initialIssues.push({kind:'connection',a:link?.shaft?.part,b:link?.socket?.part,portA:link?.shaft?.port,portB:link?.socket?.port});rejectedConnections.push(link)}
   }
   const discardedLinks=initialIssues.length
   const acceptedBeltIds=new Map()
@@ -1355,7 +1355,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   function canInspectPrecision(){
     return !signal.aborted && mode==='build' && !snappingScene && !dragActive() &&
-      !moving && !pendingPart && !boxSelection && state.parts.length>0
+      !moving && !pendingPart && !boxSelection && !frame && !runningMotor && !clutchTest && state.parts.length>0
   }
 
   function precisionFixedParts(){
@@ -1375,7 +1375,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
         language,signal,document:root.ownerDocument,parts:before.parts,links:before.links,belts:before.belts,
-        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,valid,
+        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,rejectedConnections,valid,
         onLocate:ids=>{if(valid()){selectParts(ids);scene.focus(ids)}},
         onApply:result=>{
           if(!valid())return false
@@ -1410,7 +1410,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       ])
       const result = snapScene(state.parts, state.links, { belts: state.belts, hidden, fixed })
       if (result.added || result.adjusted) {
-        commit({ ...state, parts: result.parts, links: result.links })
+        if(!commit({ ...state, parts: result.parts, links: result.links }))return
         audio.play('snap')
         if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted))
       } else {
