@@ -233,6 +233,18 @@ function solveGroup(parts,links,belts,group,anchors){
     const fit=evaluateInsertion(male,female,{...l.placement,offset:r.offset},{seated:true})
     return fit.ok?{...l,placement:fit.placement}:l
   })
+  // A translation-only repair must not introduce new lateral or angular
+  // error even when legacy assembly tolerances would accept the result.
+  for(let i=0;i<links.length;i++){
+    const l=links[i]
+    if(Math.abs(delta(l.shaft.part)-delta(l.socket.part))<=1e-8)continue
+    const a=byId.get(l.shaft.part),b=byId.get(l.socket.part),male=port(a,l.shaft.port),female=port(b,l.socket.port)
+    if(!male||!female)return {reason:'unknown-port'}
+    const old=portResidual(a,male,b,female,l.placement)
+    const next=portResidual(nextById.get(a.id),male,nextById.get(b.id),female,nextLinks[i].placement)
+    if(!next.directionMatches||next.lateral>Math.max(old.lateral,linear)+1e-9||
+      next.angle>Math.max(old.angle,1e-6)+1e-9||next.axial>linear)return {reason:'connection-validation'}
+  }
   const check=createAssembly(nextParts,nextLinks,{belts})
   const resultMap=new Map(check.connections.map(l=>[connectionKey(l),l]))
   if(resultMap.size!==links.length||check.belts.length!==belts.length||
