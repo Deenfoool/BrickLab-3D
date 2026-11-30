@@ -7,7 +7,7 @@ import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=menu-studio-2'
+import { mountWorkspace } from './workspace.js?v=precision-inspector-3'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js'
 import { Plane, Quaternion, Vector3 } from 'three'
@@ -236,7 +236,6 @@ export async function mountEditor(root, { document, projectId, language, save, d
               <div class="editor-connection-menu">
                 <button type="button" data-el="beltTool" title="${t.beltAdd}">${t.belt}</button>
                 <button type="button" data-el="trackTool" title="${trackText.name}">${trackText.tool}</button>
-                <button type="button" data-el="precisionAudit">${language==='ru'?'Проверить точность':'Check precision'}</button>
               </div>
             </details>
             <button type="button" data-el="snap" title="${t.snap}" aria-label="${t.snap}" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0zM4 8h5m6 0h5"/></svg></button>
@@ -574,7 +573,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let cloudBusy=false
   function cloudAction(kind){if(cloudBusy||!editing()||!persist())return;cloudBusy=true;Promise.resolve(projectActions?.[kind]?.(currentDocument())).then(ok=>{if(!signal.aborted&&ok!==undefined){setMessage(ok?(kind==='shareLink'?tr('Ссылка скопирована','Link copied'):tr('Сохранено в облаке','Saved to cloud')):tr('Облачное сохранение не выполнено.','Cloud save not completed.'));render()}}).catch(e=>{if(!signal.aborted){setMessage(e.code==='revision_conflict'?tr('В облаке новая версия. Локальная копия сохранена.','Cloud revision conflict. Local copy retained.'):e.message==='not_published'?tr('Сначала опубликуй сборку.','Publish the build first.'):e.message==='not_linked'?tr('Сначала сохрани сборку в облако.','Save the build to cloud first.'):tr('Войди в аккаунт или проверь соединение.','Sign in or check your connection.'));render()}}).finally(()=>{cloudBusy=false})}
   function commandList(){const c=(id,label,group,run,enabled=()=>true,shortcut='',keywords='')=>({id,label,group,run,enabled,shortcut,keywords});const project=tr('Проект','Project'),edit=tr('Редактор','Editor'),view=tr('Вид','View'),mech=tr('Механика','Mechanics')
-    return [c('rename',tr('Переименовать','Rename'),project,()=>workspaceUI.rename()),c('new',tr('Новая сборка','New build'),project,()=>projectActions?.newBuild?.(),editing),c('copyProject',tr('Создать копию','Duplicate project'),project,()=>projectActions?.copy?.(currentDocument()),editing),c('home',tr('Мои сборки','My builds'),project,()=>projectActions?.home?.(),editing),c('save',tr('Сохранить','Save'),project,()=>persist(true),editing,'Ctrl+S'),c('cloud',tr('Сохранить в облако','Save to cloud'),project,()=>cloudAction('cloud'),editing),c('history',tr('История версий','Version history'),project,()=>cloudAction('history'),editing),c('photo','Photo Studio',project,()=>workspaceUI.photo(),editing,'',tr('фотостудия фото','photo image')),c('instructions','Instruction Studio',project,openInstruction,()=>editing()&&state.parts.length>0,'',tr('инструкция PDF','instructions PDF')),c('live',tr('Совместная сессия','Live collaboration'),project,()=>collaborationUI?.open(),editing),c('publish',tr('Опубликовать','Publish'),project,()=>el('publish').click(),()=>editing()&&!el('publish').hidden),c('shareLink',tr('Скопировать публичную ссылку','Copy public link'),project,()=>cloudAction('shareLink'),editing),c('bricklab','BrickLab (.bricklab)',project,()=>download(currentDocument()),editing),c('ldr','LDraw (.ldr)',project,()=>exportFormat('ldr'),editing),c('csv',tr('Список деталей CSV','Parts CSV'),project,()=>exportFormat('csv'),editing),c('duplicate',tr('Дублировать деталь','Duplicate part'),edit,()=>insertCopy(clipboardSelection()),()=>editing()&&!!selected,'Ctrl+D'),c('paint',tr('Изменить цвет','Change color'),edit,()=>{workspaceUI.openPanel('inspector');el('color').click()},()=>editing()&&!!selected),c('replace',tr('Заменить деталь','Replace part'),edit,openReplace,()=>unlockedSelection()&&selectionIds().length===1),c('sameDesign',tr('Выделить одинаковые детали','Select same design'),edit,()=>selectMatching(),()=>editing()&&!!selected),c('sameColor',tr('Выделить одинаковый цвет','Select same color'),edit,()=>selectMatching(true),()=>editing()&&!!selected),c('lock',selectionIds().length&&selectionIds().every(locked)?tr('Разблокировать','Unlock'):tr('Заблокировать','Lock'),edit,toggleLocked,()=>editing()&&!!selected),c('group',tr('Создать группу','Create group'),edit,createGroup,()=>editing()&&!!selected,'Ctrl+G'),c('hide',tr('Скрыть детали','Hide parts'),edit,()=>setPartsHidden(selectionIds(),true),()=>editing()&&!!selected,'H'),c('isolate',tr('Изолировать выделение','Isolate selection'),edit,toggleIsolation,()=>editing()&&(!!selected||!!isolation),'Ctrl+H'),c('showAll',tr('Показать скрытые детали','Show hidden parts'),view,revealAll,editing),c('focus',tr('Приблизить к детали','Focus selection'),view,focusSelection,()=>!!selected),c('reset',tr('Сбросить вид','Reset view'),view,()=>scene.resetView()),c('connect','Smart Connect',mech,()=>void openSmartConnect().catch(()=>{setMessage(tr('Ошибка поиска соединений.','Connection search failed.'));render()}),()=>editing()&&selectionIds().length===2,'',tr('соединить детали','connect parts')),c('flow','Power Flow',mech,()=>showPowerFlow(),()=>!!selected&&!dragActive(),'',tr('передача вращения','transmission')),c('play',tr('Запустить механизм','Run mechanism'),mech,()=>showPowerFlow(true),()=>!!selected&&!dragActive()),c('length',tr('Изменить длину оси','Change axle length'),edit,()=>setTool('length'),()=>unlockedSelection()&&canResize(selectedPart())),c('remove',tr('Удалить','Delete'),edit,()=>removeParts(),()=>editing()&&!!selected,'Del'),...['select','move','rotate','box','belt','track'].map(k=>c('tool-'+k,({select:tr('Выделение','Select'),move:tr('Перемещение','Move'),rotate:tr('Вращение','Rotate'),box:tr('Рамка','Box selection'),belt:tr('Ремень','Belt'),track:tr('Гусеница','Track')})[k],edit,()=>setTool(k),editing)),...['library','inspector','scene-parts','instruction'].filter(k=>root.querySelector('[data-panel="'+k+'"]')).map(k=>c('panel-'+k,({library:tr('Библиотека','Library'),inspector:tr('Инспектор','Inspector'),'scene-parts':tr('Детали сцены','Scene parts'),instruction:tr('Инструкция','Instruction')})[k],view,()=>workspaceUI.openPanel(k))),c('grid',tr('Сетка','Grid'),view,()=>workspaceUI.toggleView('grid')),c('axes',tr('Оси координат','Axes'),view,()=>workspaceUI.toggleView('axes')),c('fullscreen',tr('Полноэкранный режим','Fullscreen'),view,()=>workspaceUI.toggleView('fullscreen')),c('ortho',tr('Ортографическая камера','Orthographic camera'),view,()=>{scene.setCameraMode('orthographic');render()},()=>!dragActive()&&mode!=='testDrive'),c('perspective',tr('Перспективная камера','Perspective camera'),view,()=>{scene.setCameraMode('perspective');render()},()=>!dragActive()&&mode!=='testDrive')]
+    return [c('rename',tr('Переименовать','Rename'),project,()=>workspaceUI.rename()),c('new',tr('Новая сборка','New build'),project,()=>projectActions?.newBuild?.(),editing),c('copyProject',tr('Создать копию','Duplicate project'),project,()=>projectActions?.copy?.(currentDocument()),editing),c('home',tr('Мои сборки','My builds'),project,()=>projectActions?.home?.(),editing),c('save',tr('Сохранить','Save'),project,()=>persist(true),editing,'Ctrl+S'),c('cloud',tr('Сохранить в облако','Save to cloud'),project,()=>cloudAction('cloud'),editing),c('history',tr('История версий','Version history'),project,()=>cloudAction('history'),editing),c('photo','Photo Studio',project,()=>workspaceUI.photo(),editing,'',tr('фотостудия фото','photo image')),c('instructions','Instruction Studio',project,openInstruction,()=>editing()&&state.parts.length>0,'',tr('инструкция PDF','instructions PDF')),c('live',tr('Совместная сессия','Live collaboration'),project,()=>collaborationUI?.open(),editing),c('publish',tr('Опубликовать','Publish'),project,()=>el('publish').click(),()=>editing()&&!el('publish').hidden),c('shareLink',tr('Скопировать публичную ссылку','Copy public link'),project,()=>cloudAction('shareLink'),editing),c('bricklab','BrickLab (.bricklab)',project,()=>download(currentDocument()),editing),c('ldr','LDraw (.ldr)',project,()=>exportFormat('ldr'),editing),c('csv',tr('Список деталей CSV','Parts CSV'),project,()=>exportFormat('csv'),editing),c('duplicate',tr('Дублировать деталь','Duplicate part'),edit,()=>insertCopy(clipboardSelection()),()=>editing()&&!!selected,'Ctrl+D'),c('paint',tr('Изменить цвет','Change color'),edit,()=>{workspaceUI.openPanel('inspector');el('color').click()},()=>editing()&&!!selected),c('replace',tr('Заменить деталь','Replace part'),edit,openReplace,()=>unlockedSelection()&&selectionIds().length===1),c('sameDesign',tr('Выделить одинаковые детали','Select same design'),edit,()=>selectMatching(),()=>editing()&&!!selected),c('sameColor',tr('Выделить одинаковый цвет','Select same color'),edit,()=>selectMatching(true),()=>editing()&&!!selected),c('lock',selectionIds().length&&selectionIds().every(locked)?tr('Разблокировать','Unlock'):tr('Заблокировать','Lock'),edit,toggleLocked,()=>editing()&&!!selected),c('group',tr('Создать группу','Create group'),edit,createGroup,()=>editing()&&!!selected,'Ctrl+G'),c('hide',tr('Скрыть детали','Hide parts'),edit,()=>setPartsHidden(selectionIds(),true),()=>editing()&&!!selected,'H'),c('isolate',tr('Изолировать выделение','Isolate selection'),edit,toggleIsolation,()=>editing()&&(!!selected||!!isolation),'Ctrl+H'),c('showAll',tr('Показать скрытые детали','Show hidden parts'),view,revealAll,editing),c('focus',tr('Приблизить к детали','Focus selection'),view,focusSelection,()=>!!selected),c('reset',tr('Сбросить вид','Reset view'),view,()=>scene.resetView()),c('connect','Smart Connect',mech,()=>void openSmartConnect().catch(()=>{setMessage(tr('Ошибка поиска соединений.','Connection search failed.'));render()}),()=>editing()&&selectionIds().length===2,'',tr('соединить детали','connect parts')),c('precision',tr('Проверка точности','Precision inspector'),mech,()=>void openPrecisionAudit(),canInspectPrecision,'',tr('геометрия отклонения LDU перекосы','geometry alignment deviation LDU')),c('flow','Power Flow',mech,()=>showPowerFlow(),()=>!!selected&&!dragActive(),'',tr('передача вращения','transmission')),c('play',tr('Запустить механизм','Run mechanism'),mech,()=>showPowerFlow(true),()=>!!selected&&!dragActive()),c('length',tr('Изменить длину оси','Change axle length'),edit,()=>setTool('length'),()=>unlockedSelection()&&canResize(selectedPart())),c('remove',tr('Удалить','Delete'),edit,()=>removeParts(),()=>editing()&&!!selected,'Del'),...['select','move','rotate','box','belt','track'].map(k=>c('tool-'+k,({select:tr('Выделение','Select'),move:tr('Перемещение','Move'),rotate:tr('Вращение','Rotate'),box:tr('Рамка','Box selection'),belt:tr('Ремень','Belt'),track:tr('Гусеница','Track')})[k],edit,()=>setTool(k),editing)),...['library','inspector','scene-parts','instruction'].filter(k=>root.querySelector('[data-panel="'+k+'"]')).map(k=>c('panel-'+k,({library:tr('Библиотека','Library'),inspector:tr('Инспектор','Inspector'),'scene-parts':tr('Детали сцены','Scene parts'),instruction:tr('Инструкция','Instruction')})[k],view,()=>workspaceUI.openPanel(k))),c('grid',tr('Сетка','Grid'),view,()=>workspaceUI.toggleView('grid')),c('axes',tr('Оси координат','Axes'),view,()=>workspaceUI.toggleView('axes')),c('fullscreen',tr('Полноэкранный режим','Fullscreen'),view,()=>workspaceUI.toggleView('fullscreen')),c('ortho',tr('Ортографическая камера','Orthographic camera'),view,()=>{scene.setCameraMode('orthographic');render()},()=>!dragActive()&&mode!=='testDrive'),c('perspective',tr('Перспективная камера','Perspective camera'),view,()=>{scene.setCameraMode('perspective');render()},()=>!dragActive()&&mode!=='testDrive')]
   }
   function invokeCommand(id){const cmd=commandList().find(c=>c.id===id);if(cmd&&cmd.enabled()!==false)cmd.run()}
   function openCommands(){void import('./command-palette.js').then(({openCommandPalette})=>{if(!signal.aborted)openCommandPalette({commands:commandList,language,signal,searchParts:q=>editing()?Object.values(parts).filter(p=>(p.design+' '+p[language]+' '+p.en).toLowerCase().includes(q.toLowerCase())).slice(0,12).map(p=>({label:p.design+' · '+p[language],group:tr('Библиотека','Library'),run:()=>void selectLibraryPart(p)})):[]})})}
@@ -1129,7 +1128,6 @@ export async function mountEditor(root, { document, projectId, language, save, d
     library.setPlacement(!movesExisting ? moving?.design : undefined, pendingPart?.part.design, building)
     el('snapAll').disabled = !building || snappingScene || dragActive() || Boolean(pendingPart) ||
       state.parts.filter(part => !hidden.has(part.id)).length < 2
-    el('precisionAudit').disabled = !building || snappingScene || dragActive() || Boolean(moving || pendingPart)
     el('snap').disabled = !building
     el('snap').setAttribute('aria-pressed', String(snapEnabled))
     el('undo').disabled = simulating(mode) || !undo.length
@@ -1360,43 +1358,38 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (snap?.mesh?.ok || hasNewConnection(previousLinks, state.links)) audio.play('snap')
   }
 
+  function canInspectPrecision(){
+    return !signal.aborted && mode==='build' && !snappingScene && !dragActive() &&
+      !moving && !pendingPart && !boxSelection && state.parts.length>0
+  }
+
+  function precisionFixedParts(){
+    return new Set([
+      ...(state.layers.lockedPartIds??[]),
+      ...unknownLinks.flatMap(link=>[link.shaft?.part,link.socket?.part]),
+      ...hiddenBelts.flatMap(record=>[record.a?.part,record.b?.part]),
+    ])
+  }
+
   async function openPrecisionAudit(){
-    if(el('precisionAudit').disabled)return
-    const before=state
+    if(!canInspectPrecision())return
+    const before=state,hiddenBefore=hidden
     try{
-      const {auditPrecision}=await import('./precision.js?v=precision-seats-2')
-      if(signal.aborted||state!==before||mode!=='build'||dragActive()||moving||pendingPart)return
-      const report=auditPrecision(state.parts,state.links,{hidden})
-      const fmt=n=>n===0?'0':n<.001?n.toFixed(6):n.toFixed(3)
-      choiceDialog(tr('Точность соединений','Connection precision'),({dialog,body,status,button})=>{
-        status.textContent=tr('Проверено: ','Checked: ')+report.checked+' · '+tr('Отклонений: ','Deviations: ')+report.issues.length
-        const d=window.document
-        const summary=d.createElement('p')
-        summary.textContent=tr('Макс. поперечное: ','Max lateral: ')+fmt(report.maxLateral)+' LDU · '+tr('Осевое: ','Axial: ')+fmt(report.maxAxial)+' LDU · '+tr('Угол осей: ','Axis angle: ')+fmt(report.maxAngle*180/Math.PI)+'°'
-        const note=d.createElement('p')
-        note.textContent=tr('Скрытые связи: ','Hidden links: ')+report.skipped+' · '+tr('Непроверенные: ','Unchecked: ')+report.unknown+' · '+tr('Отклонённые при загрузке записи: ','Rejected import records: ')+initialIssues.length
-        body.append(summary,note)
-        const limitation=d.createElement('p')
-        limitation.textContent=tr('Проверяются сохранённые соединения, а не все поверхности деталей. Нулевые отклонения не гарантируют отсутствие коллизий.','Checks saved connectors, not all part surfaces. Zero deviations do not guarantee absence of collisions.')
-        body.append(limitation)
-        for(const issue of report.issues.slice(0,100)){
-          const row=d.createElement('div');row.className='choice-row'
-          const label=d.createElement('span')
-          label.textContent=issue.shaftDesign+' / '+issue.shaft.port+' ↔ '+issue.socketDesign+' / '+issue.socket.port+' · '+tr('поперечное ','lateral ')+fmt(issue.lateral)+' LDU · '+tr('осевое ','axial ')+fmt(Math.max(issue.axial,issue.seatError))+' LDU · '+fmt(issue.angle*180/Math.PI)+'°'
-          if(!issue.directionMatches)label.textContent+=' · '+tr('направление не совпадает','direction mismatch')
-          row.append(label,button(tr('Найти','Locate'),()=>{
-            if(state!==before||signal.aborted)return
-            dialog.close()
-            const ids=[issue.shaft.part,issue.socket.part]
-            selectParts(ids);scene.focus(ids)
-          }))
-          body.append(row)
-        }
-        if(report.issues.length>100){const p=d.createElement('p');p.textContent=tr('Показаны первые 100 отклонений.','Showing the first 100 deviations.');body.append(p)}
-        body.append(button(tr('Выровнять доступные соединения','Align available connections'),()=>{
-          if(state!==before||signal.aborted)return
-          dialog.close();void snapAllParts()
-        }))
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-inspector-3')
+      if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
+      const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
+      openPrecisionInspector({
+        language,signal,document:root.ownerDocument,parts:before.parts,links:before.links,belts:before.belts,
+        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,valid,
+        onLocate:ids=>{if(valid()){selectParts(ids);scene.focus(ids)}},
+        onApply:result=>{
+          if(!valid())return false
+          if(!commit({...state,parts:result.parts,links:result.links}))return false
+          audio.play('snap')
+          setMessage(tr('Точные посадки обновлены.','Precision corrections applied.'))
+          render()
+          return true
+        },
       })
     }catch(error){console.error(error);setMessage(tr('Не удалось проверить точность.','Precision audit failed.'));render()}
   }
@@ -1709,7 +1702,6 @@ export async function mountEditor(root, { document, projectId, language, save, d
     updateSoundControl()
   })
   on(el('snapAll'), 'click', snapAllParts)
-  on(el('precisionAudit'), 'click', ()=>void openPrecisionAudit())
   on(el('undo'), 'click', () => restore(undo, redo))
   on(el('redo'), 'click', () => restore(redo, undo))
   on(el('frame'), 'click', scene.resetView)
