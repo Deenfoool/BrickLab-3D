@@ -1370,7 +1370,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-practical-2')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-gears-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
