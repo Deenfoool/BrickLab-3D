@@ -564,11 +564,21 @@ test('EC500 connector with a blind cross-hole preserves the opposite sliding axl
     joint('axle','shadow-a58c2a9d7718','connector','shadow-09124f8aa584',6.920118635347592,-1,'start',-Math.PI/2,Math.PI/2)
   ]
   assert.equal(createAssembly(parts,links).connections.length,4)
-  const plan=previewPrecisionRepair(parts,links,{fixed:new Set(['pin','beam','bush','axle'])})
+  // The bush currently occupies [20.064925...,40.064925...] along the
+  // hybrid shaft. Seating only the connector at [40,60] overlaps it by
+  // 0.064925... LDU, so a locked bush must prevent that correction.
+  const snapshot=JSON.stringify({parts,links})
+  const blocked=previewPrecisionRepair(parts,links,{fixed:new Set(['pin','beam','bush','axle'])})
+  assert.equal(blocked.applicable,false)
+  assert.equal(JSON.stringify({parts:blocked.result.parts,links:blocked.result.links}),snapshot)
+  // Move both sockets together, keeping the beam, pin and sliding axle fixed.
+  const plan=previewPrecisionRepair(parts,links,{fixed:new Set(['pin','beam','axle'])})
   assert.equal(plan.applicable,true)
-  assert.equal(plan.moved.length,1)
-  assert.equal(plan.moved[0].id,'connector')
-  assert.ok(Math.abs(plan.moved[0].position[2]+40)<1e-8)
+  assert.deepEqual(plan.moved.map(p=>p.id).sort(),['bush','connector'])
+  assert.ok(Math.abs(plan.result.parts.find(p=>p.id==='connector').position[2]+40)<1e-8)
+  assert.ok(Math.abs(plan.result.parts.find(p=>p.id==='bush').position[2])<1e-8)
+  assert.equal(JSON.stringify({parts,links}),snapshot)
+  assert.equal(plan.after.issues.length,0)
   const corrected=createAssembly(plan.result.parts,plan.result.links)
   assert.equal(corrected.connections.length,4)
   const sliding=corrected.connections.find(l=>l.shaft.part==='axle')
