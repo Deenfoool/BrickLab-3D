@@ -23,7 +23,7 @@ export function mirrorPose(part, axis, center) {
   const q = new Quaternion(x, -y, -z, w)
   if (axis === 1) q.premultiply(new Quaternion(0, 0, 1, 0))
   if (axis === 2) q.premultiply(new Quaternion(0, 1, 0, 0))
-  return { ...part, position, rotation: q.toArray(), mirrored: !part.mirrored }
+  return { ...part, position, rotation: q.normalize().toArray(), mirrored: !part.mirrored }
 }
 
 function localStart(pose,port){const p=vector(port.start);if(isRodPort(pose.design,port))p.z+=actuatorOffset(pose);return p}
@@ -44,23 +44,35 @@ function reference(port,pose) {
   return port.actuatorInput?basis.applyAxisAngle(axis,actuatorPhase(pose)):basis
 }
 
+// Near antiparallel unit vectors lose precision in the usual 1+dot
+// quaternion construction. Use the cross product and atan2 for that case.
+function axisAlignment(from,to){
+  const cosine=from.dot(to),cross=from.clone().cross(to),sine=cross.length()
+  if(cosine<-.999999&&sine>1e-12)
+    return new Quaternion().setFromAxisAngle(cross.multiplyScalar(1/sine),Math.atan2(sine,cosine))
+  return new Quaternion().setFromUnitVectors(from,to)
+}
+
 export function joinedPose(movingPose, movingPort, fixedPose, fixedPort, placement) {
   const fixed = worldPort(fixedPose, fixedPort)
   const moving = worldPort(movingPose, movingPort)
   if (placement.anchor === 'sphere') {
-    return { position: vector(movingPose.position).add(fixed.start).sub(moving.start).toArray(), rotation: movingPose.rotation }
+    const q=rotation(movingPose.rotation)
+    return { position: fixed.start.clone().sub(handed(localStart(movingPose,movingPort),movingPose).applyQuaternion(q)).toArray(), rotation: q.toArray() }
   }
   const movingShaft = movingPort.gender === 'M'
   const axis = fixed.axis.clone().multiplyScalar(placement.direction)
   const from = handed(reference(movingPort,movingPose), movingPose)
   const fixedReference = handed(reference(fixedPort,fixedPose), fixedPose).applyQuaternion(rotation(fixedPose.rotation))
-  const to = fixedReference.applyAxisAngle(fixed.axis, movingShaft ? placement.roll : -placement.roll * placement.direction)
+  const roll = placement.roll ?? 0
+  const to = fixedReference.applyAxisAngle(fixed.axis, movingShaft ? roll : -roll * placement.direction)
   const q = rotation(movingPose.rotation)
-  q.premultiply(new Quaternion().setFromUnitVectors(moving.axis, axis))
+  q.premultiply(axisAlignment(moving.axis, axis))
   const current = from.applyQuaternion(q)
   const angle = Math.atan2(axis.dot(current.clone().cross(to)), current.dot(to))
   if (placement.keyStep || placement.detents?.length) q.premultiply(new Quaternion().setFromAxisAngle(axis, angle))
-  else if (placement.roll) q.premultiply(new Quaternion().setFromAxisAngle(axis, placement.roll))
+  else if (roll) q.premultiply(new Quaternion().setFromAxisAngle(axis, roll))
+  q.normalize()
   const socketAxis = movingShaft ? fixed.axis : axis
   const position = fixed.start.clone().addScaledVector(socketAxis, (movingShaft ? 1 : -1) * placement.offset)
     .sub(handed(localStart(movingPose,movingPort), movingPose).applyQuaternion(q))
