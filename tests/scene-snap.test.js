@@ -368,7 +368,9 @@ test('snap hysteresis retains a nearby target, releases stale depth and prefers 
   const a={key:'a',pose,fit:{},distance:10,depth:10,shift:1,contactCount:1}
   const b={...a,key:'b',distance:11,depth:11,shift:1.2}
   assert.equal(chooseSnapCandidate([a,b],b),b)
-  assert.equal(chooseSnapCandidate([a,b],b,{cycle:true}),a)
+  assert.equal(chooseSnapCandidate([a,b],b,{cycle:true}).key,a.key)
+  const manual=chooseSnapCandidate([a,b],a,{cycle:true})
+  assert.equal(chooseSnapCandidate([{...a,contactCount:3},b],manual).key,b.key)
   assert.equal(chooseSnapCandidate([a,{...b,depth:20}],b),a)
   const stronger={...a,contactCount:3}
   assert.equal(chooseSnapCandidate([stronger,b],b),stronger)
