@@ -1,5 +1,6 @@
 import {auditPrecision,connectionKey,precisionLinear,precisionAngle,precisionSamePose} from './precision.js?v=precision-practical-2'
-import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=precision-gears-1'
+import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=precision-frame-1'
+import {auditFrameSeats,previewFrameAlignment} from './precision-frame.js?v=precision-frame-1'
 import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-2'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
@@ -12,13 +13,21 @@ export function precisionIssueKinds(issue){
 }
 
 export function previewPrecisionRepair(parts,links,options={}){
-  const gear=previewGearAlignment(parts,links,options)
-  const local=planLocalPrecision(gear.result.parts,gear.result.links,{...options,fixed:new Set([...(options.fixed??[]),...gear.protectedIds])})
+  // Establish the supporting frame before solving the transmission.
+  const frame=previewFrameAlignment(parts,links,options)
+  const gear=previewGearAlignment(frame.result.parts,frame.result.links,{...options,preserveSeats:frame.preserveSeats})
+  const local=planLocalPrecision(gear.result.parts,gear.result.links,{...options,fixed:new Set([...(options.fixed??[]),...frame.protectedIds,...gear.protectedIds])})
   const before=auditPrecision(parts,links,options),after=local.after
   const remaining=new Set(after.issues.map(connectionKey))
   const resolved=new Set(before.issues.filter(i=>!remaining.has(connectionKey(i))).map(connectionKey))
   const moved=local.result.parts.filter((p,i)=>!precisionSamePose(p,parts[i]))
-  return {...local,before,after,resolved,moved,gearBefore:gear.before,gearAfter:gear.after,gearDiagnostics:gear.diagnostics,gearResolved:gear.resolved,applicable:local.applicable||gear.applicable}
+  const frameAfter=auditFrameSeats(local.result.parts,local.result.links,options)
+  const finalOffsets=new Map(local.result.links.map(l=>[connectionKey(l),l.placement.offset]))
+  const frameResolved=frame.before.issues.filter(i=>Math.abs(finalOffsets.get(i.key)-i.nominal)<=precisionLinear).length
+  const gearAfter=auditGearRows(local.result.parts,local.result.links,options)
+  return {...local,before,after,resolved,moved,frameBefore:frame.before,frameAfter,frameResolved,frameDiagnostics:frame.diagnostics,
+    gearBefore:gear.before,gearAfter,gearDiagnostics:gear.diagnostics,gearResolved:gear.resolved,
+    limited:local.limited||frame.limited,applicable:local.applicable||gear.applicable||frame.applicable}
 }
 
 export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],selected=[],valid,onLocate,onApply}){
@@ -26,6 +35,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   const ru=language==='ru',tr=(r,e)=>ru?r:e
   const report=auditPrecision(parts,links,{hidden})
   const gearReport=auditGearRows(parts,links,{hidden})
+  const frameReport=auditFrameSeats(parts,links,{hidden})
   const byId=new Map(parts.map(p=>[p.id,p]))
   const graph=inspectConstraintGraph(parts.filter(p=>!hidden.has(p.id)),links,report)
   const loops=graph.filter(g=>g.loops>0)
@@ -60,6 +70,24 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     structure.append(row)
   }
   if(loops.length>30)structure.append(make('p','precision-note',tr('Первые 30 компонентов; остальные в отчёте.','First 30 components; remaining in report.')))
+  const frameSection=make('details','precision-extra')
+  const frameSummary=make('summary','',tr('Несущие балки и рамы','Structural beams and frames')+' · '+frameReport.issues.length)
+  const frameList=make('div')
+  frameSection.append(frameSummary,make('p','precision-note',tr('Выравнивание по посадкам пинов. Точные крепления переносятся вместе, свободные оси не округляются. Автокоррекция до 0,5 LDU; замкнутые конфликтующие группы остаются без изменений.','Pin-seat alignment. Exact joints move together; free axles are not rounded. Automatic correction up to 0.5 LDU; conflicting closed groups stay unchanged.')),frameList)
+  frameSection.hidden=!frameReport.issues.length
+  frameSection.open=frameReport.issues.length>0
+  const frameReasons={
+    'rigid-cycle':tr('Замкнутый контур не допускает такое перемещение','Closed loop prevents this translation'),
+    locked:tr('Опоры закреплены','Supports locked'),
+    'group-limit':tr('Группа превышает лимит расчёта','Group exceeds calculation limit'),
+    'movement-budget':tr('Превышено допустимое перемещение','Movement budget exceeded'),
+    'frame-validation':tr('Не удалось сохранить точность соседних креплений','Neighbouring frame seats would lose precision'),
+    'incompatible-seats':tr('Несовместимые посадки','Incompatible seats'),
+    'connection-validation':tr('Не удалось сохранить соединения','Connections could not all be preserved'),
+    'mesh-validation':tr('Изменилось зацепление','Gear mesh changed'),
+    'existing-invalid-links':tr('Есть недопустимые связи','Existing invalid links'),
+    'invalid-seat':tr('Некорректная исходная посадка','Invalid initial seat')
+  }
   const gearSection=make('details','precision-extra')
   const gearSummary=make('summary','',tr('Ряды шестерён и муфты','Gear rows and clutches')+' · '+gearReport.issues.length)
   const gearList=make('div')
@@ -129,9 +157,22 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   actions.append(exportBtn,recover,discover,preview,apply)
   const warning=make('p','precision-note',tr('Проверяются порты, а не поверхности. Локальные исправления и перемещения связанных групп ограничены допустимой геометрией.','Checks ports, not surfaces. Local and rigid group corrections are bounded by validated connector geometry.'))
   footer.append(status,actions,warning)
-  dialog.append(header,intro,stats,coverage,gearSection,structure,recovery,controls,summary,list,footer)
+  dialog.append(header,intro,stats,coverage,frameSection,gearSection,structure,recovery,controls,summary,list,footer)
   let plan=null,importPlan=null,geometryPlan=null,limit=50
   function redraw(){
+    frameList.replaceChildren()
+    const finalOffsets=plan?new Map(plan.result.links.map(l=>[connectionKey(l),l.placement.offset])):null
+    for(const i of frameReport.issues.slice(0,40)){
+      const row=make('div','precision-extra-row')
+      const diagnostic=plan?.frameDiagnostics?.find(d=>d.keys.includes(i.key)&&!d.reason)??plan?.frameDiagnostics?.find(d=>d.keys.includes(i.key))
+      const remaining=finalOffsets?Math.abs(finalOffsets.get(i.key)-i.nominal):null
+      const resolved=remaining!==null&&Number.isFinite(remaining)&&remaining<=precisionLinear
+      const body=make('div')
+      body.append(make('strong','',i.shaftDesign+' ↔ '+i.socketDesign+' · '+fmt(i.error)+' LDU'+(remaining!==null&&Number.isFinite(remaining)?' → '+fmt(remaining)+' LDU':'')))
+      if(plan)body.append(make('p',resolved?'precision-resolved':'precision-note',resolved?tr('Посадка выровнена','Seat aligned'):diagnostic?.reason?(frameReasons[diagnostic.reason]??diagnostic.reason):tr('Оставлено без автоматического изменения','Not automatically changed')))
+      row.append(body,btn(tr('Найти','Locate'),()=>{if(!valid())return;dialog.close();onLocate([i.shaft.part,i.socket.part])}))
+      frameList.append(row)
+    }
     gearList.replaceChildren()
     const afterRows=new Map((plan?.gearAfter?.rows??[]).map(r=>[r.id,r]))
     for(const g of gearReport.issues.slice(0,40)){
@@ -179,6 +220,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       if(!plan.applicable&&filter.value==='repairable')filter.value='all'
       apply.hidden=!plan.applicable
       status.textContent=plan.safe?tr('Предпросмотр: деталей переместится ','Preview: parts moved ')+plan.moved.length+' · '+tr('Отклонений до / после: ','Deviations before / after: ')+report.issues.length+' / '+plan.after.issues.length:tr('План отклонён: проверка не подтвердила безопасность исправлений.','Plan rejected: validation did not confirm the corrections.')
+      if(plan.frameBefore?.issues.length)status.textContent+=' · '+tr('Посадки рамы исправлены: ','Frame seats corrected: ')+plan.frameResolved+' / '+plan.frameBefore.issues.length
       if(plan.gearBefore?.issues.length)status.textContent+=' · '+tr('Ряды шестерён до / после: ','Gear rows before / after: ')+plan.gearBefore.issues.length+' / '+plan.gearAfter.issues.length
       if(!plan.applicable)status.textContent+= ' · '+tr('Безопасное локальное исправление не найдено. Проверь закрепления или запусти поиск связей.','No validated local repair. Check locks or run connection discovery.')
       if(plan.limited)status.textContent+=' · '+tr('Достигнут лимит расчёта; доступные исправления сохранены.','Calculation limit reached; validated corrections retained.')
@@ -218,9 +260,9 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     else{apply.hidden=true;status.textContent=tr('Исправления не применены. Сборка не изменена.','Corrections not applied. Model unchanged.')}
   }
   function exportReport(){
-    const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,gearRows:gearReport,rejectedImportRecords:importIssues,graph,importDiagnostics:diagnostics,importRecovery:importPlan?{restored:importPlan.restored,moved:importPlan.moved,applicable:importPlan.applicable}:null,
+    const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,frameSeats:frameReport,gearRows:gearReport,rejectedImportRecords:importIssues,graph,importDiagnostics:diagnostics,importRecovery:importPlan?{restored:importPlan.restored,moved:importPlan.moved,applicable:importPlan.applicable}:null,
       geometryPreview:geometryPlan?{applicable:geometryPlan.applicable,reason:geometryPlan.reason,added:geometryPlan.added,movedPartIds:geometryPlan.moved.map(p=>p.id)}:null,
-      preview:plan?{safe:plan.safe,applicable:plan.applicable,attempts:plan.attempts,limited:plan.limited,movedPartIds:plan.moved.map(p=>p.id),after:plan.after,gearAfter:plan.gearAfter,gearDiagnostics:plan.gearDiagnostics}:null}
+      preview:plan?{safe:plan.safe,applicable:plan.applicable,attempts:plan.attempts,limited:plan.limited,movedPartIds:plan.moved.map(p=>p.id),after:plan.after,frameAfter:plan.frameAfter,frameDiagnostics:plan.frameDiagnostics,gearAfter:plan.gearAfter,gearDiagnostics:plan.gearDiagnostics}:null}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
     const a=make('a');a.href=url;a.download='bricklab-precision-report.json';d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
