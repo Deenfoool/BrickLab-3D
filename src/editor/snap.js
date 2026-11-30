@@ -1,12 +1,12 @@
 import { sprockets, treadCandidates } from '../mechanics/treads.js?v=track-builder'
 import { Box3, Plane, Quaternion, Vector3 } from 'three'
-import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
+import { measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=precision-seats-4'
+import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=precision-final-1'
 
-import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=precision-seats-2'
+import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=precision-final-1'
 
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
