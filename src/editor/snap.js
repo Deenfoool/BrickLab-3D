@@ -277,6 +277,9 @@ export function nearbyConnections(context) {
             : [])
           points = [...points, ...withinSnapRange(scene, event, shoulders)]
         }
+        // A blind socket is approached from the physical end of the axle,
+        // never from a cursor projection in the middle of its shaft.
+        if(!movingShaft&&female.bottomSeat)points=targets.filter(t=>t.along===undefined)
         if (!points.length) continue
         const pin = depth === 0 && fitsLongPin
         let stack = []
