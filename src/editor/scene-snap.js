@@ -115,11 +115,54 @@ function sameAdjustment(a, b) {
     rotation(a.rotation).angleTo(rotation(b.rotation)) < Math.PI / 1800
 }
 
+// A deliberately narrow repair: only an already linked pin with exactly one
+// saved joint, no belt, no gear port, and no lock. Never move a frame to
+// correct a pin or change the internal geometry of a closed mechanism.
+function repairLeafPinSeats(parts, links, belts, fixed) {
+  const byId = new Map(parts.map(part => [part.id, part]))
+  const degree = new Map()
+  for (const link of links) for (const id of [link.shaft.part, link.socket.part])
+    degree.set(id, (degree.get(id) ?? 0) + 1)
+  const beltParts = new Set(belts.flatMap(belt => [belt.a?.part, belt.b?.part]))
+  const corrected = new Map()
+  const nextLinks = links.map(link => {
+    const shaft = byId.get(link.shaft.part), socket = byId.get(link.socket.part)
+    if (!shaft || !socket || fixed.has(shaft.id) || degree.get(shaft.id) !== 1 || beltParts.has(shaft.id) ||
+        portsFor(shaft.design).some(port => port.role === 'gear')) return link
+    const male = portsFor(shaft.design).find(port => port.id === link.shaft.port)
+    const female = portsFor(socket.design).find(port => port.id === link.socket.port)
+    if (!male || !female || !['pin','friction-pin'].includes(male.role) || female.role !== 'bearing' ||
+        male.legacy || female.legacy || !link.placement) return link
+    const measured = retainedPlacement(shaft, male, socket, female)?.placement
+    if (!measured) return link
+    const {offset,direction} = measured
+    const a=worldPort(shaft,male),b=worldPort(socket,female)
+    // Only the axial degree is repaired here. A skewed axis needs a different solver.
+    if (a.axis.clone().cross(b.axis).length() > 1e-6 ||
+        a.start.clone().sub(b.start).addScaledVector(b.axis,-offset).length() > .0001) return link
+    const seat = preferredPinOffset(male, female, direction, link.placement.side, offset)
+    const shift = seat-offset
+    if (Math.abs(shift) <= .0001) return link
+    corrected.set(shaft.id, {...shaft,position:vector(shaft.position).addScaledVector(b.axis,shift).toArray()})
+    return {...link,placement:{...link.placement,offset:seat}}
+  })
+  if (!corrected.size) return {parts,links}
+  const nextParts = parts.map(part => corrected.get(part.id) ?? part)
+  // All-or-nothing: do not normalize any existing poses if one saved constraint
+  // or belt cannot be reconstructed at its proposed new position.
+  const before = createAssembly(parts,links,{belts})
+  const after = createAssembly(nextParts,nextLinks,{belts})
+  if (before.connections.length !== links.length || after.connections.length !== nextLinks.length ||
+      before.belts.length !== belts.length || after.belts.length !== belts.length) return {parts,links}
+  return {parts:nextParts,links:nextLinks}
+}
+
 export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed = new Set() } = {}) {
   const original = new Map(parts.map(part => [part.id, part]))
-  const current = new Map(original)
-  const assembly = createAssembly(parts, links, { belts })
-  const nextLinks = [...links]
+  const repaired = repairLeafPinSeats(parts, links, belts, new Set([...fixed,...hidden]))
+  const current = new Map(repaired.parts.map(part => [part.id,part]))
+  const assembly = createAssembly(repaired.parts, repaired.links, { belts })
+  const nextLinks = [...repaired.links]
   const { bodyOf, join } = components(parts, new Set([...fixed, ...hidden]))
   for (const { shaft, socket } of links) join(shaft.part, socket.part)
   for (const { a, b } of assembly.belts) join(a, b)
