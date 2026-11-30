@@ -1,6 +1,6 @@
 import {Quaternion,Vector3} from 'three'
 import {createAssembly} from './model.js?v=precision-final-1'
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle,proposeOrdinaryRepairs,proposePinRepairs} from './precision.js?v=precision-practical-1'
+import {auditPrecision,connectionKey,precisionSamePose,proposeOrdinaryRepairs,proposePinRepairs} from './precision.js?v=precision-practical-1'
 import {snapScene} from './scene-snap.js?v=precision-final-1'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
 
@@ -21,7 +21,8 @@ function validate(parts,links,belts,hidden,before,nextParts,nextLinks,{allowAdde
     (!allowAdded&&nextLinks.length!==links.length))return null
   const after=auditPrecision(nextParts,nextLinks,{hidden})
   const old=new Map(before.issues.map(i=>[connectionKey(i),i]))
-  if(after.unknown>before.unknown||after.skipped!==before.skipped||after.issues.some(i=>worse(i,old.get(connectionKey(i)))))return null
+  const oldKeys=new Set(links.map(connectionKey))
+  if(after.unknown>before.unknown||after.skipped!==before.skipped||after.issues.some(i=>(!allowAdded||oldKeys.has(connectionKey(i)))&&worse(i,old.get(connectionKey(i)))))return null
   return after
 }
 
@@ -30,7 +31,7 @@ function validate(parts,links,belts,hidden,before,nextParts,nextLinks,{allowAdde
 // Keep a fixed original movement budget to avoid iterative drift.
 export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=new Set(),selected=[]}={}){
   const fixedIds=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
-  if(selected.length)for(const p of parts)if(!selected.includes(p.id))fixedIds.add(p.id)
+  if(selected.length){const chosen=new Set(selected);for(const p of parts)if(!chosen.has(p.id))fixedIds.add(p.id)}
   for(const p of parts)if(protectedPart(p))fixedIds.add(p.id)
   const original=new Map(parts.map(p=>[p.id,p]))
   let current=parts,currentLinks=links,report=auditPrecision(parts,links,{hidden}),attempts=0
@@ -43,6 +44,47 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
     if(!next||next.issues.length>=report.issues.length)return false
     current=p;currentLinks=l;report=next
     return true
+  }
+  // When neither single part can move, a bridge between two subassemblies
+  // can be corrected by moving a whole side rigidly. Parallel contacts
+  // between the same endpoints are solved together; cycles are not cut.
+  function tryBridge(issue){
+    const a=issue.shaft.part,b=issue.socket.part
+    const adjacency=new Map(current.map(p=>[p.id,[]])),crossing=[]
+    for(const l of currentLinks){
+      const [x,y]=ids(l)
+      if((x===a&&y===b)||(x===b&&y===a)){crossing.push(l);continue}
+      adjacency.get(x)?.push(y);adjacency.get(y)?.push(x)
+    }
+    const walk=start=>{
+      const seen=new Set([start]),queue=[start]
+      for(let i=0;i<queue.length;i++)for(const n of adjacency.get(queue[i])??[])
+        if(!seen.has(n)){seen.add(n);queue.push(n)}
+      return seen
+    }
+    const left=walk(a)
+    if(left.has(b))return false
+    const right=walk(b)
+    const byId=new Map(current.map(p=>[p.id,p]))
+    const pair=[byId.get(a),byId.get(b)]
+    if(pair.some(p=>!p))return false
+    const sides=[{members:left,id:a,anchor:b},{members:right,id:b,anchor:a}]
+      .sort((x,y)=>x.members.size-y.members.size)
+    for(const {members,id,anchor} of sides){
+      if(attempts>=128||members.size<2||[...members].some(n=>fixedIds.has(n)))continue
+      const local=proposeOrdinaryRepairs(pair,crossing,[],new Set([anchor]),hidden,{mixed:true})
+      const pose=local.replacements.get(id)
+      if(!pose)continue
+      const old=byId.get(id)
+      const q=rot(pose.rotation).multiply(rot(old.rotation).invert()).normalize()
+      const delta=vec(pose.position).sub(vec(old.position).applyQuaternion(q))
+      const next=current.map(p=>members.has(p.id)?{...p,position:vec(p.position).applyQuaternion(q).add(delta).toArray(),
+        rotation:q.clone().multiply(rot(p.rotation)).normalize().toArray()}:p)
+      const nextLinks=currentLinks.map(l=>local.updated.get(connectionKey(l))??l)
+      attempts++
+      if(accept(next,nextLinks))return true
+    }
+    return false
   }
   for(let pass=0;pass<3&&report.issues.length&&attempts<128;pass++){
     let changed=false
@@ -62,6 +104,15 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
         if(accept(local.parts,local.links))changed=true
       }
     }
+    // Try independent graph bridges after direct local proposals settle.
+    const seen=new Set()
+    for(const issue of report.issues){
+      if(attempts>=128)break
+      const k=JSON.stringify(ids(issue).sort())
+      if(seen.has(k))continue
+      seen.add(k)
+      if(tryBridge(issue))changed=true
+    }
     if(!changed)break
   }
   const remaining=new Set(report.issues.map(connectionKey))
@@ -79,11 +130,12 @@ export function previewGeometryAlignment(parts,links,{belts=[],fixed=new Set(),h
   const before=auditPrecision(parts,links,{hidden})
   const snapped=snapScene(parts,links,{belts,fixed:anchors,hidden})
   if(snapped.conflict)return {applicable:false,reason:'conflict',result:{parts,links},added:0,moved:[],before,after:before}
-  const after=validate(parts,links,belts,hidden,before,snapped.parts,snapped.links,{allowAdded:true})
+  const existing=new Set(links.map(connectionKey)),chosen=new Set(selected)
+  const nextLinks=selected.length?snapped.links.filter(l=>existing.has(connectionKey(l))||ids(l).some(id=>chosen.has(id))):snapped.links
+  const after=validate(parts,links,belts,hidden,before,snapped.parts,nextLinks,{allowAdded:true})
   const moved=snapped.parts.filter((p,i)=>!precisionSamePose(p,parts[i]))
-  // A newly discovered measured legacy joint can be valid but imprecise.
-  // Never apply that implicitly through this precision-specific operation.
-  if(!after)return {applicable:false,reason:'validation',result:{parts,links},added:0,moved:[],before,after:before}
-  return {applicable:Boolean(snapped.added||moved.length),result:{parts:snapped.parts,links:snapped.links},
-    added:snapped.added,moved,before,after}
+  if(!after||moved.some(p=>anchors.has(p.id)))return {applicable:false,reason:'validation',result:{parts,links},added:0,moved:[],before,after:before}
+  const added=nextLinks.length-links.length
+  return {applicable:Boolean(added||moved.length),result:{parts:snapped.parts,links:nextLinks},
+    added,moved,before,after}
 }
