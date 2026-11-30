@@ -4,7 +4,7 @@ import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { candidateOffsets, joinedPose, preferredPinOffset, samePose, worldPort } from './placement.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=linear-actuator-1'
 
 import { contactEndpointKey, independentContactCount } from './precision.js?v=precision-seats-2'
 
@@ -323,7 +323,7 @@ export function nearbyConnections(context) {
                   offsets.push(...candidateOffsets(male, female, direction, entry, depthFromCenter))
                 } else offsets.push(offset)
               }
-              if (depth === 0) offsets = [...new Set(offsets.map(offset => preferredPinOffset(male, female, direction, entry, offset)))]
+              if (depth === 0) offsets = [...new Set(offsets.map(offset => precisionSeatOffset(male, female, direction, entry, offset)))]
               for (const offset of offsets) {
                 if (displacement && Math.abs(offset - (movingShaft ? axial : -direction * axial)) > 12.01) continue
                 const placement = { direction, side: entry, offset, roll }
