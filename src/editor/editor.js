@@ -1305,7 +1305,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (!part) return
     const angle = direction * (steppedRotation ? rotationStep : freeKeyboardStep)
     const rotation = new Quaternion().setFromAxisAngle(axis, angle)
-      .multiply(new Quaternion().fromArray(part.rotation)).toArray()
+      .multiply(new Quaternion().fromArray(part.rotation).normalize()).normalize().toArray()
     const next = { ...part, rotation }
     moving = next
     if (axis === Y) roll += angle
@@ -1605,14 +1605,14 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function groupTransforms(items, part, pose) {
-    const rotation = new Quaternion().fromArray(pose.rotation)
-      .multiply(new Quaternion().fromArray(part.rotation).invert())
+    const rotation = new Quaternion().fromArray(pose.rotation).normalize()
+      .multiply(new Quaternion().fromArray(part.rotation).normalize().invert()).normalize()
     const origin = new Vector3().fromArray(part.position)
     const next = new Vector3().fromArray(pose.position)
     return items.map(item => ({
       ...item,
       position: new Vector3().fromArray(item.position).sub(origin).applyQuaternion(rotation).add(next).toArray(),
-      rotation: rotation.clone().multiply(new Quaternion().fromArray(item.rotation)).toArray(),
+      rotation: rotation.clone().multiply(new Quaternion().fromArray(item.rotation).normalize()).normalize().toArray(),
     }))
   }
 
