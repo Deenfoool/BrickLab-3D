@@ -449,3 +449,22 @@ test('large independent connection graph preserves loop counts without recursive
   assert.equal(report[0].partIds.length,10000)
   assert.equal(report[0].loops,0)
 })
+
+test('unlinked multi-part assembly preserves all valid measured joints before precision correction',()=>{
+  const base=brick('base',[0,0,0]),top=brick('top',[0,-24,0])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft')
+  const female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const partial={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(base,female).axis,-.14).toArray()}
+  const parts=[base,top,partial]
+  const measured=createAssembly(parts,[])
+  const links=[...connectAligned(measured,[top],[base]),...connectAligned(measured,[partial],[base])]
+  assert.equal(links.length,3)
+  const result=snapScene(parts,[])
+  assert.equal(result.added,3)
+  assert.equal(result.adjusted,0)
+  assert.deepEqual(result.parts,parts)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,3)
+  assert.equal(snapScene(result.parts,result.links,{fixed:new Set(parts.map(p=>p.id))}).adjusted,0)
+})
