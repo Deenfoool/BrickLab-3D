@@ -144,3 +144,25 @@ test('scene snap repairs a 0.14 LDU pin-depth error in a rotated frame before in
   assert.equal(repeat.added,0)
   assert.equal(repeat.adjusted,0)
 })
+
+test('scene snap repairs a saved single-joint pin seat and respects locked pins', () => {
+  const base=brick('base',[0,0,0])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(port=>port.id==='shaft')
+  const female=portsFor(base.design).find(port=>port.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const displaced={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(base,female).axis,-.14).toArray()}
+  const parts=[base,displaced]
+  const links=connectAligned(createAssembly(parts,[]),[displaced],[base])
+  assert.equal(links.length,1)
+  const result=snapScene(parts,links,{fixed:new Set(['base'])})
+  assert.equal(result.added,0)
+  assert.equal(result.adjusted,1)
+  assert.ok(samePose(result.parts[1],exact))
+  assert.equal(createAssembly(result.parts,result.links).connections.length,1)
+  assert.ok(Math.abs(result.links[0].placement.offset+20)<.0001)
+  assert.equal(snapScene(result.parts,result.links).adjusted,0)
+  const locked=snapScene(parts,links,{fixed:new Set(['pin'])})
+  assert.equal(locked.adjusted,0)
+  assert.equal(locked.parts[1],displaced)
+})
