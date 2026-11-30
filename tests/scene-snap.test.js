@@ -671,3 +671,45 @@ test('EC500 adjoining frame aligns five pin seats together while preserving all 
   assert.equal(integrated.frameAfter.issues.length,0)
   assert.equal(createAssembly(integrated.result.parts,integrated.result.links).connections.length,10)
 })
+
+test('one visible-scene action repairs the EC500 frame and preserves original links',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-frame-supports.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const fixed=new Set(fixture.fixed)
+  const snapshot=JSON.stringify(fixture)
+  const plan=connectVisibleScene(parts,links,{fixed})
+  assert.ok(plan.adjusted>=6,JSON.stringify(plan.phases))
+  assert.equal(plan.remainingFrame,0)
+  assert.ok(links.every(l=>plan.links.some(n=>connectionKey(n)===connectionKey(l))))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,plan.links.length)
+  assert.equal(JSON.stringify(fixture),snapshot)
+  for(const p of parts.filter(p=>fixed.has(p.id)))assert.ok(precisionSamePose(plan.parts.find(n=>n.id===p.id),p))
+})
+
+test('one visible-scene action aligns both EC500 gear rows',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/ec500-clutch-gear-rows.json',import.meta.url),'utf8'))
+  const {parts,connections:links}=fixture
+  const plan=connectVisibleScene(parts,links,{fixed:new Set(fixture.fixed)})
+  assert.ok(plan.adjusted>0,JSON.stringify(plan.phases))
+  assert.equal(plan.remainingRows,0)
+  assert.ok(links.every(l=>plan.links.some(n=>connectionKey(n)===connectionKey(l))))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,plan.links.length)
+})
+
+test('one visible-scene action discovers nearby joints, protects hidden parts and is repeatable',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const base=brick('base',[0,0,0]),top=brick('top',[.14,-24,0]),invisible=brick('hidden',[0,-48,0])
+  const parts=[base,top,invisible],hidden=new Set(['hidden']),fixed=new Set(['base'])
+  const plan=connectVisibleScene(parts,[],{fixed,hidden})
+  assert.equal(plan.added,2)
+  assert.equal(plan.adjusted,1)
+  assert.equal(plan.parts[0],base)
+  assert.equal(plan.parts[2],invisible)
+  assert.ok(plan.links.every(l=>l.shaft.part!=='hidden'&&l.socket.part!=='hidden'))
+  assert.equal(createAssembly(plan.parts,plan.links).connections.length,2)
+  const repeat=connectVisibleScene(plan.parts,plan.links,{fixed,hidden})
+  assert.equal(repeat.added,0)
+  assert.equal(repeat.adjusted,0)
+})
