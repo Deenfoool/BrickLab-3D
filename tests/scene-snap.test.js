@@ -12,7 +12,7 @@ registerHooks({ resolve(specifier, context, next) {
 const { Quaternion, Vector3 } = await import('three')
 const { portsFor } = await import('../src/mechanics/catalog.js')
 const { connectAligned, createAssembly, rotationMotion } = await import('../src/editor/model.js')
-const { joinedPose, samePose } = await import('../src/editor/placement.js')
+const { joinedPose, preferredPinOffset, retainedPlacement, samePose, worldPort } = await import('../src/editor/placement.js')
 const { snapScene } = await import('../src/editor/scene-snap.js')
 
 const brick = (id, position) => ({ id, design: '3700', position, rotation: [0, 0, 0, 1] })
@@ -112,4 +112,359 @@ test('scene snap preserves the dune buggy steering and suspension', () => {
   assert.equal(connected.connections.length, result.links.length)
   assert.equal(rotationMotion('8845-42', result.parts, connected)?.kind, 'linkage')
   assert.equal(rotationMotion('8845-106', result.parts, connected)?.kind, 'suspension')
+})
+
+test('nominal Technic pin capture removes a 0.14 LDU axial error without rounding sliding axles', () => {
+  const male = portsFor('2780').find(port => port.id === 'shaft')
+  const female = portsFor('3700').find(port => port.id === 'bore')
+  const axle = portsFor('3705').find(port => port.id === 'shaft')
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20.14), -20)
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20.4), -20.4)
+  assert.equal(preferredPinOffset(axle, female, 1, 'start', -20.14), -20.14)
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20), -20)
+})
+
+test('scene snap repairs a 0.14 LDU pin-depth error in a rotated frame before inferring the joint', () => {
+  const base = { ...brick('base', [17.25, 30, -11]), rotation: axisTurn([0, 1, 0], 37).toArray() }
+  const pin = { ...brick('pin', [0, 0, 0]), design: '2780' }
+  const male = portsFor(pin.design).find(port => port.id === 'shaft')
+  const female = portsFor(base.design).find(port => port.id === 'bore')
+  const exact = { ...pin, ...joinedPose(pin, male, base, female, {offset:-20,direction:1,roll:0}) }
+  const axis = worldPort(base, female).axis
+  const crooked = {...exact,position:new Vector3().fromArray(exact.position).addScaledVector(axis,-.14).toArray()}
+  const result = snapScene([base,crooked],[],{fixed:new Set(['base'])})
+  assert.equal(result.added,1)
+  assert.equal(result.adjusted,1)
+  assert.equal(result.parts[0],base)
+  assert.ok(samePose(result.parts[1],exact))
+  const measured=retainedPlacement(result.parts[1],male,base,female)
+  assert.ok(Math.abs(measured.placement.offset+20)<.0001)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,1)
+  const repeat=snapScene(result.parts,result.links,{fixed:new Set(['base'])})
+  assert.equal(repeat.added,0)
+  assert.equal(repeat.adjusted,0)
+})
+
+test('scene snap repairs a saved single-joint pin seat and respects locked pins', () => {
+  const base=brick('base',[0,0,0])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(port=>port.id==='shaft')
+  const female=portsFor(base.design).find(port=>port.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const displaced={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(base,female).axis,-.14).toArray()}
+  const parts=[base,displaced]
+  const links=connectAligned(createAssembly(parts,[]),[displaced],[base])
+  assert.equal(links.length,1)
+  const result=snapScene(parts,links,{fixed:new Set(['base'])})
+  assert.equal(result.added,0)
+  assert.equal(result.adjusted,1)
+  assert.ok(samePose(result.parts[1],exact))
+  assert.equal(createAssembly(result.parts,result.links).connections.length,1)
+  assert.ok(Math.abs(result.links[0].placement.offset+20)<.0001)
+  assert.equal(snapScene(result.parts,result.links).adjusted,0)
+  const locked=snapScene(parts,links,{fixed:new Set(['pin'])})
+  assert.equal(locked.adjusted,0)
+  assert.equal(locked.parts[1],displaced)
+})
+
+const {auditPrecision, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
+  await import('../src/editor/precision.js')
+
+function pinFrame(){
+  const first=brick('first',[0,0,0]),second=brick('second',[0,0,-20])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(port=>port.id==='shaft')
+  const female=portsFor(first.design).find(port=>port.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,first,female,{offset:-20,direction:1,roll:0})}
+  const parts=[first,second,exact]
+  const links=connectAligned(createAssembly(parts,[]),[exact],[first,second])
+  assert.equal(links.length,2)
+  return {first,second,exact,parts,links,male,female}
+}
+
+test('saved pin through two bores recovers lateral and angular errors only if both agree',()=>{
+  const {first,second,exact,links,male,female}=pinFrame()
+  const displaced={...exact,position:exact.position.map((v,i)=>v+(i===0?.14:0)),
+    rotation:axisTurn([0,1,0],.1).multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const original=[first,second,displaced]
+  const locked=new Set([first.id,second.id])
+  const result=snapScene(original,links,{fixed:locked})
+  assert.equal(result.adjusted,1)
+  assert.equal(result.added,0)
+  assert.equal(result.parts[0],first)
+  assert.equal(result.parts[1],second)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+  for(const socket of [first,second]){
+    const link=result.links.find(l=>l.socket.part===socket.id)
+    const error=portResidual(result.parts[2],male,socket,female,link.placement)
+    assert.ok(error.lateral<=.0001)
+    assert.ok(error.angle<=1e-6)
+    assert.ok(error.axial<=.0001)
+  }
+  assert.equal(snapScene(result.parts,result.links,{fixed:locked}).adjusted,0)
+
+  const incompatible={...second,position:[.14,0,-20]}
+  const conflict=snapScene([first,incompatible,displaced],links,{fixed:locked})
+  assert.equal(conflict.adjusted,0)
+  assert.equal(conflict.parts[2],displaced)
+})
+
+test('pin repair leaves deliberate partial seating and belts alone',()=>{
+  const {first,exact,links,male,female}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const partial={...exact,...joinedPose(exact,male,first,female,{...link.placement,offset:-20.4,roll:0})}
+  const result=proposePinRepairs([first,partial],[{...link,placement:{...link.placement,offset:-20.4}}],[],new Set())
+  assert.equal(result.replacements.size,0)
+  const drift={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(first,female).axis,-.14).toArray()}
+  const beltProtected=proposePinRepairs([first,drift],[link],[{a:{part:drift.id},b:{part:first.id}}],new Set())
+  assert.equal(beltProtected.replacements.size,0)
+  assert.equal(proposePinRepairs([first,drift],[link],[],new Set(),new Set([first.id])).replacements.size,0)
+})
+
+test('precision audit measures actual residuals and keeps input records unchanged',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const before=JSON.stringify([first,drift,link])
+  const report=auditPrecision([first,drift],[link])
+  assert.equal(report.checked,1)
+  assert.equal(report.issues.length,1)
+  assert.ok(Math.abs(report.maxLateral-.14)<1e-9)
+  assert.equal(JSON.stringify([first,drift,link]),before)
+  assert.equal(auditPrecision([first,exact],[link]).issues.length,0)
+  assert.equal(auditPrecision([first,drift],[link],{hidden:new Set([first.id])}).skipped,1)
+})
+
+test('independent snap evidence never double-counts a repeated socket or moving port',()=>{
+  const edge=(movingPort,fixedPort)=>({movingPort,fixedPort})
+  assert.equal(independentContactCount([edge('a','1'),edge('a','1'),edge('b','1')]),1)
+  assert.equal(independentContactCount([edge('a','1'),edge('a','2'),edge('b','1')]),2)
+  assert.equal(independentContactCount([edge('a','1'),edge('b','1'),edge('c','1')]),1)
+})
+
+test('precision pose comparison treats equivalent quaternion signs as identical',()=>{
+  const a=brick('a',[0,0,0])
+  assert.ok(precisionSamePose(a,{...a,rotation:a.rotation.map(v=>-v)}))
+  assert.ok(!precisionSamePose(a,{...a,position:[.00014,0,0]}))
+  assert.ok(!precisionSamePose(a,{...a,rotation:axisTurn([0,1,0],.001).toArray()}))
+})
+
+test('near-antiparallel axes align without a residual tilt',()=>{
+  const {first,exact,male,female,links}=pinFrame()
+  const rotated={...exact,rotation:axisTurn([0,1,0],179.99999)
+    .multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const link=links.find(l=>l.socket.part===first.id)
+  const pose={...rotated,...joinedPose(rotated,male,first,female,{...link.placement,roll:0})}
+  const error=portResidual(pose,male,first,female,link.placement)
+  assert.ok(error.angle<1e-8)
+  assert.ok(error.lateral<1e-8)
+  assert.ok(error.axial<1e-8)
+})
+
+test('repeated rigid transforms and reflections preserve local geometry',async()=>{
+  const {movePose,turnPose}=await import('../src/mechanics/linkage.js')
+  const {mirrorPose}=await import('../src/editor/placement.js')
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const center=new Vector3(17.25,-42.14,8.5),axis=new Vector3(1,2,3).normalize()
+  const forward=turnPose(center,axis,.037),back=turnPose(center,axis,-.037)
+  let a=first,b=exact
+  for(let i=0;i<1000;i++){
+    a=movePose(movePose(a,forward),back)
+    b=movePose(movePose(b,forward),back)
+    a=mirrorPose(mirrorPose(a,0,[17.25,0,0]),0,[17.25,0,0])
+    b=mirrorPose(mirrorPose(b,0,[17.25,0,0]),0,[17.25,0,0])
+  }
+  assert.ok(precisionSamePose(a,first))
+  assert.ok(precisionSamePose(b,exact))
+  assert.ok(Math.abs(Math.hypot(...b.rotation)-1)<1e-12)
+  assert.equal(auditPrecision([a,b],[link]).issues.length,0)
+})
+
+const {previewPrecisionRepair,precisionIssueKinds}=await import('../src/editor/precision-inspector.js')
+
+test('precision inspector previews a saved pin correction without mutating or adding links',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const parts=[first,drift],saved=[link],snapshot=JSON.stringify({parts,saved})
+  const plan=previewPrecisionRepair(parts,saved,{fixed:new Set([first.id])})
+  assert.equal(plan.safe,true)
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.before.issues.length,1)
+  assert.deepEqual(precisionIssueKinds(plan.before.issues[0]),['lateral'])
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.moved.length,1)
+  assert.equal(plan.resolved.size,1)
+  assert.equal(plan.result.links.length,saved.length)
+  assert.equal(plan.result.parts[0],first)
+  assert.equal(JSON.stringify({parts,saved}),snapshot)
+})
+
+test('precision inspector cannot apply an empty or locked repair plan',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const locked=previewPrecisionRepair([first,drift],[link],{fixed:new Set([exact.id])})
+  assert.equal(locked.applicable,false)
+  assert.equal(locked.moved.length,0)
+  assert.equal(locked.after.issues.length,1)
+  assert.equal(previewPrecisionRepair([first,exact],[link]).applicable,false)
+  assert.equal(previewPrecisionRepair([],[]).applicable,false)
+})
+
+test('System repair aligns both studs and quarter-turn orientation without moving the base',()=>{
+  const base=brick('base',[0,0,0]),top=brick('top',[0,-24,0])
+  const links=connectAligned(createAssembly([base,top],[]),[top],[base])
+  assert.equal(links.length,2)
+  const drift={...top,position:[.14,-24.02,0],rotation:axisTurn([0,1,0],.1).toArray()}
+  const plan=previewPrecisionRepair([base,drift],links,{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.before.issues.length,2)
+  assert.ok(plan.before.maxRoll>0)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.result.parts[0],base)
+  assert.ok(precisionSamePose(plan.result.parts[1],top))
+  assert.equal(plan.result.links.length,2)
+})
+
+test('ordinary bush repair corrects keyed roll without rounding arbitrary axial depth',()=>{
+  const bush={...brick('bush',[0,0,0]),design:'3713'}
+  const axle={...brick('axle',[0,0,0]),design:'3705'}
+  const male=portsFor(axle.design).find(p=>p.gender==='M')
+  const female=portsFor(bush.design).find(p=>p.gender==='F')
+  const exact={...axle,...joinedPose(axle,male,bush,female,{offset:-20.14,direction:1,roll:0,keyStep:Math.PI/2})}
+  const links=connectAligned(createAssembly([bush,exact],[]),[exact],[bush])
+  assert.equal(links.length,1)
+  const drift={...exact,rotation:axisTurn(female.axis,.1).multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const plan=previewPrecisionRepair([bush,drift],links,{fixed:new Set([bush.id])})
+  assert.equal(plan.applicable,true)
+  assert.ok(plan.before.maxRoll>0)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(Math.abs(plan.result.links[0].placement.offset+20.14)<1e-8)
+})
+
+test('sliding axle retains its measured axial position and free rotation during correction',()=>{
+  const base=brick('base',[0,0,0]),axle={...brick('axle',[0,0,0]),design:'3705'}
+  const male=portsFor(axle.design).find(p=>p.id==='shaft')
+  const female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...axle,...joinedPose(axle,male,base,female,{offset:-20.14,direction:1,roll:.37})}
+  const links=connectAligned(createAssembly([base,exact],[]),[exact],[base])
+  assert.equal(links.length,1)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const plan=previewPrecisionRepair([base,drift],links,{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.after.issues.length,0)
+  assert.ok(precisionSamePose(plan.result.parts[1],exact))
+  assert.ok(Math.abs(plan.result.links[0].placement.offset+20.14)<1e-8)
+  const fit=createAssembly(plan.result.parts,plan.result.links).connections[0].fit
+  assert.ok(fit.motion.travel[1]-fit.motion.travel[0]>0)
+  assert.equal(fit.motion.rotation,'continuous')
+})
+
+test('snap hysteresis retains a nearby target, releases stale depth and prefers supported seats',async()=>{
+  const {chooseSnapCandidate}=await import('../src/editor/snap.js')
+  const pose={position:[0,0,0],rotation:[0,0,0,1]}
+  const a={key:'a',pose,fit:{},distance:10,depth:10,shift:1,contactCount:1}
+  const b={...a,key:'b',distance:11,depth:11,shift:1.2}
+  assert.equal(chooseSnapCandidate([a,b],b),b)
+  assert.equal(chooseSnapCandidate([a,b],b,{cycle:true}).key,a.key)
+  const manual=chooseSnapCandidate([a,b],a,{cycle:true})
+  assert.equal(chooseSnapCandidate([{...a,contactCount:3},b],manual).key,b.key)
+  assert.equal(chooseSnapCandidate([a,{...b,depth:20}],b),a)
+  const stronger={...a,contactCount:3}
+  assert.equal(chooseSnapCandidate([stronger,b],b),stronger)
+  const blocked={key:'b',distance:0,failure:'occupied'}
+  assert.equal(chooseSnapCandidate([a,blocked],b),a)
+  assert.equal(chooseSnapCandidate([],a),null)
+  assert.equal(chooseSnapCandidate([a,b],b,{gizmo:true}),b)
+})
+
+test('nominal pin seat lookup distinguishes an exact seat from an unsupported depth',async()=>{
+  const {nominalPinSeat,precisionSeatOffset}=await import('../src/editor/placement.js')
+  const male=portsFor('2780').find(p=>p.id==='shaft')
+  const female=portsFor('3700').find(p=>p.id==='bore')
+  assert.equal(nominalPinSeat(male,female,1,'start',-20),-20)
+  assert.equal(nominalPinSeat(male,female,1,'start',-20.4),null)
+  const stud=portsFor('3700').find(p=>p.id==='stud-left')
+  const anti=portsFor('3700').find(p=>p.id==='anti-stud-left')
+  assert.equal(precisionSeatOffset(stud,anti,1,'start',.14),0)
+})
+
+const {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery}=await import('../src/editor/precision-recovery.js')
+
+test('import recovery restores original pin links with bounded correction and does not mutate input',()=>{
+  const base=brick('base',[0,0,0]),pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft'),female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const link=connectAligned(createAssembly([base,exact],[]),[exact],[base])[0]
+  assert.ok(link)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const parts=[base,drift],snapshot=JSON.stringify({parts,link})
+  const plan=previewImportRecovery(parts,[],[link],{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.restored,1)
+  assert.equal(plan.moved,1)
+  assert.equal(plan.result.parts[0],base)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(JSON.stringify({parts,link}),snapshot)
+  assert.equal(previewImportRecovery(parts,[],[link],{fixed:new Set([base.id,pin.id])}).applicable,false)
+  assert.equal(previewImportRecovery([base,exact],[],[link,link]).applicable,false)
+  const direct=previewImportRecovery([base,exact],[],[link])
+  assert.equal(direct.applicable,true)
+  assert.equal(direct.moved,0)
+  assert.equal(inspectRejectedConnections(direct.result.parts,direct.result.links,[link])[0].reason,'already-restored')
+})
+
+test('import recovery rejects competing occupied ports rather than selecting one record',()=>{
+  const base=brick('base',[0,0,0]),pin={...brick('p1',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft'),female=portsFor(base.design).find(p=>p.id==='bore')
+  const a={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const b={...a,id:'p2'}
+  const link=connectAligned(createAssembly([base,a],[]),[a],[base])[0]
+  const second={...link,shaft:{...link.shaft,part:b.id}}
+  const result=previewImportRecovery([base,a,b],[],[link,second])
+  assert.equal(result.applicable,false)
+  assert.equal(result.restored,0)
+  assert.equal(result.result.links.length,0)
+})
+
+test('structural graph distinguishes closed frames from multiple contacts between two parts',()=>{
+  const parts=['a','b','c','d'].map(id=>brick(id,[0,0,0]))
+  const link=(a,b,n)=>({shaft:{part:a,port:'s'+n},socket:{part:b,port:'f'+n}})
+  const links=[link('a','b',1),link('a','b',2),link('b','c',3),link('c','d',4),link('d','a',5)]
+  const graph=inspectConstraintGraph(parts,links,{issues:[links[0]]})
+  assert.equal(graph.length,1)
+  assert.equal(graph[0].loops,1)
+  assert.equal(graph[0].redundantContacts,1)
+  assert.equal(graph[0].deviations,1)
+  assert.equal(inspectConstraintGraph(parts,links.slice(0,2),{issues:[]})[0].loops,0)
+})
+
+test('large independent connection graph preserves loop counts without recursive traversal',()=>{
+  const parts=Array.from({length:10000},(_,i)=>brick('p'+i,[0,0,i*20]))
+  const links=parts.slice(1).map((p,i)=>({shaft:{part:parts[i].id,port:'shaft'},socket:{part:p.id,port:'bore'}}))
+  const report=inspectConstraintGraph(parts,links,{issues:[]})
+  assert.equal(report.length,1)
+  assert.equal(report[0].partIds.length,10000)
+  assert.equal(report[0].loops,0)
+})
+
+test('unlinked multi-part assembly preserves all valid measured joints before precision correction',()=>{
+  const base=brick('base',[0,0,0]),top=brick('top',[0,-24,0])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft')
+  const female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const partial={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(base,female).axis,-.14).toArray()}
+  const parts=[base,top,partial]
+  const measured=createAssembly(parts,[])
+  const links=[...connectAligned(measured,[top],[base]),...connectAligned(measured,[partial],[base])]
+  assert.equal(links.length,3)
+  const result=snapScene(parts,[])
+  assert.equal(result.added,3)
+  assert.equal(result.adjusted,0)
+  assert.deepEqual(result.parts,parts)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,3)
+  assert.equal(snapScene(result.parts,result.links,{fixed:new Set(parts.map(p=>p.id))}).adjusted,0)
 })

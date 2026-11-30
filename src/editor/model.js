@@ -1,14 +1,14 @@
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
-import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-2'
+import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { rotationalDrive } from '../mechanics/rotation.js?v=volvo-actuator-xl-1'
 import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=belt-drive'
 import { cardanCoupling } from '../mechanics/cardan.js'
 import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js'
 import { gearAt, gearRacks, portsFor, rotationPort, technic } from '../mechanics/catalog.js?v=linear-actuator-2'
-import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=linear-actuator-2'
+import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=precision-final-1'
 import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=selector-drag'
 import { motorSupply } from '../mechanics/motors.js'
 import { linearActuatorMotion, actuatorPreview } from './actuator-motion.js'
@@ -135,7 +135,7 @@ export function connectPlaced(assembly, a, b, { shaft, socket, placement }, chec
   return failure ?? { ok: false, reason: 'closed-entry' }
 }
 
-export function connectAligned(assembly, changed, fixed) {
+export function connectAligned(assembly, changed, fixed, { accept = () => true } = {}) {
   const added = []
   for (const a of changed) {
     for (const b of fixed) {
@@ -150,6 +150,7 @@ export function connectAligned(assembly, changed, fixed) {
           const socketPart = movingShaft ? b : a
           const shaft = { part: shaftPart.id, port: male.id }
           const socket = { part: socketPart.id, port: female.id }
+          if (!accept(shaftPart, male, socketPart, female)) continue
           const fit = connectPlaced(assembly, shaftPart, socketPart, { shaft, socket })
           if (fit.ok) added.push({ shaft, socket, placement: fit.placement })
         }

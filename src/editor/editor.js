@@ -7,17 +7,17 @@ import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=menu-studio-2'
+import { mountWorkspace } from './workspace.js?v=precision-final-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js'
 import { Plane, Quaternion, Vector3 } from 'three'
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=volvo-actuator-xl-1'
-import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=volvo-actuator-xl-1'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=volvo-actuator-xl-1'
+import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=precision-final-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=precision-final-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
-import { nearbyConnections, translationSnaps } from './snap.js?v=volvo-actuator-xl-1'
+import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=precision-final-1'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=volvo-actuator-xl-1'
@@ -314,12 +314,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
   const connectionKey=link=>JSON.stringify([link?.shaft?.part,link?.shaft?.port,link?.socket?.part,link?.socket?.port])
   const acceptedKeys=new Map(),unavailableLinks=new Set(unknownLinks)
   for(const link of assembly.connections){const k=connectionKey(link);acceptedKeys.set(k,(acceptedKeys.get(k)??0)+1)}
-  const initialIssues=[]
+  const initialIssues=[], rejectedConnections=[]
   for(const link of source.connections){
     if(unavailableLinks.has(link))continue
     const k=connectionKey(link),count=acceptedKeys.get(k)??0
     if(count)acceptedKeys.set(k,count-1)
-    else initialIssues.push({kind:'connection',a:link?.shaft?.part,b:link?.socket?.part,portA:link?.shaft?.port,portB:link?.socket?.port})
+    else {initialIssues.push({kind:'connection',a:link?.shaft?.part,b:link?.socket?.part,portA:link?.shaft?.port,portB:link?.socket?.port});rejectedConnections.push(link)}
   }
   const discardedLinks=initialIssues.length
   const acceptedBeltIds=new Map()
@@ -573,7 +573,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let cloudBusy=false
   function cloudAction(kind){if(cloudBusy||!editing()||!persist())return;cloudBusy=true;Promise.resolve(projectActions?.[kind]?.(currentDocument())).then(ok=>{if(!signal.aborted&&ok!==undefined){setMessage(ok?(kind==='shareLink'?tr('Ссылка скопирована','Link copied'):tr('Сохранено в облаке','Saved to cloud')):tr('Облачное сохранение не выполнено.','Cloud save not completed.'));render()}}).catch(e=>{if(!signal.aborted){setMessage(e.code==='revision_conflict'?tr('В облаке новая версия. Локальная копия сохранена.','Cloud revision conflict. Local copy retained.'):e.message==='not_published'?tr('Сначала опубликуй сборку.','Publish the build first.'):e.message==='not_linked'?tr('Сначала сохрани сборку в облако.','Save the build to cloud first.'):tr('Войди в аккаунт или проверь соединение.','Sign in or check your connection.'));render()}}).finally(()=>{cloudBusy=false})}
   function commandList(){const c=(id,label,group,run,enabled=()=>true,shortcut='',keywords='')=>({id,label,group,run,enabled,shortcut,keywords});const project=tr('Проект','Project'),edit=tr('Редактор','Editor'),view=tr('Вид','View'),mech=tr('Механика','Mechanics')
-    return [c('rename',tr('Переименовать','Rename'),project,()=>workspaceUI.rename()),c('new',tr('Новая сборка','New build'),project,()=>projectActions?.newBuild?.(),editing),c('copyProject',tr('Создать копию','Duplicate project'),project,()=>projectActions?.copy?.(currentDocument()),editing),c('home',tr('Мои сборки','My builds'),project,()=>projectActions?.home?.(),editing),c('save',tr('Сохранить','Save'),project,()=>persist(true),editing,'Ctrl+S'),c('cloud',tr('Сохранить в облако','Save to cloud'),project,()=>cloudAction('cloud'),editing),c('history',tr('История версий','Version history'),project,()=>cloudAction('history'),editing),c('photo','Photo Studio',project,()=>workspaceUI.photo(),editing,'',tr('фотостудия фото','photo image')),c('instructions','Instruction Studio',project,openInstruction,()=>editing()&&state.parts.length>0,'',tr('инструкция PDF','instructions PDF')),c('live',tr('Совместная сессия','Live collaboration'),project,()=>collaborationUI?.open(),editing),c('publish',tr('Опубликовать','Publish'),project,()=>el('publish').click(),()=>editing()&&!el('publish').hidden),c('shareLink',tr('Скопировать публичную ссылку','Copy public link'),project,()=>cloudAction('shareLink'),editing),c('bricklab','BrickLab (.bricklab)',project,()=>download(currentDocument()),editing),c('ldr','LDraw (.ldr)',project,()=>exportFormat('ldr'),editing),c('csv',tr('Список деталей CSV','Parts CSV'),project,()=>exportFormat('csv'),editing),c('duplicate',tr('Дублировать деталь','Duplicate part'),edit,()=>insertCopy(clipboardSelection()),()=>editing()&&!!selected,'Ctrl+D'),c('paint',tr('Изменить цвет','Change color'),edit,()=>{workspaceUI.openPanel('inspector');el('color').click()},()=>editing()&&!!selected),c('replace',tr('Заменить деталь','Replace part'),edit,openReplace,()=>unlockedSelection()&&selectionIds().length===1),c('sameDesign',tr('Выделить одинаковые детали','Select same design'),edit,()=>selectMatching(),()=>editing()&&!!selected),c('sameColor',tr('Выделить одинаковый цвет','Select same color'),edit,()=>selectMatching(true),()=>editing()&&!!selected),c('lock',selectionIds().length&&selectionIds().every(locked)?tr('Разблокировать','Unlock'):tr('Заблокировать','Lock'),edit,toggleLocked,()=>editing()&&!!selected),c('group',tr('Создать группу','Create group'),edit,createGroup,()=>editing()&&!!selected,'Ctrl+G'),c('hide',tr('Скрыть детали','Hide parts'),edit,()=>setPartsHidden(selectionIds(),true),()=>editing()&&!!selected,'H'),c('isolate',tr('Изолировать выделение','Isolate selection'),edit,toggleIsolation,()=>editing()&&(!!selected||!!isolation),'Ctrl+H'),c('showAll',tr('Показать скрытые детали','Show hidden parts'),view,revealAll,editing),c('focus',tr('Приблизить к детали','Focus selection'),view,focusSelection,()=>!!selected),c('reset',tr('Сбросить вид','Reset view'),view,()=>scene.resetView()),c('connect','Smart Connect',mech,()=>void openSmartConnect().catch(()=>{setMessage(tr('Ошибка поиска соединений.','Connection search failed.'));render()}),()=>editing()&&selectionIds().length===2,'',tr('соединить детали','connect parts')),c('flow','Power Flow',mech,()=>showPowerFlow(),()=>!!selected&&!dragActive(),'',tr('передача вращения','transmission')),c('play',tr('Запустить механизм','Run mechanism'),mech,()=>showPowerFlow(true),()=>!!selected&&!dragActive()),c('length',tr('Изменить длину оси','Change axle length'),edit,()=>setTool('length'),()=>unlockedSelection()&&canResize(selectedPart())),c('remove',tr('Удалить','Delete'),edit,()=>removeParts(),()=>editing()&&!!selected,'Del'),...['select','move','rotate','box','belt','track'].map(k=>c('tool-'+k,({select:tr('Выделение','Select'),move:tr('Перемещение','Move'),rotate:tr('Вращение','Rotate'),box:tr('Рамка','Box selection'),belt:tr('Ремень','Belt'),track:tr('Гусеница','Track')})[k],edit,()=>setTool(k),editing)),...['library','inspector','scene-parts','instruction'].filter(k=>root.querySelector('[data-panel="'+k+'"]')).map(k=>c('panel-'+k,({library:tr('Библиотека','Library'),inspector:tr('Инспектор','Inspector'),'scene-parts':tr('Детали сцены','Scene parts'),instruction:tr('Инструкция','Instruction')})[k],view,()=>workspaceUI.openPanel(k))),c('grid',tr('Сетка','Grid'),view,()=>workspaceUI.toggleView('grid')),c('axes',tr('Оси координат','Axes'),view,()=>workspaceUI.toggleView('axes')),c('fullscreen',tr('Полноэкранный режим','Fullscreen'),view,()=>workspaceUI.toggleView('fullscreen')),c('ortho',tr('Ортографическая камера','Orthographic camera'),view,()=>{scene.setCameraMode('orthographic');render()},()=>!dragActive()&&mode!=='testDrive'),c('perspective',tr('Перспективная камера','Perspective camera'),view,()=>{scene.setCameraMode('perspective');render()},()=>!dragActive()&&mode!=='testDrive')]
+    return [c('rename',tr('Переименовать','Rename'),project,()=>workspaceUI.rename()),c('new',tr('Новая сборка','New build'),project,()=>projectActions?.newBuild?.(),editing),c('copyProject',tr('Создать копию','Duplicate project'),project,()=>projectActions?.copy?.(currentDocument()),editing),c('home',tr('Мои сборки','My builds'),project,()=>projectActions?.home?.(),editing),c('save',tr('Сохранить','Save'),project,()=>persist(true),editing,'Ctrl+S'),c('cloud',tr('Сохранить в облако','Save to cloud'),project,()=>cloudAction('cloud'),editing),c('history',tr('История версий','Version history'),project,()=>cloudAction('history'),editing),c('photo','Photo Studio',project,()=>workspaceUI.photo(),editing,'',tr('фотостудия фото','photo image')),c('instructions','Instruction Studio',project,openInstruction,()=>editing()&&state.parts.length>0,'',tr('инструкция PDF','instructions PDF')),c('live',tr('Совместная сессия','Live collaboration'),project,()=>collaborationUI?.open(),editing),c('publish',tr('Опубликовать','Publish'),project,()=>el('publish').click(),()=>editing()&&!el('publish').hidden),c('shareLink',tr('Скопировать публичную ссылку','Copy public link'),project,()=>cloudAction('shareLink'),editing),c('bricklab','BrickLab (.bricklab)',project,()=>download(currentDocument()),editing),c('ldr','LDraw (.ldr)',project,()=>exportFormat('ldr'),editing),c('csv',tr('Список деталей CSV','Parts CSV'),project,()=>exportFormat('csv'),editing),c('duplicate',tr('Дублировать деталь','Duplicate part'),edit,()=>insertCopy(clipboardSelection()),()=>editing()&&!!selected,'Ctrl+D'),c('paint',tr('Изменить цвет','Change color'),edit,()=>{workspaceUI.openPanel('inspector');el('color').click()},()=>editing()&&!!selected),c('replace',tr('Заменить деталь','Replace part'),edit,openReplace,()=>unlockedSelection()&&selectionIds().length===1),c('sameDesign',tr('Выделить одинаковые детали','Select same design'),edit,()=>selectMatching(),()=>editing()&&!!selected),c('sameColor',tr('Выделить одинаковый цвет','Select same color'),edit,()=>selectMatching(true),()=>editing()&&!!selected),c('lock',selectionIds().length&&selectionIds().every(locked)?tr('Разблокировать','Unlock'):tr('Заблокировать','Lock'),edit,toggleLocked,()=>editing()&&!!selected),c('group',tr('Создать группу','Create group'),edit,createGroup,()=>editing()&&!!selected,'Ctrl+G'),c('hide',tr('Скрыть детали','Hide parts'),edit,()=>setPartsHidden(selectionIds(),true),()=>editing()&&!!selected,'H'),c('isolate',tr('Изолировать выделение','Isolate selection'),edit,toggleIsolation,()=>editing()&&(!!selected||!!isolation),'Ctrl+H'),c('showAll',tr('Показать скрытые детали','Show hidden parts'),view,revealAll,editing),c('focus',tr('Приблизить к детали','Focus selection'),view,focusSelection,()=>!!selected),c('reset',tr('Сбросить вид','Reset view'),view,()=>scene.resetView()),c('connect','Smart Connect',mech,()=>void openSmartConnect().catch(()=>{setMessage(tr('Ошибка поиска соединений.','Connection search failed.'));render()}),()=>editing()&&selectionIds().length===2,'',tr('соединить детали','connect parts')),c('precision',tr('Проверка точности','Precision inspector'),mech,()=>void openPrecisionAudit(),canInspectPrecision,'',tr('геометрия отклонения LDU перекосы','geometry alignment deviation LDU')),c('flow','Power Flow',mech,()=>showPowerFlow(),()=>!!selected&&!dragActive(),'',tr('передача вращения','transmission')),c('play',tr('Запустить механизм','Run mechanism'),mech,()=>showPowerFlow(true),()=>!!selected&&!dragActive()),c('length',tr('Изменить длину оси','Change axle length'),edit,()=>setTool('length'),()=>unlockedSelection()&&canResize(selectedPart())),c('remove',tr('Удалить','Delete'),edit,()=>removeParts(),()=>editing()&&!!selected,'Del'),...['select','move','rotate','box','belt','track'].map(k=>c('tool-'+k,({select:tr('Выделение','Select'),move:tr('Перемещение','Move'),rotate:tr('Вращение','Rotate'),box:tr('Рамка','Box selection'),belt:tr('Ремень','Belt'),track:tr('Гусеница','Track')})[k],edit,()=>setTool(k),editing)),...['library','inspector','scene-parts','instruction'].filter(k=>root.querySelector('[data-panel="'+k+'"]')).map(k=>c('panel-'+k,({library:tr('Библиотека','Library'),inspector:tr('Инспектор','Inspector'),'scene-parts':tr('Детали сцены','Scene parts'),instruction:tr('Инструкция','Instruction')})[k],view,()=>workspaceUI.openPanel(k))),c('grid',tr('Сетка','Grid'),view,()=>workspaceUI.toggleView('grid')),c('axes',tr('Оси координат','Axes'),view,()=>workspaceUI.toggleView('axes')),c('fullscreen',tr('Полноэкранный режим','Fullscreen'),view,()=>workspaceUI.toggleView('fullscreen')),c('ortho',tr('Ортографическая камера','Orthographic camera'),view,()=>{scene.setCameraMode('orthographic');render()},()=>!dragActive()&&mode!=='testDrive'),c('perspective',tr('Перспективная камера','Perspective camera'),view,()=>{scene.setCameraMode('perspective');render()},()=>!dragActive()&&mode!=='testDrive')]
   }
   function invokeCommand(id){const cmd=commandList().find(c=>c.id===id);if(cmd&&cmd.enabled()!==false)cmd.run()}
   function openCommands(){void import('./command-palette.js').then(({openCommandPalette})=>{if(!signal.aborted)openCommandPalette({commands:commandList,language,signal,searchParts:q=>editing()?Object.values(parts).filter(p=>(p.design+' '+p[language]+' '+p.en).toLowerCase().includes(q.toLowerCase())).slice(0,12).map(p=>({label:p.design+' · '+p[language],group:tr('Библиотека','Library'),run:()=>void selectLibraryPart(p)})):[]})})}
@@ -616,7 +616,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     render()
     try {
       const [{ createPhysicalAssembly }, { loadRapier }] = await Promise.all([
-        import('../mechanics/physical-assembly.js?v=volvo-actuator-xl-1'), import('../mechanics/physics-world.js'),
+        import('../mechanics/physical-assembly.js?v=precision-final-1'), import('../mechanics/physics-world.js'),
       ])
       const rapier = await loadRapier()
       if (signal.aborted || clutchTest !== test) return
@@ -1178,12 +1178,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       : (!pastedGroup || pastedGroup.snap) && snapAllowed(event)
       ? nearbyConnections({ scene, assembly: placementAssembly, parts: snapTargets().filter(part => !pastedGroup?.items.some(item => item.id === part.id)), moving: freePosition ?? moving, event, depth, roll, ray })
       : []
-    const index = options.findIndex(option => option.key === candidate?.key)
-    const sticky = options[index]
-    const first = options[0]
-    if (cycle && options.length) candidate = options[(index + 1) % options.length]
-    else if (sticky && Boolean(sticky.fit || sticky.mesh) === Boolean(first.fit || first.mesh) && sticky.distance <= first.distance + 8) candidate = sticky
-    else candidate = first
+    candidate=chooseSnapCandidate(options,candidate,{cycle})
     pose = candidate?.pose ? { ...moving, ...candidate.pose } : freePosition
     scene.setGhost(pose, candidate?.point, Boolean(candidate?.failure))
     if (movesExisting && pastedGroup && pose) scene.previewParts(groupTransforms(pastedGroup.items, pastedGroup.anchor, pose))
@@ -1303,7 +1298,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (!part) return
     const angle = direction * (steppedRotation ? rotationStep : freeKeyboardStep)
     const rotation = new Quaternion().setFromAxisAngle(axis, angle)
-      .multiply(new Quaternion().fromArray(part.rotation)).toArray()
+      .multiply(new Quaternion().fromArray(part.rotation).normalize()).normalize().toArray()
     const next = { ...part, rotation }
     moving = next
     if (axis === Y) roll += angle
@@ -1358,6 +1353,42 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (snap?.mesh?.ok || hasNewConnection(previousLinks, state.links)) audio.play('snap')
   }
 
+  function canInspectPrecision(){
+    return !signal.aborted && mode==='build' && !snappingScene && !dragActive() &&
+      !moving && !pendingPart && !boxSelection && !frame && !runningMotor && !clutchTest && state.parts.length>0
+  }
+
+  function precisionFixedParts(){
+    return new Set([
+      ...(state.layers.lockedPartIds??[]),
+      ...unknownLinks.flatMap(link=>[link.shaft?.part,link.socket?.part]),
+      ...hiddenBelts.flatMap(record=>[record.a?.part,record.b?.part]),
+    ])
+  }
+
+  async function openPrecisionAudit(){
+    if(!canInspectPrecision())return
+    const before=state,hiddenBefore=hidden
+    try{
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-final-1')
+      if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
+      const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
+      openPrecisionInspector({
+        language,signal,document:root.ownerDocument,parts:before.parts,links:before.links,belts:before.belts,
+        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,rejectedConnections,valid,
+        onLocate:ids=>{if(valid()){selectParts(ids);scene.focus(ids)}},
+        onApply:result=>{
+          if(!valid())return false
+          if(!commit({...state,parts:result.parts,links:result.links}))return false
+          audio.play('snap')
+          setMessage(tr('Точные посадки обновлены.','Precision corrections applied.'))
+          render()
+          return true
+        },
+      })
+    }catch(error){console.error(error);setMessage(tr('Не удалось проверить точность.','Precision audit failed.'));render()}
+  }
+
   async function snapAllParts() {
     if (el('snapAll').disabled) return
     const before = state
@@ -1366,7 +1397,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { snapScene } = await import('./scene-snap.js?v=volvo-actuator-xl-1')
+      const { snapScene } = await import('./scene-snap.js?v=precision-final-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1378,12 +1409,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
       const result = snapScene(state.parts, state.links, { belts: state.belts, hidden, fixed })
-      if (result.added) {
-        commit({ ...state, parts: result.parts, links: result.links })
+      if (result.added || result.adjusted) {
+        if(!commit({ ...state, parts: result.parts, links: result.links }))return
         audio.play('snap')
         if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted))
       } else {
-        setMessage(t.snapAllNoMatch)
+        setMessage(result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch)
       }
     } catch (error) {
       if (signal.aborted) return
@@ -1562,14 +1593,14 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function groupTransforms(items, part, pose) {
-    const rotation = new Quaternion().fromArray(pose.rotation)
-      .multiply(new Quaternion().fromArray(part.rotation).invert())
+    const rotation = new Quaternion().fromArray(pose.rotation).normalize()
+      .multiply(new Quaternion().fromArray(part.rotation).normalize().invert()).normalize()
     const origin = new Vector3().fromArray(part.position)
     const next = new Vector3().fromArray(pose.position)
     return items.map(item => ({
       ...item,
       position: new Vector3().fromArray(item.position).sub(origin).applyQuaternion(rotation).add(next).toArray(),
-      rotation: rotation.clone().multiply(new Quaternion().fromArray(item.rotation)).toArray(),
+      rotation: rotation.clone().multiply(new Quaternion().fromArray(item.rotation).normalize()).normalize().toArray(),
     }))
   }
 
@@ -1583,12 +1614,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       const members = state.parts.filter(item => additional.has(item.id))
       const options = translationSnaps([gizmoRaw, ...groupTransforms(members, gizmoPart, gizmoRaw)],
         snapTargets(), transform, scene, scene.gizmo.axis ?? '', 0)
-      const previous = options.findIndex(option => option.key === gizmoSnap?.key)
-      const first = options[0]
-      const sticky = options[previous]
-      if (cycle && first) gizmoSnap = options[(previous + 1) % options.length]
-      else gizmoSnap = sticky && Boolean(sticky.pinSeat) === Boolean(first.pinSeat) &&
-        sticky.shift <= first.shift + 1.5 ? sticky : first ?? null
+      gizmoSnap=chooseSnapCandidate(options,gizmoSnap,{cycle,gizmo:true})
     } else gizmoSnap = null
     const pose = gizmoSnap?.pose ? { ...gizmoRaw, ...gizmoSnap.pose } : gizmoRaw
     scene.setGhost(pose, gizmoSnap?.point)

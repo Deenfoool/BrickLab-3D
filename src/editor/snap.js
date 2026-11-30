@@ -1,10 +1,12 @@
 import { sprockets, treadCandidates } from '../mechanics/treads.js?v=track-builder'
 import { Box3, Plane, Quaternion, Vector3 } from 'three'
-import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
+import { measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { candidateOffsets, joinedPose, samePose, worldPort } from './placement.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=precision-final-1'
+
+import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=precision-final-1'
 
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
@@ -321,6 +323,7 @@ export function nearbyConnections(context) {
                   offsets.push(...candidateOffsets(male, female, direction, entry, depthFromCenter))
                 } else offsets.push(offset)
               }
+              if (depth === 0) offsets = [...new Set(offsets.map(offset => precisionSeatOffset(male, female, direction, entry, offset)))]
               for (const offset of offsets) {
                 if (displacement && Math.abs(offset - (movingShaft ? axial : -direction * axial)) > 12.01) continue
                 const placement = { direction, side: entry, offset, roll }
@@ -376,10 +379,17 @@ export function nearbyConnections(context) {
     // q and -q describe the same orientation. Ignore roundoff between coincident seats.
     const sign = Math.sign(rotation.find(value => Math.abs(value) > 1e-6))
     const poseKey = [...position, ...rotation.map(value => sign * value)].map(value => Math.round(value * 1e4)).join(',')
-    if (!contacts.has(poseKey)) contacts.set(poseKey, new Set())
-    const ownPort = candidate.shaft.part === moving.id ? candidate.shaft.port : candidate.socket.port
-    candidate.contacts = contacts.get(poseKey)
-    candidate.contacts.add(ownPort)
+    if (!contacts.has(poseKey)) contacts.set(poseKey, { evidence: [], candidates: [] })
+    const group=contacts.get(poseKey)
+    const male=candidate.shaft.part===moving.id
+    const own=male?candidate.shaft:candidate.socket
+    const target=male?candidate.socket:candidate.shaft
+    group.evidence.push({movingPort:contactEndpointKey(assembly,own),fixedPort:contactEndpointKey(assembly,target)})
+    group.candidates.push(candidate)
+  }
+  for(const {evidence,candidates:group} of contacts.values()){
+    const support=independentContactCount(evidence)
+    for(const candidate of group){candidate.contactCount=support;candidate.contactEvidence=evidence}
   }
   for (const candidate of candidates) {
     // Give depth a vote only within a narrow band around the pointer.
@@ -388,7 +398,7 @@ export function nearbyConnections(context) {
   candidates.sort((a, b) =>
     Number(Boolean(b.pose)) - Number(Boolean(a.pose)) ||
     Math.floor(a.distance / 2) - Math.floor(b.distance / 2) ||
-    Math.floor(a.depth / 2) - Math.floor(b.depth / 2) || (b.contacts?.size ?? 0) - (a.contacts?.size ?? 0) ||
+    Math.floor(a.depth / 2) - Math.floor(b.depth / 2) || (b.contactCount ?? 0) - (a.contactCount ?? 0) ||
     a.depth - b.depth || a.distance - b.distance || (a.turn ?? 0) - (b.turn ?? 0) || a.key.localeCompare(b.key))
   // Multiple samples of one sliding seat must occupy only one Tab slot.
   const seen = new Set()
@@ -454,7 +464,7 @@ export function translationSnaps(members, parts, assembly, scene, axes, insertio
     } }
     const acceptPose = pose => {
       const delta = pose.position.map((value, i) => value - member.position[i])
-      const aligned = samePose(member, { ...pose, position: member.position }) ||
+      const aligned = (members.length>1?precisionSamePose:samePose)(member, { ...pose, position: member.position }) ||
         members.length === 1 && new Quaternion().fromArray(member.rotation)
           .angleTo(new Quaternion().fromArray(pose.rotation)) <= Math.PI / 24
       return aligned &&
@@ -469,6 +479,46 @@ export function translationSnaps(members, parts, assembly, scene, axes, insertio
           rotation: members.length === 1 ? option.pose.rotation : members[0].rotation } }
     })
   })
+  if(members.length>1){
+    const groups=new Map()
+    for(const option of options){
+      if(!option.fit)continue
+      const key=option.pose.position.map(value=>Math.round(value*1e5)).join(',')
+      if(!groups.has(key))groups.set(key,{options:[],evidence:[]})
+      const group=groups.get(key)
+      group.options.push(option)
+      for(const contact of option.contactEvidence??[])group.evidence.push(contact)
+    }
+    for(const group of groups.values()){
+      const count=independentContactCount(group.evidence)
+      for(const option of group.options)option.contactCount=count
+    }
+  }
   return options.sort((a, b) => Number(b.pinSeat ?? false) - Number(a.pinSeat ?? false) ||
-    a.shift - b.shift || a.distance - b.distance)
+    Math.floor(a.shift*2)-Math.floor(b.shift*2) || (b.contactCount??0)-(a.contactCount??0) ||
+    a.shift - b.shift || a.distance - b.distance || a.key.localeCompare(b.key))
+}
+
+// Preserve the user's current target within a release band. A blocked target
+// must never hold a valid one back. Tab still walks the actual ranked options.
+export function chooseSnapCandidate(options,previous,{cycle=false,gizmo=false}={}){
+  const first=options[0]
+  if(!first)return null
+  const index=options.findIndex(option=>option.key===previous?.key)
+  if(cycle)return {...options[(index+1)%options.length],manualSnap:true}
+  const sticky=options[index]
+  if(!sticky)return first
+  if(Boolean(sticky.pose)!==Boolean(first.pose)||
+     Boolean(sticky.fit)!==Boolean(first.fit)||Boolean(sticky.mesh)!==Boolean(first.mesh))return first
+  if(gizmo&&Boolean(sticky.pinSeat)!==Boolean(first.pinSeat))return first
+  const delta=gizmo?sticky.shift-first.shift:sticky.distance-first.distance
+  if(!Number.isFinite(delta)||delta>(gizmo?1.5:8))return first
+  // An explicit Tab choice stays selected inside the release band.
+  if(previous?.manualSnap)return {...sticky,manualSnap:true}
+  // A substantially different depth is a different target, not cursor jitter.
+  if(!gizmo&&Number.isFinite(sticky.depth)&&Number.isFinite(first.depth)&&sticky.depth>first.depth+4)return first
+  // Multiple independent contacts win only when the stronger seat is nearby.
+  if((first.contactCount??0)>Math.max(1,sticky.contactCount??0)&&
+     delta>=(gizmo?-.25:-2))return first
+  return sticky
 }
