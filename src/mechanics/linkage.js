@@ -42,7 +42,7 @@ export function movePose(part, transform) {
   return {
     ...part,
     position: vector(part.position).applyQuaternion(transform.rotation).add(transform.translation).toArray(),
-    rotation: new Quaternion().fromArray(part.rotation).premultiply(transform.rotation).toArray(),
+    rotation: new Quaternion().fromArray(part.rotation).normalize().premultiply(transform.rotation).normalize().toArray(),
     ...(transform.scale && { previewScale: transform.scale }),
   }
 }
