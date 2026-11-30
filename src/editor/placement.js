@@ -110,14 +110,24 @@ export function candidateOffsets(shaft, socket, direction, side, depth) {
 // global grid. A deliberate free position outside the small capture band is
 // unchanged. Sliding axles, actuators, hinges and special connectors are excluded.
 export const pinSeatCapture = .25
+const pinSeatCache = new WeakMap()
+function validPinSeats(male,female,direction,side){
+  let sockets=pinSeatCache.get(male)
+  if(!sockets)pinSeatCache.set(male,sockets=new WeakMap())
+  let options=sockets.get(female)
+  if(!options)sockets.set(female,options=new Map())
+  const key=direction+':'+side
+  if(!options.has(key))options.set(key,candidateOffsets(male,female,direction,side,0)
+    .filter(offset=>evaluateInsertion(male,female,{offset,direction,side},{seated:true}).ok))
+  return options.get(key)
+}
 export function preferredPinOffset(male, female, direction, side, offset) {
   if (!Number.isFinite(offset) || !['pin','friction-pin'].includes(male?.role) ||
       female?.role !== 'bearing' || !female.openings.includes(side)) return offset
   const mode = connectionMode(male, female)
   if (!mode || mode.translation || mode.anchor || mode.axialRange) return offset
-  const near = candidateOffsets(male, female, direction, side, 0)
-    .filter(value => Math.abs(value - offset) <= pinSeatCapture &&
-      evaluateInsertion(male, female, { offset: value, direction, side }, { seated: true }).ok)
+  const near = validPinSeats(male, female, direction, side)
+    .filter(value => Math.abs(value - offset) <= pinSeatCapture)
     .sort((a,b) => Math.abs(a-offset)-Math.abs(b-offset))
   if (!near.length || (near.length > 1 && Math.abs(Math.abs(near[0]-offset)-Math.abs(near[1]-offset)) < 1e-6)) return offset
   return near[0]
