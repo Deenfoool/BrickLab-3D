@@ -1,11 +1,12 @@
-import {auditPrecision,connectionKey,precisionSamePose} from './precision.js?v=precision-seats-2'
+import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-seats-2'
+import {createAssembly} from './model.js?v=precision-inspector-3'
 import {repairPinSeats} from './scene-snap.js?v=precision-inspector-3'
 
 export function precisionIssueKinds(issue){
   const kinds=[]
-  if(issue.lateral>.0001)kinds.push('lateral')
-  if(Math.max(issue.axial,issue.seatError)>.0001)kinds.push('axial')
-  if(issue.angle>1e-6||!issue.directionMatches)kinds.push('angle')
+  if(issue.lateral>precisionLinear)kinds.push('lateral')
+  if(Math.max(issue.axial,issue.seatError)>precisionLinear)kinds.push('axial')
+  if(issue.angle>precisionAngle||!issue.directionMatches)kinds.push('angle')
   return kinds
 }
 
@@ -24,7 +25,9 @@ export function previewPrecisionRepair(parts,links,{belts=[],fixed=new Set(),hid
       i.seatError>old.seatError+1e-8||i.angle>old.angle+1e-9||
       (old.directionMatches&&!i.directionMatches)
   })
-  const safe=!worsened&&before.checked===after.checked&&before.unknown===after.unknown&&
+  const checked=moved.length?createAssembly(result.parts,result.links,{belts}):null
+  const accepted=checked?new Set(checked.connections.map(connectionKey)):null
+  const safe=(!checked||(checked.connections.length===links.length&&result.links.every(l=>accepted.has(connectionKey(l)))&&checked.belts.length===belts.length))&&!worsened&&before.checked===after.checked&&before.unknown===after.unknown&&
     before.skipped===after.skipped&&result.links.length===links.length&&
     after.issues.every(i=>previous.has(connectionKey(i)))
   return {before,after,result,moved,resolved,safe,applicable:safe&&moved.length>0&&resolved.size>0}
@@ -97,7 +100,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       }
       row.append(top,names,metrics)
       if(!i.directionMatches)row.append(make('p','precision-note',tr('Направление осей не совпадает.','Axis directions differ.')))
-      if(plan)row.append(make('p',plan.resolved.has(connectionKey(i))?'precision-resolved':'precision-note',plan.resolved.has(connectionKey(i))&&plan.safe?tr('Есть проверенное исправление','Validated correction available'):tr('Оставлено без автоматического изменения','Not automatically changed')))
+      if(plan)row.append(make('p',plan.safe&&plan.resolved.has(connectionKey(i))?'precision-resolved':'precision-note',plan.resolved.has(connectionKey(i))&&plan.safe?tr('Есть проверенное исправление','Validated correction available'):tr('Оставлено без автоматического изменения','Not automatically changed')))
       list.append(row)
     }
     if(filtered.length>limit)list.append(btn(tr('Показать ещё 50','Show 50 more'),()=>{limit+=50;redraw()}))
@@ -106,8 +109,8 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     if(!valid()){status.textContent=tr('Сборка изменилась. Открой проверку заново.','Model changed. Reopen inspection.');return}
     try{
       plan=previewPrecisionRepair(parts,links,{belts,fixed,hidden})
-      filter.options[4].disabled=!plan.safe
-      if(!plan.safe&&filter.value==='repairable')filter.value='all'
+      filter.options[4].disabled=!plan.applicable
+      if(!plan.applicable&&filter.value==='repairable')filter.value='all'
       apply.hidden=!plan.applicable
       status.textContent=plan.safe?tr('Предпросмотр: деталей переместится ','Preview: parts moved ')+plan.moved.length+' · '+tr('Отклонений до / после: ','Deviations before / after: ')+report.issues.length+' / '+plan.after.issues.length:tr('План отклонён: проверка не подтвердила безопасность исправлений.','Plan rejected: validation did not confirm the corrections.')
       redraw()
