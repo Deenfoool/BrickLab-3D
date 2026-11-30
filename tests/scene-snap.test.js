@@ -390,3 +390,62 @@ test('nominal pin seat lookup distinguishes an exact seat from an unsupported de
   const anti=portsFor('3700').find(p=>p.id==='anti-stud-left')
   assert.equal(precisionSeatOffset(stud,anti,1,'start',.14),0)
 })
+
+const {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery}=await import('../src/editor/precision-recovery.js')
+
+test('import recovery restores original pin links with bounded correction and does not mutate input',()=>{
+  const base=brick('base',[0,0,0]),pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft'),female=portsFor(base.design).find(p=>p.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const link=connectAligned(createAssembly([base,exact],[]),[exact],[base])[0]
+  assert.ok(link)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const parts=[base,drift],snapshot=JSON.stringify({parts,link})
+  const plan=previewImportRecovery(parts,[],[link],{fixed:new Set([base.id])})
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.restored,1)
+  assert.equal(plan.moved,1)
+  assert.equal(plan.result.parts[0],base)
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(JSON.stringify({parts,link}),snapshot)
+  assert.equal(previewImportRecovery(parts,[],[link],{fixed:new Set([base.id,pin.id])}).applicable,false)
+  assert.equal(previewImportRecovery([base,exact],[],[link,link]).applicable,false)
+  const direct=previewImportRecovery([base,exact],[],[link])
+  assert.equal(direct.applicable,true)
+  assert.equal(direct.moved,0)
+  assert.equal(inspectRejectedConnections(direct.result.parts,direct.result.links,[link])[0].reason,'already-restored')
+})
+
+test('import recovery rejects competing occupied ports rather than selecting one record',()=>{
+  const base=brick('base',[0,0,0]),pin={...brick('p1',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(p=>p.id==='shaft'),female=portsFor(base.design).find(p=>p.id==='bore')
+  const a={...pin,...joinedPose(pin,male,base,female,{offset:-20,direction:1,roll:0})}
+  const b={...a,id:'p2'}
+  const link=connectAligned(createAssembly([base,a],[]),[a],[base])[0]
+  const second={...link,shaft:{...link.shaft,part:b.id}}
+  const result=previewImportRecovery([base,a,b],[],[link,second])
+  assert.equal(result.applicable,false)
+  assert.equal(result.restored,0)
+  assert.equal(result.result.links.length,0)
+})
+
+test('structural graph distinguishes closed frames from multiple contacts between two parts',()=>{
+  const parts=['a','b','c','d'].map(id=>brick(id,[0,0,0]))
+  const link=(a,b,n)=>({shaft:{part:a,port:'s'+n},socket:{part:b,port:'f'+n}})
+  const links=[link('a','b',1),link('a','b',2),link('b','c',3),link('c','d',4),link('d','a',5)]
+  const graph=inspectConstraintGraph(parts,links,{issues:[links[0]]})
+  assert.equal(graph.length,1)
+  assert.equal(graph[0].loops,1)
+  assert.equal(graph[0].redundantContacts,1)
+  assert.equal(graph[0].deviations,1)
+  assert.equal(inspectConstraintGraph(parts,links.slice(0,2),{issues:[]})[0].loops,0)
+})
+
+test('large independent connection graph preserves loop counts without recursive traversal',()=>{
+  const parts=Array.from({length:10000},(_,i)=>brick('p'+i,[0,0,i*20]))
+  const links=parts.slice(1).map((p,i)=>({shaft:{part:parts[i].id,port:'shaft'},socket:{part:p.id,port:'bore'}}))
+  const report=inspectConstraintGraph(parts,links,{issues:[]})
+  assert.equal(report.length,1)
+  assert.equal(report[0].partIds.length,10000)
+  assert.equal(report[0].loops,0)
+})
