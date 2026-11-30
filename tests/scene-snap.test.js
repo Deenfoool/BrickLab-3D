@@ -166,3 +166,84 @@ test('scene snap repairs a saved single-joint pin seat and respects locked pins'
   assert.equal(locked.adjusted,0)
   assert.equal(locked.parts[1],displaced)
 })
+
+const {auditPrecision, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
+  await import('../src/editor/precision.js')
+
+function pinFrame(){
+  const first=brick('first',[0,0,0]),second=brick('second',[0,0,-20])
+  const pin={...brick('pin',[0,0,0]),design:'2780'}
+  const male=portsFor(pin.design).find(port=>port.id==='shaft')
+  const female=portsFor(first.design).find(port=>port.id==='bore')
+  const exact={...pin,...joinedPose(pin,male,first,female,{offset:-20,direction:1,roll:0})}
+  const parts=[first,second,exact]
+  const links=connectAligned(createAssembly(parts,[]),[exact],[first,second])
+  assert.equal(links.length,2)
+  return {first,second,exact,parts,links,male,female}
+}
+
+test('saved pin through two bores recovers lateral and angular errors only if both agree',()=>{
+  const {first,second,exact,links,male,female}=pinFrame()
+  const displaced={...exact,position:exact.position.map((v,i)=>v+(i===0?.14:0)),
+    rotation:axisTurn([0,1,0],.1).multiply(new Quaternion().fromArray(exact.rotation)).toArray()}
+  const original=[first,second,displaced]
+  const locked=new Set([first.id,second.id])
+  const result=snapScene(original,links,{fixed:locked})
+  assert.equal(result.adjusted,1)
+  assert.equal(result.added,0)
+  assert.equal(result.parts[0],first)
+  assert.equal(result.parts[1],second)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+  for(const socket of [first,second]){
+    const link=result.links.find(l=>l.socket.part===socket.id)
+    const error=portResidual(result.parts[2],male,socket,female,link.placement)
+    assert.ok(error.lateral<=.0001)
+    assert.ok(error.angle<=1e-6)
+    assert.ok(error.axial<=.0001)
+  }
+  assert.equal(snapScene(result.parts,result.links,{fixed:locked}).adjusted,0)
+
+  const incompatible={...second,position:[.14,0,-20]}
+  const conflict=snapScene([first,incompatible,displaced],links,{fixed:locked})
+  assert.equal(conflict.adjusted,0)
+  assert.equal(conflict.parts[2],displaced)
+})
+
+test('pin repair leaves deliberate partial seating and belts alone',()=>{
+  const {first,exact,links,male,female}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const partial={...exact,...joinedPose(exact,male,first,female,{...link.placement,offset:-20.4,roll:0})}
+  const result=proposePinRepairs([first,partial],[{...link,placement:{...link.placement,offset:-20.4}}],[],new Set())
+  assert.equal(result.replacements.size,0)
+  const drift={...exact,position:new Vector3().fromArray(exact.position).addScaledVector(worldPort(first,female).axis,-.14).toArray()}
+  const beltProtected=proposePinRepairs([first,drift],[link],[{a:{part:drift.id},b:{part:first.id}}],new Set())
+  assert.equal(beltProtected.replacements.size,0)
+})
+
+test('precision audit measures actual residuals and keeps input records unchanged',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const before=JSON.stringify([first,drift,link])
+  const report=auditPrecision([first,drift],[link])
+  assert.equal(report.checked,1)
+  assert.equal(report.issues.length,1)
+  assert.ok(Math.abs(report.maxLateral-.14)<1e-9)
+  assert.equal(JSON.stringify([first,drift,link]),before)
+  assert.equal(auditPrecision([first,exact],[link]).issues.length,0)
+  assert.equal(auditPrecision([first,drift],[link],{hidden:new Set([first.id])}).skipped,1)
+})
+
+test('independent snap evidence never double-counts a repeated socket or moving port',()=>{
+  const edge=(movingPort,fixedPort)=>({movingPort,fixedPort})
+  assert.equal(independentContactCount([edge('a','1'),edge('a','1'),edge('b','1')]),1)
+  assert.equal(independentContactCount([edge('a','1'),edge('a','2'),edge('b','1')]),2)
+  assert.equal(independentContactCount([edge('a','1'),edge('b','1'),edge('c','1')]),1)
+})
+
+test('precision pose comparison treats equivalent quaternion signs as identical',()=>{
+  const a=brick('a',[0,0,0])
+  assert.ok(precisionSamePose(a,{...a,rotation:a.rotation.map(v=>-v)}))
+  assert.ok(!precisionSamePose(a,{...a,position:[.00014,0,0]}))
+  assert.ok(!precisionSamePose(a,{...a,rotation:axisTurn([0,1,0],.001).toArray()}))
+})
