@@ -1,7 +1,7 @@
 import {Quaternion, Vector3} from 'three'
 import {connectionMode, portLength, evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
-import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-final-1'
+import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-practical-2'
 
 export const precisionLinear = .0001
 export const precisionAngle = 1e-6 // radians
@@ -33,7 +33,7 @@ export function portResidual(shaft,male,socket,female,placement) {
 
 // Only conventional rigid stud seats and ordinary axle profiles are eligible.
 const ordinaryStud=(male,female)=>['stud:anti-stud','duplo-stud:duplo-anti-stud','stud-pin:hollow-stud'].includes(male?.role+':'+female?.role)
-const ordinaryAxle=(male,female)=>male?.role==='axle'&&['bearing','key','blind-key','bush'].includes(female?.role)&&!female.actuatorInput
+const ordinaryAxle=(male,female)=>['axle','axle-pin','friction-axle-pin'].includes(male?.role)&&['bearing','key','blind-key','bush'].includes(female?.role)&&!female.actuatorInput
 const ordinary=(male,female)=>!male?.legacy&&!female?.legacy&&Boolean(connectionMode(male,female))&&
   (ordinaryStud(male,female)||ordinaryAxle(male,female))
 const angleDifference=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))
@@ -108,7 +108,7 @@ export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
 // Correct ordinary stud/axle joints without changing the saved degree of
 // freedom. Prefer moving the less-connected part; never move both sides of
 // one constraint in the same pass. All incident links must be understood.
-export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set()){
+export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set(),{mixed=false,allowPinSocket=false}={}){
   const byId=new Map(parts.map(p=>[p.id,p])),order=new Map(parts.map((p,i)=>[p.id,i]))
   const incident=new Map(),protectedIds=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
   for(const l of links)for(const id of [l.shaft.part,l.socket.part]){
@@ -130,7 +130,7 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
       const male=portsFor(shaft.design).find(p=>p.id===link.shaft.port)
       const female=portsFor(socket.design).find(p=>p.id===link.socket.port)
       const saved=link.placement
-      if(!ordinary(male,female)||!saved||!Number.isFinite(saved.offset)||
+      if(!(ordinary(male,female)||(mixed&&isPin(male,female)))||!saved||!Number.isFinite(saved.offset)||
         ![1,-1].includes(saved.direction)||!female.openings.includes(saved.side))break
       const before=portResidual(shaft,male,socket,female,saved)
       const roll=connectorRoll(shaft,male,socket,female)
@@ -140,14 +140,18 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
       const mode=connectionMode(male,female)
       // The exact face is defined by the System connector. Ordinary axles
       // retain their actual depth when sliding; bush joints retain saved depth.
-      const offset=ordinaryStud(male,female)?
+      const nominal=nominalPinSeat(male,female,saved.direction,saved.side,before.offset)
+      const offset=nominal!==null?nominal:ordinaryStud(male,female)?
         (saved.side==='start'?0:portLength(female)):mode.translation?before.offset:saved.offset
       if(Math.abs(offset-before.offset)>.25)break
       const fit=evaluateInsertion(male,female,{...saved,offset,roll},{seated:true})
       if(!fit.ok)break
-      constraints.push({link,shaft,socket,other,male,female,ownMale,before,twist,placement:fit.placement})
+      constraints.push({link,shaft,socket,other,male,female,ownMale,before,twist,sliding:mixed&&mode.translation&&!mode.anchor&&!mode.axialRange,placement:fit.placement})
     }
     if(constraints.length!==edges.length)continue
+    // Preserve the installed pin's stationary socket by default. Moving a
+    // pure pin socket is only allowed in an explicit selected/group repair.
+    if(!allowPinSocket&&constraints.every(c=>isPin(c.male,c.female))&&constraints.some(c=>!c.ownMale))continue
     if(constraints.every(c=>c.before.lateral<=precisionLinear&&c.before.angle<=precisionAngle&&
       c.twist<=precisionAngle&&Math.abs(c.before.offset-c.placement.offset)<=precisionLinear))continue
     const poses=constraints.map(c=>({...moving,...joinedPose(moving,c.ownMale?c.male:c.female,c.other,
@@ -158,7 +162,8 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
       const own=c.ownMale?c.male:c.female
       const start=worldPort(moving,own),end=worldPort(p,own),length=portLength(own)
       return after.directionMatches&&after.lateral<=precisionLinear&&after.angle<=precisionAngle&&
-        after.axial<=precisionLinear&&keyedRollError(shaft,c.male,socket,c.female,c.placement)<=precisionAngle&&
+        (c.sliding?Math.abs(after.offset-c.before.offset)<=.25&&evaluateInsertion(c.male,c.female,{...c.placement,offset:after.offset},{seated:true}).ok:after.axial<=precisionLinear)&&
+        keyedRollError(shaft,c.male,socket,c.female,c.placement)<=precisionAngle&&
         start.start.distanceTo(end.start)<=.5&&start.start.clone().addScaledVector(start.axis,length)
           .distanceTo(end.start.clone().addScaledVector(end.axis,length))<=.5
     }))
@@ -166,7 +171,12 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
     replacements.set(id,pose)
     for(const c of constraints){
       anchors.add(c.other.id)
-      updated.set(endpointKey(c.link),{...c.link,placement:c.placement})
+      // A neighbouring fixed seat may legitimately use a fraction of a
+      // sliding axle's available travel. Store the new measured depth and
+      // let assembly occupancy validation reject interference or a closed end.
+      const placement=c.sliding?evaluateInsertion(c.male,c.female,{...c.placement,
+        offset:portResidual(c.ownMale?pose:c.shaft,c.male,c.ownMale?c.socket:pose,c.female,c.placement).offset},{seated:true}).placement:c.placement
+      updated.set(endpointKey(c.link),{...c.link,placement})
     }
   }
   return {parts:parts.map(p=>replacements.get(p.id)??p),

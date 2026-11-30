@@ -1,6 +1,5 @@
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
-import {createAssembly} from './model.js?v=precision-final-1'
-import {repairConnectorSeats} from './scene-snap.js?v=precision-final-1'
+import {auditPrecision,connectionKey,precisionLinear,precisionAngle} from './precision.js?v=precision-practical-2'
+import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-2'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
 export function precisionIssueKinds(issue){
@@ -11,30 +10,11 @@ export function precisionIssueKinds(issue){
   return kinds
 }
 
-export function previewPrecisionRepair(parts,links,{belts=[],fixed=new Set(),hidden=new Set()}={}){
-  const before=auditPrecision(parts,links,{hidden})
-  const result=repairConnectorSeats(parts,links,belts,fixed,hidden)
-  const after=auditPrecision(result.parts,result.links,{hidden})
-  const remaining=new Set(after.issues.map(connectionKey))
-  const previous=new Set(before.issues.map(connectionKey))
-  const resolved=new Set(before.issues.filter(i=>!remaining.has(connectionKey(i))).map(connectionKey))
-  const moved=result.parts.filter((p,i)=>!precisionSamePose(p,parts[i]))
-  const oldIssues=new Map(before.issues.map(i=>[connectionKey(i),i]))
-  const worsened=after.issues.some(i=>{
-    const old=oldIssues.get(connectionKey(i))
-    return !old||i.lateral>old.lateral+1e-8||i.axial>old.axial+1e-8||
-      i.seatError>old.seatError+1e-8||i.angle>old.angle+1e-9||(i.rollError??0)>(old.rollError??0)+1e-9||
-      (old.directionMatches&&!i.directionMatches)
-  })
-  const checked=moved.length?createAssembly(result.parts,result.links,{belts}):null
-  const accepted=checked?new Set(checked.connections.map(connectionKey)):null
-  const safe=(!checked||(checked.connections.length===links.length&&result.links.every(l=>accepted.has(connectionKey(l)))&&checked.belts.length===belts.length))&&!worsened&&before.checked===after.checked&&before.unknown===after.unknown&&
-    before.skipped===after.skipped&&result.links.length===links.length&&
-    after.issues.every(i=>previous.has(connectionKey(i)))
-  return {before,after,result,moved,resolved,safe,applicable:safe&&moved.length>0&&resolved.size>0}
+export function previewPrecisionRepair(parts,links,options={}){
+  return planLocalPrecision(parts,links,options)
 }
 
-export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],valid,onLocate,onApply}){
+export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],selected=[],valid,onLocate,onApply}){
   if(signal.aborted||d.querySelector('dialog[open]'))return
   const ru=language==='ru',tr=(r,e)=>ru?r:e
   const report=auditPrecision(parts,links,{hidden})
@@ -94,6 +74,14 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       btn(tr('Найти','Locate'),()=>{const ids=[i.shaft?.part,i.socket?.part].filter(id=>byId.has(id)&&!hidden.has(id));if(!valid()||!ids.length)return;dialog.close();onLocate(ids)}))
     recovery.append(row)
   }
+  const scope=make('select')
+  scope.setAttribute('aria-label',tr('Область исправления','Repair scope'))
+  for(const [value,label] of [['all',tr('Вся сборка','Whole assembly')],['selected',tr('Только выделенные детали','Selected parts')+' · '+selected.length]]){
+    const option=make('option','',label);option.value=value;scope.append(option)
+  }
+  scope.options[1].disabled=!selected.length
+  if(selected.length)scope.value='selected'
+  const repairScope=()=>({belts,fixed,hidden,selected:scope.value==='selected'?selected:[]})
   const controls=make('div','precision-controls')
   const search=make('input');search.type='search';search.placeholder=tr('Артикул, ID детали или порт','Design, part ID or port');search.setAttribute('aria-label',search.placeholder)
   const filter=make('select');filter.setAttribute('aria-label',tr('Тип отклонения','Deviation type'))
@@ -101,7 +89,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     const option=make('option','',label);option.value=value;filter.append(option)
   }
   filter.options[4].disabled=true
-  controls.append(search,filter)
+  controls.append(search,filter,scope)
   const summary=make('p','precision-result-count');summary.setAttribute('role','status')
   const list=make('div','precision-results')
   const footer=make('footer','precision-footer')
@@ -112,11 +100,12 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   const exportBtn=btn(tr('Скачать отчёт','Export report'),exportReport)
   const recover=btn(tr('Рассчитать восстановление','Preview import recovery'),calculateRecovery)
   recover.hidden=!diagnostics.length
-  actions.append(exportBtn,recover,preview,apply)
-  const warning=make('p','precision-note',tr('Проверяются соединительные порты, не пересечения поверхностей. Автоисправление ограничено проверенными посадками пинов, осей, втулок и System.','Checks connector ports, not surface collisions. Automatic repair is limited to supported pin, axle, bush and System seats.'))
+  const discover=btn(tr('Найти и выровнять связи','Find and align connections'),calculateGeometry)
+  actions.append(exportBtn,recover,discover,preview,apply)
+  const warning=make('p','precision-note',tr('Проверяются порты, а не поверхности. Локальные исправления и перемещения связанных групп ограничены допустимой геометрией.','Checks ports, not surfaces. Local and rigid group corrections are bounded by validated connector geometry.'))
   footer.append(status,actions,warning)
   dialog.append(header,intro,stats,coverage,structure,recovery,controls,summary,list,footer)
-  let plan=null,importPlan=null,limit=50
+  let plan=null,importPlan=null,geometryPlan=null,limit=50
   function redraw(){
     const q=search.value.trim().toLowerCase(),kind=filter.value
     const filtered=report.issues.filter(i=>{
@@ -146,39 +135,58 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   function calculate(){
     if(!valid()){status.textContent=tr('Сборка изменилась. Открой проверку заново.','Model changed. Reopen inspection.');return}
     try{
-      importPlan=null
+      importPlan=null;geometryPlan=null
       apply.textContent=tr('Применить исправления','Apply corrections')
-      plan=previewPrecisionRepair(parts,links,{belts,fixed,hidden})
+      plan=previewPrecisionRepair(parts,links,repairScope())
       filter.options[4].disabled=!plan.applicable
       if(!plan.applicable&&filter.value==='repairable')filter.value='all'
       apply.hidden=!plan.applicable
       status.textContent=plan.safe?tr('Предпросмотр: деталей переместится ','Preview: parts moved ')+plan.moved.length+' · '+tr('Отклонений до / после: ','Deviations before / after: ')+report.issues.length+' / '+plan.after.issues.length:tr('План отклонён: проверка не подтвердила безопасность исправлений.','Plan rejected: validation did not confirm the corrections.')
+      if(!plan.applicable)status.textContent+= ' · '+tr('Безопасное локальное исправление не найдено. Проверь закрепления или запусти поиск связей.','No validated local repair. Check locks or run connection discovery.')
+      if(plan.limited)status.textContent+=' · '+tr('Достигнут лимит расчёта; доступные исправления сохранены.','Calculation limit reached; validated corrections retained.')
       redraw()
     }catch(error){console.error(error);plan=null;apply.hidden=true;filter.options[4].disabled=true;filter.value='all';status.textContent=tr('Расчёт не выполнен. Сборка не изменена.','Calculation failed. Model unchanged.');redraw()}
   }
   function calculateRecovery(){
     if(!valid())return
-    plan=null;filter.options[4].disabled=true;filter.value='all';apply.hidden=true
+    plan=null;geometryPlan=null;filter.options[4].disabled=true;filter.value='all';apply.hidden=true
     try{
-      importPlan=previewImportRecovery(parts,links,rejectedConnections,{belts,fixed,hidden})
+      const chosen=new Set(repairScope().selected)
+      const anchors=new Set([...fixed,...(chosen.size?parts.filter(p=>!chosen.has(p.id)).map(p=>p.id):[])])
+      const records=chosen.size?rejectedConnections.filter(l=>chosen.has(l?.shaft?.part)||chosen.has(l?.socket?.part)):rejectedConnections
+      importPlan=previewImportRecovery(parts,links,records,{belts,fixed:anchors,hidden})
       apply.hidden=!importPlan.applicable
       apply.textContent=tr('Восстановить связи','Restore connections')
       status.textContent=importPlan.applicable?tr('Будет восстановлено связей: ','Connections to restore: ')+importPlan.restored+' · '+tr('Деталей переместится: ','Parts moved: ')+importPlan.moved:tr('Безопасный план восстановления не найден. Сборка не изменена.','No validated recovery plan. Model unchanged.')
     }catch(error){console.error(error);importPlan=null;status.textContent=tr('Расчёт восстановления не выполнен.','Recovery calculation failed.')}
     redraw()
   }
+  function calculateGeometry(){
+    if(!valid())return
+    plan=null;importPlan=null;geometryPlan=null;apply.hidden=true
+    filter.options[4].disabled=true;filter.value='all'
+    try{
+      geometryPlan=previewGeometryAlignment(parts,links,repairScope())
+      apply.hidden=!geometryPlan.applicable
+      apply.textContent=tr('Применить выравнивание','Apply alignment')
+      status.textContent=geometryPlan.applicable?tr('Новых связей: ','New connections: ')+geometryPlan.added+' · '+tr('Деталей переместится: ','Parts moved: ')+geometryPlan.moved.length+' · '+tr('Оставшиеся отклонения: ','Remaining deviations: ')+geometryPlan.after.issues.length:geometryPlan.reason?tr('Проверка отклонила выравнивание: существующие связи или геометрия не сохранены.','Validation rejected alignment: existing links or geometry were not preserved.'):tr('Однозначных новых связей или выравниваний не найдено.','No unambiguous new connections or adjustments found.')
+    }catch(error){console.error(error);geometryPlan=null;status.textContent=tr('Поиск не выполнен. Сборка не изменена.','Search failed. Model unchanged.')}
+    redraw()
+  }
   function applyPlan(){
-    const active=importPlan??plan
+    const active=geometryPlan??importPlan??plan
     if(!active?.applicable||!valid()){apply.hidden=true;status.textContent=tr('План устарел. Открой проверку заново.','Plan expired. Reopen inspection.');return}
     if(onApply(active.result))dialog.close()
     else{apply.hidden=true;status.textContent=tr('Исправления не применены. Сборка не изменена.','Corrections not applied. Model unchanged.')}
   }
   function exportReport(){
     const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,rejectedImportRecords:importIssues,graph,importDiagnostics:diagnostics,importRecovery:importPlan?{restored:importPlan.restored,moved:importPlan.moved,applicable:importPlan.applicable}:null,
-      preview:plan?{safe:plan.safe,applicable:plan.applicable,movedPartIds:plan.moved.map(p=>p.id),after:plan.after}:null}
+      geometryPreview:geometryPlan?{applicable:geometryPlan.applicable,reason:geometryPlan.reason,added:geometryPlan.added,movedPartIds:geometryPlan.moved.map(p=>p.id)}:null,
+      preview:plan?{safe:plan.safe,applicable:plan.applicable,attempts:plan.attempts,limited:plan.limited,movedPartIds:plan.moved.map(p=>p.id),after:plan.after}:null}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
     const a=make('a');a.href=url;a.download='bricklab-precision-report.json';d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
+  scope.addEventListener('change',()=>{plan=null;geometryPlan=null;importPlan=null;apply.hidden=true;filter.options[4].disabled=true;filter.value='all';status.textContent='';redraw()})
   search.addEventListener('input',()=>{limit=50;redraw()})
   filter.addEventListener('change',()=>{limit=50;redraw()})
   const abort=()=>dialog.remove()

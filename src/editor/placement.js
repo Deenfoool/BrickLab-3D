@@ -122,8 +122,13 @@ function validPinSeats(male,female,direction,side){
   return options.get(key)
 }
 export function nominalPinSeat(male, female, direction, side, offset) {
-  if (!Number.isFinite(offset) || !['pin','friction-pin'].includes(male?.role) ||
-      female?.role !== 'bearing' || !female.openings.includes(side)) return null
+  const roundPin=['pin','friction-pin'].includes(male?.role)&&female?.role==='bearing'
+  const hybridPin=['axle-pin','friction-axle-pin'].includes(male?.role)&&
+    ['bearing','key','blind-key','bush'].includes(female?.role)&&!female.actuatorInput
+  // A hybrid pin has a discrete transition from its round pin section to
+  // its cross axle. Do not generalize this capture to freely sliding axles.
+  if (!Number.isFinite(offset) || !(roundPin||hybridPin) ||
+      !female.openings.includes(side)||male.legacy||female.legacy) return null
   const mode = connectionMode(male, female)
   if (!mode || mode.translation || mode.anchor || mode.axialRange) return null
   const near = validPinSeats(male, female, direction, side)
