@@ -1,5 +1,4 @@
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
-import {createAssembly} from './model.js?v=precision-final-1'
+import {auditPrecision,connectionKey,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
 import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-1'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
@@ -103,7 +102,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   recover.hidden=!diagnostics.length
   const discover=btn(tr('Найти и выровнять связи','Find and align connections'),calculateGeometry)
   actions.append(exportBtn,recover,discover,preview,apply)
-  const warning=make('p','precision-note',tr('Проверяются соединительные порты, не пересечения поверхностей. Автоисправление ограничено проверенными посадками пинов, осей, втулок и System.','Checks connector ports, not surface collisions. Automatic repair is limited to supported pin, axle, bush and System seats.'))
+  const warning=make('p','precision-note',tr('Проверяются порты, а не поверхности. Локальные исправления и перемещения связанных групп ограничены допустимой геометрией.','Checks ports, not surfaces. Local and rigid group corrections are bounded by validated connector geometry.'))
   footer.append(status,actions,warning)
   dialog.append(header,intro,stats,coverage,structure,recovery,controls,summary,list,footer)
   let plan=null,importPlan=null,geometryPlan=null,limit=50
@@ -167,7 +166,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       geometryPlan=previewGeometryAlignment(parts,links,repairScope())
       apply.hidden=!geometryPlan.applicable
       apply.textContent=tr('Применить выравнивание','Apply alignment')
-      status.textContent=geometryPlan.applicable?tr('Новых связей: ','New connections: ')+geometryPlan.added+' · '+tr('Деталей переместится: ','Parts moved: ')+geometryPlan.moved.length:geometryPlan.reason?tr('Проверка отклонила выравнивание: существующие связи или геометрия не сохранены.','Validation rejected alignment: existing links or geometry were not preserved.'):tr('Однозначных новых связей или выравниваний не найдено.','No unambiguous new connections or adjustments found.')
+      status.textContent=geometryPlan.applicable?tr('Новых связей: ','New connections: ')+geometryPlan.added+' · '+tr('Деталей переместится: ','Parts moved: ')+geometryPlan.moved.length+' · '+tr('Оставшиеся отклонения: ','Remaining deviations: ')+geometryPlan.after.issues.length:geometryPlan.reason?tr('Проверка отклонила выравнивание: существующие связи или геометрия не сохранены.','Validation rejected alignment: existing links or geometry were not preserved.'):tr('Однозначных новых связей или выравниваний не найдено.','No unambiguous new connections or adjustments found.')
     }catch(error){console.error(error);geometryPlan=null;status.textContent=tr('Поиск не выполнен. Сборка не изменена.','Search failed. Model unchanged.')}
     redraw()
   }
