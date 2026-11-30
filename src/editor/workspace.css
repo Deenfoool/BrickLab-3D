@@ -207,3 +207,10 @@
 .precision-resolved{font-size:12px;color:#a7dfbd;margin:8px 0 0}
 .precision-note{margin:8px 0 0}
 @media(max-width:600px){.precision-inspector.bricklab-choice{padding:14px}.precision-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.precision-controls{grid-template-columns:1fr}.precision-results{max-height:30dvh}.precision-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.precision-actions button{flex:1;justify-content:center}.precision-header h2{font-size:19px}}
+
+.precision-extra{border:1px solid #3b4b60;border-radius:10px;margin:8px 0;padding:8px 12px;background:#202c3a}
+.precision-extra>summary{cursor:pointer;font-size:13px;font-weight:600;color:#dce7f3;padding:3px 0}
+.precision-extra>summary:focus-visible{outline:2px solid #f4bf79;outline-offset:3px}
+.precision-extra-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #3b4b60;font-size:12px;color:#c5d3e2}
+.precision-extra-row span{min-width:0;overflow-wrap:anywhere}
+.precision-inspector .precision-extra-row button{flex:none;padding:6px 9px;margin:0;font-size:12px}
