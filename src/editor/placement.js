@@ -121,16 +121,19 @@ function validPinSeats(male,female,direction,side){
     .filter(offset=>evaluateInsertion(male,female,{offset,direction,side},{seated:true}).ok))
   return options.get(key)
 }
-export function preferredPinOffset(male, female, direction, side, offset) {
+export function nominalPinSeat(male, female, direction, side, offset) {
   if (!Number.isFinite(offset) || !['pin','friction-pin'].includes(male?.role) ||
-      female?.role !== 'bearing' || !female.openings.includes(side)) return offset
+      female?.role !== 'bearing' || !female.openings.includes(side)) return null
   const mode = connectionMode(male, female)
-  if (!mode || mode.translation || mode.anchor || mode.axialRange) return offset
+  if (!mode || mode.translation || mode.anchor || mode.axialRange) return null
   const near = validPinSeats(male, female, direction, side)
     .filter(value => Math.abs(value - offset) <= pinSeatCapture)
     .sort((a,b) => Math.abs(a-offset)-Math.abs(b-offset))
-  if (!near.length || (near.length > 1 && Math.abs(Math.abs(near[0]-offset)-Math.abs(near[1]-offset)) < 1e-6)) return offset
+  if (!near.length || (near.length > 1 && Math.abs(Math.abs(near[0]-offset)-Math.abs(near[1]-offset)) < 1e-6)) return null
   return near[0]
+}
+export function preferredPinOffset(male,female,direction,side,offset){
+  return nominalPinSeat(male,female,direction,side,offset)??offset
 }
 
 // Measure roll in the socket plane even before the two axes are perfectly
