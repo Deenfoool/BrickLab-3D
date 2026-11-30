@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
 import { connectionMode, portLength } from '../mechanics/axial.js?v=gear-selector'
-import { portsFor,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=gear-selector'
+import { portsFor,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=catch-51149-1'
 import { assignPose, jointBodies, turnPose } from '../mechanics/linkage.js'
-import { worldPort } from './placement.js?v=gear-selector'
+import { worldPort } from './placement.js?v=catch-51149-1'
 
 const vector = value => new Vector3().fromArray(value)
 const lineTolerance = .02
