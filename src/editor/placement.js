@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-1'
+import { measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { centeredOffset, connectionMode, evaluateInsertion, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 
 import { actuatorOffset, actuatorPhase, isRodPort } from '../mechanics/actuators.js'
