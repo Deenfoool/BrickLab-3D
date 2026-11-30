@@ -18,7 +18,8 @@ test('XL 40918 has distinct 160 LDU stroke and moving rod ports',()=>{
  assert.equal(worldPort({...a,actuatorExtension:0},rod[0]).start.z,250)
  const motion=rotationMotion('a',[a],createAssembly([a],[]))
  assert.ok(motion.ok);assert.deepEqual(motion.range,[-160,0])
- assert.equal(rotationPoses([a],motion,-80)[0].previewActuatorRod,-80)
+ const rodOffset=rotationPoses([a],motion,-80)[0].previewActuatorRod
+ assert.ok(Math.abs(rodOffset+80)<1e-9,`Expected rod offset -80 LDU, got ${rodOffset}`)
 })
 test('both bevel pairs from uploaded Volvo positions mesh without falsely meshing the opposing coaxial 12T gears',()=>{
  const q=Math.SQRT1_2
