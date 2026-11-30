@@ -27,7 +27,7 @@ export function previewPrecisionRepair(parts,links,options={}){
   const gearAfter=auditGearRows(local.result.parts,local.result.links,options)
   return {...local,before,after,resolved,moved,frameBefore:frame.before,frameAfter,frameResolved,frameDiagnostics:frame.diagnostics,
     gearBefore:gear.before,gearAfter,gearDiagnostics:gear.diagnostics,gearResolved:gear.resolved,
-    limited:local.limited||frame.limited,applicable:local.applicable||gear.applicable||frame.applicable}
+    protectedIds:new Set([...frame.protectedIds,...gear.protectedIds]),limited:local.limited||frame.limited,applicable:local.applicable||gear.applicable||frame.applicable}
 }
 
 export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],selected=[],valid,onLocate,onApply}){
