@@ -38,7 +38,7 @@ const endpointKey=link=>JSON.stringify([link.shaft.part,link.shaft.port,link.soc
 // Conservative local repair, deliberately restricted to pin-only incident
 // links. All target sockets stay stationary; a pin with several bores must
 // have one pose satisfying every one of them. No global frame deformation.
-export function proposePinRepairs(parts,links,belts,fixed) {
+export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
   const byId=new Map(parts.map(p=>[p.id,p])),incident=new Map()
   for(const link of links) for(const id of [link.shaft.part,link.socket.part]){
     if(!incident.has(id))incident.set(id,[])
@@ -48,7 +48,7 @@ export function proposePinRepairs(parts,links,belts,fixed) {
   const replacements=new Map(),updated=new Map()
   for(const [id,edges] of incident){
     const pin=byId.get(id)
-    if(!pin||fixed.has(id)||beltParts.has(id)||edges.some(l=>l.shaft.part!==id)||
+    if(!pin||fixed.has(id)||beltParts.has(id)||edges.some(l=>l.shaft.part!==id||hidden.has(l.socket.part))||
        portsFor(pin.design).some(p=>p.role==='gear'))continue
     const constraints=[]
     for(const link of edges){
@@ -94,6 +94,7 @@ export function proposePinRepairs(parts,links,belts,fixed) {
 // Return actual link identities, not just counts: a new valid link must not
 // hide an existing valid connection lost by a proposed correction.
 export const connectionKey=endpointKey
+export const contactEndpointKey=(assembly,endpoint)=>JSON.stringify([endpoint.part,assembly.port(endpoint.part,endpoint.port)?.slot||endpoint.port])
 
 // A read-only audit of saved connectors. Unknown ports are reported separately
 // from numerical deviations. It is not a mesh collision or strength analysis.
