@@ -1370,12 +1370,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-final-1')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-practical-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
         language,signal,document:root.ownerDocument,parts:before.parts,links:before.links,belts:before.belts,
-        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,rejectedConnections,valid,
+        hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,rejectedConnections,selected:selectionIds(),valid,
         onLocate:ids=>{if(valid()){selectParts(ids);scene.focus(ids)}},
         onApply:result=>{
           if(!valid())return false
