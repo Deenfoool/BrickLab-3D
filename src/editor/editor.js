@@ -7,17 +7,17 @@ import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=precision-inspector-3'
+import { mountWorkspace } from './workspace.js?v=precision-final-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js'
 import { Plane, Quaternion, Vector3 } from 'three'
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=volvo-actuator-xl-1'
-import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=volvo-actuator-xl-1'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=volvo-actuator-xl-1'
+import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=precision-final-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=precision-final-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
-import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=precision-seats-4'
+import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=precision-final-1'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=volvo-actuator-xl-1'
@@ -616,7 +616,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     render()
     try {
       const [{ createPhysicalAssembly }, { loadRapier }] = await Promise.all([
-        import('../mechanics/physical-assembly.js?v=volvo-actuator-xl-1'), import('../mechanics/physics-world.js'),
+        import('../mechanics/physical-assembly.js?v=precision-final-1'), import('../mechanics/physics-world.js'),
       ])
       const rapier = await loadRapier()
       if (signal.aborted || clutchTest !== test) return
@@ -1370,7 +1370,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-inspector-3')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-final-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
@@ -1397,7 +1397,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { snapScene } = await import('./scene-snap.js?v=precision-seats-2')
+      const { snapScene } = await import('./scene-snap.js?v=precision-final-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1414,7 +1414,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         audio.play('snap')
         if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted))
       } else {
-        setMessage(t.snapAllNoMatch)
+        setMessage(result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch)
       }
     } catch (error) {
       if (signal.aborted) return
