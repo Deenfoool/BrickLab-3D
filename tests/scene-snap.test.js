@@ -713,3 +713,76 @@ test('one visible-scene action discovers nearby joints, protects hidden parts an
   assert.equal(repeat.added,0)
   assert.equal(repeat.adjusted,0)
 })
+
+// The new two-tooth catch has the same transverse pivot and fork datum as
+// 6641, but a different, blind longitudinal axle opening.
+test('51149 recognizes the transverse pivot and the actual blind axle end',async()=>{
+  const {candidateOffsets,bottomSeatOffset}=await import('../src/editor/placement.js')
+  const {evaluateInsertion}=await import('../src/mechanics/axial.js')
+  const {changeoverPivotId}=await import('../src/mechanics/catalog.js')
+  const catchPorts=portsFor('51149')
+  const pivot=catchPorts.find(p=>p.id===changeoverPivotId)
+  const blind=catchPorts.find(p=>p.id==='shadow-bd9238322ea4')
+  const shaft=portsFor('32062').find(p=>p.id==='shadow-1fbfd28c8e39')
+  assert.deepEqual(pivot.start,[-10,0,-20])
+  assert.deepEqual(pivot.axis,[1,0,0])
+  assert.deepEqual(pivot.openings,['start','end'])
+  assert.deepEqual(blind.start,[0,0,-11])
+  assert.deepEqual(blind.openings,['end'])
+  assert.equal(blind.role,'blind-key')
+  assert.equal(bottomSeatOffset(shaft,blind,1,'end'),0)
+  assert.equal(bottomSeatOffset(shaft,blind,-1,'end'),40)
+  assert.deepEqual(candidateOffsets(shaft,blind,1,'end',0),[0])
+  assert.deepEqual(candidateOffsets(shaft,blind,-1,'end',0),[40])
+  assert.equal(evaluateInsertion(shaft,blind,{offset:-2.3506023513681242,direction:1,side:'end'},{seated:true}).ok,false)
+  assert.equal(evaluateInsertion(shaft,blind,{offset:0,direction:1,side:'start'},{seated:true}).ok,false)
+  assert.equal(evaluateInsertion(shaft,blind,{offset:0,direction:1,side:'end'},{seated:true}).ok,true)
+  const lever={...brick('lever',[0,0,0]),design:'51149'}
+  const axle={...brick('axle',[0,0,0]),design:'32062'}
+  const placement={offset:-10,direction:1,side:'start',roll:0,keyStep:Math.PI/2}
+  const installed={...axle,...joinedPose(axle,shaft,lever,pivot,placement)}
+  const link={shaft:{part:axle.id,port:shaft.id},socket:{part:lever.id,port:pivot.id},placement}
+  assert.equal(createAssembly([lever,installed],[link]).connections.length,1)
+  const old=portsFor('6641').filter(p=>p.role==='shift-tip')
+  assert.equal(old.length,7)
+  assert.deepEqual(catchPorts.filter(p=>p.role==='shift-tip'),old)
+})
+
+test('EC500 legacy 51149 blind mount is repaired by the single visible-scene action',async()=>{
+  const {connectVisibleScene}=await import('../src/editor/connect-visible-scene.js')
+  const q=Math.SQRT1_2,drift=2.3506023513681242
+  // Real EC500 (4) geometry, translated to the lever origin, without IDs.
+  const lever={id:'catch',design:'51149',position:[0,0,0],rotation:[0,q,q,0]}
+  const axle={id:'axle',design:'32062',position:[0,9-drift,0],rotation:[.5,.5,-.5,-.5]}
+  const coupler={id:'coupler',design:'59443',position:[0,29-drift,0],rotation:[.5,-.5,-.5,-.5]}
+  const parts=[lever,axle,coupler]
+  const joint=(part,port,offset,side)=>({shaft:{part:'axle',port:'shadow-1fbfd28c8e39'},
+    socket:{part,port},placement:{offset,direction:1,side,roll:0,keyStep:Math.PI/2}})
+  const existing=joint('coupler','shadow-79d94dfb1259',-20,'start')
+  const old=joint('catch','shadow-bd9238322ea4',-drift,'start')
+  const snapshot=JSON.stringify(parts)
+  assert.equal(createAssembly(parts,[existing,old]).connections.length,1)
+  const fixed=new Set(['axle','coupler'])
+  const recovery=previewImportRecovery(parts,[existing],[old],{fixed})
+  assert.equal(recovery.applicable,true,JSON.stringify(recovery.diagnostics))
+  assert.equal(recovery.restored,1)
+  assert.equal(recovery.moved,1)
+  assert.ok(Math.abs(recovery.result.parts[0].position[1]+drift)<1e-8)
+  const restored=recovery.result.links.find(l=>l.socket.part==='catch')
+  assert.equal(restored.placement.side,'end')
+  assert.ok(Math.abs(restored.placement.offset)<1e-8)
+  assert.equal(createAssembly(recovery.result.parts,recovery.result.links).connections.length,2)
+  assert.equal(previewImportRecovery(parts,[existing],[old],{fixed:new Set([...fixed,'catch'])}).applicable,false)
+  assert.equal(previewImportRecovery(parts,[existing],[old],{fixed,hidden:new Set(['catch'])}).applicable,false)
+  assert.equal(previewImportRecovery(parts,[existing],[old,old],{fixed}).applicable,false)
+  const plan=connectVisibleScene(parts,[existing],{fixed,rejected:[old]})
+  assert.equal(plan.added,1)
+  assert.equal(plan.adjusted,1)
+  assert.ok(Math.abs(plan.parts[0].position[1]+drift)<1e-8)
+  assert.equal(plan.parts[1],axle)
+  assert.equal(plan.parts[2],coupler)
+  assert.equal(JSON.stringify(parts),snapshot)
+  const repeat=connectVisibleScene(plan.parts,plan.links,{fixed,rejected:[old]})
+  assert.equal(repeat.added,0)
+  assert.equal(repeat.adjusted,0)
+})
