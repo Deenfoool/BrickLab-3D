@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
-import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=linear-actuator-1'
-import { connectorEnvelope } from './snap.js?v=linear-actuator-1'
+import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=precision-seats-4'
+import { connectorEnvelope } from './snap.js?v=precision-seats-4'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=linear-actuator-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
