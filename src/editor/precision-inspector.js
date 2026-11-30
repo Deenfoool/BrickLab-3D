@@ -151,7 +151,10 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     if(!valid())return
     plan=null;geometryPlan=null;filter.options[4].disabled=true;filter.value='all';apply.hidden=true
     try{
-      importPlan=previewImportRecovery(parts,links,rejectedConnections,{belts,fixed,hidden})
+      const chosen=new Set(repairScope().selected)
+      const anchors=new Set([...fixed,...(chosen.size?parts.filter(p=>!chosen.has(p.id)).map(p=>p.id):[])])
+      const records=chosen.size?rejectedConnections.filter(l=>chosen.has(l?.shaft?.part)||chosen.has(l?.socket?.part)):rejectedConnections
+      importPlan=previewImportRecovery(parts,links,records,{belts,fixed:anchors,hidden})
       apply.hidden=!importPlan.applicable
       apply.textContent=tr('Восстановить связи','Restore connections')
       status.textContent=importPlan.applicable?tr('Будет восстановлено связей: ','Connections to restore: ')+importPlan.restored+' · '+tr('Деталей переместится: ','Parts moved: ')+importPlan.moved:tr('Безопасный план восстановления не найден. Сборка не изменена.','No validated recovery plan. Model unchanged.')
