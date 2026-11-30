@@ -108,7 +108,7 @@ export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
 // Correct ordinary stud/axle joints without changing the saved degree of
 // freedom. Prefer moving the less-connected part; never move both sides of
 // one constraint in the same pass. All incident links must be understood.
-export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set(),{mixed=false}={}){
+export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set(),{mixed=false,allowPinSocket=false}={}){
   const byId=new Map(parts.map(p=>[p.id,p])),order=new Map(parts.map((p,i)=>[p.id,i]))
   const incident=new Map(),protectedIds=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
   for(const l of links)for(const id of [l.shaft.part,l.socket.part]){
@@ -148,6 +148,9 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set(),
       constraints.push({link,shaft,socket,other,male,female,ownMale,before,twist,placement:fit.placement})
     }
     if(constraints.length!==edges.length)continue
+    // Preserve the installed pin's stationary socket by default. Moving a
+    // pure pin socket is only allowed in an explicit selected/group repair.
+    if(!allowPinSocket&&constraints.every(c=>isPin(c.male,c.female))&&constraints.some(c=>!c.ownMale))continue
     if(constraints.every(c=>c.before.lateral<=precisionLinear&&c.before.angle<=precisionAngle&&
       c.twist<=precisionAngle&&Math.abs(c.before.offset-c.placement.offset)<=precisionLinear))continue
     const poses=constraints.map(c=>({...moving,...joinedPose(moving,c.ownMale?c.male:c.female,c.other,
