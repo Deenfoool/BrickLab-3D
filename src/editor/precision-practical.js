@@ -93,15 +93,45 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
       if(!proposal.replacements.size)continue
       attempts++
       if(accept(proposal.parts,proposal.links)){changed=true;continue}
-      // Recalculate after every accepted local correction, so no hypothesis
-      // is applied against an anchor that has since moved.
-      for(const id of proposal.replacements.keys()){
+      // Neighbouring sockets on one shaft may have to move together:
+      // applying either correction alone can overlap their occupied intervals.
+      // Keep coupled candidates atomic, even if an unrelated batch failed.
+      const moving=new Set(proposal.replacements.keys()),parent=new Map([...moving].map(id=>[id,id]))
+      const root=id=>{while(parent.get(id)!==id){parent.set(id,parent.get(parent.get(id)));id=parent.get(id)}return id}
+      const join=(a,b)=>{const x=root(a),y=root(b);if(x!==y)parent.set(y,x)}
+      const byId=new Map(current.map(p=>[p.id,p])),sharedPorts=new Map()
+      for(const l of currentLinks){
+        const [a,b]=ids(l)
+        if(moving.has(a)&&moving.has(b)){join(a,b);continue}
+        const endpoint=moving.has(a)?l.socket:moving.has(b)?l.shaft:null
+        if(!endpoint)continue
+        const movingId=moving.has(a)?a:b
+        const port=portsFor(byId.get(endpoint.part)?.design).find(p=>p.id===endpoint.port)
+        const key=JSON.stringify([endpoint.part,port?.slot?['slot',port.slot]:['port',endpoint.port]])
+        if(sharedPorts.has(key))join(movingId,sharedPorts.get(key))
+        else sharedPorts.set(key,movingId)
+      }
+      const groups=new Map()
+      for(const id of moving){const key=root(id);if(!groups.has(key))groups.set(key,new Set());groups.get(key).add(id)}
+      // Recalculate against the current geometry after every accepted group.
+      for(const members of groups.values()){
         if(attempts>=128)break
-        const localFixed=new Set([...fixedIds,...current.filter(p=>p.id!==id).map(p=>p.id)])
+        const localFixed=new Set([...fixedIds,...current.filter(p=>!members.has(p.id)).map(p=>p.id)])
         const local=propose(current,currentLinks,belts,localFixed,hidden)
         if(!local.replacements.size)continue
         attempts++
-        if(accept(local.parts,local.links))changed=true
+        if(accept(local.parts,local.links)){changed=true;continue}
+        if(members.size===1)continue
+        // A shared port is a potential dependency, not proof of one.
+        // If a group conflicts, still try its independently valid members.
+        for(const id of members){
+          if(attempts>=128)break
+          const oneFixed=new Set([...fixedIds,...current.filter(p=>p.id!==id).map(p=>p.id)])
+          const one=propose(current,currentLinks,belts,oneFixed,hidden)
+          if(!one.replacements.size)continue
+          attempts++
+          if(accept(one.parts,one.links))changed=true
+        }
       }
     }
     // Try independent graph bridges after direct local proposals settle.
