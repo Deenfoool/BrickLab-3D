@@ -1,7 +1,7 @@
 import {Quaternion, Vector3} from 'three'
 import {connectionMode, portLength, evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
-import {joinedPose, preferredPinOffset, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-seats-2'
+import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-seats-2'
 
 export const precisionLinear = .0001
 export const precisionAngle = 1e-6 // radians
@@ -78,8 +78,7 @@ export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
       // part or interpreting a deliberately partial seat as a nominal one.
       if(!before.directionMatches||before.lateral>.25||before.angle>Math.PI/360||
          Math.abs(before.offset-saved.offset)>.25)break
-      const seat=preferredPinOffset(male,female,saved.direction,saved.side,before.offset)
-      const target=seat===before.offset?saved.offset:seat
+      const target=nominalPinSeat(male,female,saved.direction,saved.side,before.offset)??saved.offset
       if(Math.abs(target-before.offset)>.25||
          !evaluateInsertion(male,female,{...saved,offset:target},{seated:true}).ok)break
       constraints.push({link,male,female,socket,target,before})
