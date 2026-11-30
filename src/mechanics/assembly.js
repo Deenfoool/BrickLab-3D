@@ -25,6 +25,8 @@ const samePort = (a, b) => a.part === b.part && a.port === b.port
 export class Assembly {
   #parts = new Map()
   #connections = []
+  #shaftIndex = new Map()
+  #socketIndex = new Map()
 
   constructor(catalog) {
     this.catalog = catalog
@@ -44,17 +46,25 @@ export class Assembly {
     return structuredClone(this.#connections)
   }
 
-  #occupies(existing, wanted, port) {
-    return samePort(existing, wanted) ||
-      Boolean(existing.part === wanted.part && port.slot && this.port(existing.part, existing.port)?.slot === port.slot)
+  #occupancyKey(endpoint,port) {
+    return JSON.stringify([endpoint.part,port.slot?['slot',port.slot]:['port',endpoint.port]])
+  }
+
+  #occupied(index,endpoint,port) {
+    return index.get(this.#occupancyKey(endpoint,port))??[]
+  }
+
+  #indexConnection(index,endpoint,link) {
+    const key=this.#occupancyKey(endpoint,this.port(endpoint.part,endpoint.port))
+    if(!index.has(key))index.set(key,[])
+    index.get(key).push(link)
   }
 
   shaftEntryStops(shaft) {
     const port = this.port(shaft.part, shaft.port)
     if (!port) return null
     let stops = null
-    for (const link of this.#connections) {
-      if (!this.#occupies(link.shaft, shaft, port)) continue
+    for (const link of this.#occupied(this.#shaftIndex,shaft,port)) {
       const [lo, hi] = link.fit.occupancy.shaft
       stops ??= { start: lo, end: hi }
       stops.start = Math.min(stops.start, lo)
@@ -79,12 +89,12 @@ export class Assembly {
     const fit = evaluateInsertion(male, female, placement, { seated })
     if (!fit.ok) return fit
     const occupancyTolerance = seated ? LINEAR_TOLERANCE : 1e-6
-    const onShaft = this.#connections.filter(link => this.#occupies(link.shaft, shaft, male))
+    const onShaft = this.#occupied(this.#shaftIndex,shaft,male)
     const socketSpan = portLength(female)
     const [socketLo, socketHi] = fit.occupancy.socket
     const socketSweep = seated ? [socketLo, socketHi]
       : fit.placement.side === 'start' ? [0, socketHi] : [socketLo, socketSpan]
-    if (this.#connections.some(link => this.#occupies(link.socket, socket, female) &&
+    if (this.#occupied(this.#socketIndex,socket,female).some(link =>
         overlap(link.fit.occupancy.socket, socketSweep) > occupancyTolerance)) {
       return { ok: false, reason: 'socket-occupied' }
     }
@@ -101,7 +111,12 @@ export class Assembly {
 
   connect(shaft, socket, placement, options) {
     const fit = this.previewInsertion(shaft, socket, placement, options)
-    if (fit.ok) this.#connections.push(structuredClone({ shaft, socket, fit }))
+    if (fit.ok) {
+      const link=structuredClone({shaft,socket,fit})
+      this.#connections.push(link)
+      this.#indexConnection(this.#shaftIndex,link.shaft,link)
+      this.#indexConnection(this.#socketIndex,link.socket,link)
+    }
     return fit
   }
 
