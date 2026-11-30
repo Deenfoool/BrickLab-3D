@@ -12,12 +12,12 @@ import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js'
 import { Plane, Quaternion, Vector3 } from 'three'
 import { commitActuatorPose } from '../mechanics/actuators.js'
-import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=volvo-actuator-xl-1'
-import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=precision-practical-2'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=precision-final-1'
+import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=catch-51149-1'
+import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=catch-51149-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
-import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=precision-practical-2'
+import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=volvo-actuator-xl-1'
@@ -1370,7 +1370,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=precision-auto-1')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=catch-51149-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       openPrecisionInspector({
@@ -1397,7 +1397,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleScene } = await import('./connect-visible-scene.js?v=precision-auto-1')
+      const { connectVisibleScene } = await import('./connect-visible-scene.js?v=catch-51149-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
