@@ -34,7 +34,7 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
   if(selected.length){const chosen=new Set(selected);for(const p of parts)if(!chosen.has(p.id))fixedIds.add(p.id)}
   for(const p of parts)if(protectedPart(p))fixedIds.add(p.id)
   const original=new Map(parts.map(p=>[p.id,p]))
-  let current=parts,currentLinks=links,report=auditPrecision(parts,links,{hidden}),attempts=0
+  let current=parts,currentLinks=links,report=auditPrecision(parts,links,{hidden}),attempts=0,bridgeChecks=0
   const before=report
   const withinBudget=p=>vec(p.position).distanceTo(vec(original.get(p.id).position))<=.5+1e-9&&
     rot(p.rotation).angleTo(rot(original.get(p.id).rotation))<=Math.PI/360+1e-9
@@ -72,7 +72,7 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
       .sort((x,y)=>x.members.size-y.members.size)
     for(const {members,id,anchor} of sides){
       if(attempts>=128||members.size<2||[...members].some(n=>fixedIds.has(n)))continue
-      const local=proposeOrdinaryRepairs(pair,crossing,[],new Set([anchor]),hidden,{mixed:true})
+      const local=proposeOrdinaryRepairs(pair,crossing,[],new Set([anchor]),hidden,{mixed:true,allowPinSocket:true})
       const pose=local.replacements.get(id)
       if(!pose)continue
       const old=byId.get(id)
@@ -88,7 +88,7 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
   }
   for(let pass=0;pass<3&&report.issues.length&&attempts<128;pass++){
     let changed=false
-    for(const propose of [proposePinRepairs,(...args)=>proposeOrdinaryRepairs(...args,{mixed:true})]){
+    for(const propose of [proposePinRepairs,(...args)=>proposeOrdinaryRepairs(...args,{mixed:true,allowPinSocket:selected.length>0})]){
       const proposal=propose(current,currentLinks,belts,fixedIds,hidden)
       if(!proposal.replacements.size)continue
       attempts++
@@ -107,10 +107,10 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
     // Try independent graph bridges after direct local proposals settle.
     const seen=new Set()
     for(const issue of report.issues){
-      if(attempts>=128)break
+      if(attempts>=128||bridgeChecks>=128)break
       const k=JSON.stringify(ids(issue).sort())
       if(seen.has(k))continue
-      seen.add(k)
+      seen.add(k);bridgeChecks++
       if(tryBridge(issue))changed=true
     }
     if(!changed)break
@@ -119,7 +119,7 @@ export function planLocalPrecision(parts,links,{belts=[],fixed=new Set(),hidden=
   const resolved=new Set(before.issues.filter(i=>!remaining.has(connectionKey(i))).map(connectionKey))
   const moved=current.filter((p,i)=>!precisionSamePose(p,parts[i]))
   return {before,after:report,result:{parts:current,links:currentLinks},moved,resolved,safe:true,
-    applicable:moved.length>0&&resolved.size>0,attempts,limited:attempts>=128}
+    applicable:moved.length>0&&resolved.size>0,attempts,limited:attempts>=128||bridgeChecks>=128}
 }
 
 // Explicit separate operation: discover nearby connections, including parts
