@@ -1,6 +1,6 @@
-import {createAssembly,connectPlaced} from './model.js?v=precision-final-1'
-import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
-import {repairConnectorSeats} from './scene-snap.js?v=precision-final-1'
+import {createAssembly,connectPlaced} from './model.js?v=catch-51149-1'
+import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=catch-51149-1'
+import {repairConnectorSeats} from './scene-snap.js?v=catch-51149-1'
 import {bottomSeatOffset,joinedPose,retainedPlacement} from './placement.js?v=catch-51149-1'
 import {evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 
