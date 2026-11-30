@@ -79,8 +79,7 @@
 .editor-viewport-tools [data-el="pivotMode"]{max-width:100%;padding:7px 4px;color:inherit;background:#272a30;border:1px solid #41454e;border-radius:7px;font:inherit;font-size:12px}
 .editor-viewport-tools [data-el="rotationSnap"]{min-width:52px}
 .editor .editor-viewport-tools button[aria-pressed="true"],.editor-connection-tools[data-active]>summary{background:#3b301c;color:#ffd376;border-color:#826631}
-.editor .editor-dock-snap-all{background:#ffb01b;color:#171410;border-color:#ffb01b;font-weight:700;padding-inline:10px}
-.editor .editor-dock-snap-all:hover:not(:disabled){background:#ffbf40}
+.editor .editor-dock-snap-all{padding-inline:10px}
 .editor-connection-tools>summary{cursor:pointer;list-style:none;background:#272a30;border:1px solid #41454e;border-radius:7px}
 .editor-connection-tools>summary::-webkit-details-marker{display:none}
 .editor-connection-tools>summary:hover{background:#343841}
