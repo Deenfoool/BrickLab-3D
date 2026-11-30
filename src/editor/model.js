@@ -135,7 +135,7 @@ export function connectPlaced(assembly, a, b, { shaft, socket, placement }, chec
   return failure ?? { ok: false, reason: 'closed-entry' }
 }
 
-export function connectAligned(assembly, changed, fixed) {
+export function connectAligned(assembly, changed, fixed, { accept = () => true } = {}) {
   const added = []
   for (const a of changed) {
     for (const b of fixed) {
@@ -150,6 +150,7 @@ export function connectAligned(assembly, changed, fixed) {
           const socketPart = movingShaft ? b : a
           const shaft = { part: shaftPart.id, port: male.id }
           const socket = { part: socketPart.id, port: female.id }
+          if (!accept(shaftPart, male, socketPart, female)) continue
           const fit = connectPlaced(assembly, shaftPart, socketPart, { shaft, socket })
           if (fit.ok) added.push({ shaft, socket, placement: fit.placement })
         }
