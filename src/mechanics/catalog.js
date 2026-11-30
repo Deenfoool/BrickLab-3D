@@ -200,7 +200,8 @@ export function portsFor(design) {
 
 const shaftRoles = new Set(['axle', 'axle-pin', 'friction-axle-pin', 'duplo-axle', 'clutch-driver', 'selector-spline'])
 const socketRoles = new Set(['key', 'blind-key', 'duplo-key', 'bush'])
-export const rotationPort = ports => ports.find(port => port.role === 'gear') ??
+export const rotationPort = ports => (ports.some(port=>port.role==='shift-tip')?ports.find(port=>port.id===changeoverPivotId):undefined) ??
+  ports.find(port => port.role === 'gear') ??
   ports.find(port => shaftRoles.has(port.role)) ?? ports.find(port => socketRoles.has(port.role)) ??
   ports.find(port => port.role === 'rim-seat' || port.role === 'tyre-seat') ?? ports[0]
 
