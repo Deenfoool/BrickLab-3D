@@ -36,6 +36,11 @@ const roundPlateAxleHole = {
 }
 
 // The ridged exterior and the driving ring bore share the Z axis in the LDraw models.
+// Both LDraw changeover variants share the transverse pivot and fork datum.
+// 51149 has a two-tooth pivot opening and a 17 LDU blind longitudinal hole.
+export const changeoverCatches = new Set(['6641','51149'])
+export const changeoverPivotId = 'shadow-8864316f677f'
+
 const selectorGuides = {
   18948: { id: 'selector-spline', role: 'selector-spline', gender: 'M', length: 60 },
   18947: { id: 'selector-guide', role: 'selector-guide', gender: 'F', length: 56 },
@@ -160,7 +165,17 @@ export function portsFor(design) {
     }
     if (design === '18947') supported.push(shockPort('shift-groove', 'shift-groove', 'F',
       [0, 0, 0], [0, 0, 1], { group: 'changeover', slot: 'shift-groove', reference: [1, 0, 0] }))
-    if (design === '6641') {
+    if (design === '51149') {
+      // Preserve the imported longitudinal port ID and axis for saved files.
+      // LDraw 51149: bore from z=-11 (closed) to z=6 (open).
+      const bore=supported.find(port=>port.id==='shadow-bd9238322ea4')
+      if(bore)Object.assign(bore,{role:'blind-key',openings:['end'],bottomSeat:'start'})
+      // The transverse two-tooth axle opening runs X=-10..10 at Z=-20.
+      supported.push({id:changeoverPivotId,role:'key',gender:'F',
+        openings:['start','end'],start:[-10,0,-20],axis:[1,0,0],reference:[0,-1,0],
+        sections:[{shape:'A',radius:6,length:20}]})
+    }
+    if (changeoverCatches.has(design)) {
       // Local X pivot at Z=-20. The rounded selector tip is 22 LDU from the pivot.
       for (const shift of [0, -6, 6, -8, 8, -10, 10]) {
         const angle = Math.asin(shift / 22)
