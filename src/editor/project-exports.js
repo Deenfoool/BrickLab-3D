@@ -1,5 +1,6 @@
 import {Matrix4,Quaternion,Vector3} from 'three'
-import {currentActuatorSpec,actuatorPhase} from '../mechanics/actuators.js'
+import {currentActuatorSpec,actuatorPhase,actuatorOffset} from '../mechanics/actuators.js'
+import {actuatorModelSections} from './actuator-model.js'
 export function inventoryCsv(build,catalog){
  const counts=new Map()
  for(const p of build.parts){const c=p.color??catalog[p.design]?.color??'',k=JSON.stringify([p.design,c]);counts.set(k,(counts.get(k)??0)+1)}
@@ -20,7 +21,17 @@ export function ldrawText(build,catalog){
   if(spec&&(p.actuatorExtension!==undefined||p.actuatorInputPhase!==undefined)){
    const type2=p.design.startsWith('43097')
    if((spec.initial===0||spec.initial===spec.stroke)&&Math.abs(phase)<1e-8)emit(p.design.replace(/-f[12]$/,'-f'+(spec.initial===0?1:2)),code)
-   else{
+   else if(p.design.startsWith('40918')){
+    const sections=actuatorModelSections.get(p.design)
+    if(!sections)throw Error('Load XL actuator geometry before exporting an intermediate pose')
+    for(const ref of sections){
+     const [x,y,z,a,b,c,d,e,f,g,h,i]=ref.values
+     const local=new Matrix4().set(a,b,c,x,d,e,f,y,g,h,i,z,0,0,0,1)
+     if(ref.section==='rod')local.premultiply(new Matrix4().makeTranslation(0,0,actuatorOffset(p)))
+     if(ref.section==='input')local.premultiply(new Matrix4().makeRotationZ(phase))
+     emit(ref.file.replace(/\.dat$/i,''),ref.color==='16'?code:ref.color,local)
+    }
+   }else{
     emit('47157',type2?'4':'25',new Matrix4().makeRotationZ(phase-Math.PI/2))
     emit(type2?'u9559c01':'62271c01',code)
     emit('62274c01','72',new Matrix4().makeTranslation(0,0,170+spec.initial))

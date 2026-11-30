@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { LDrawLoader } from 'three/addons/loaders/LDrawLoader.js'
 import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js'
 import { linearActuators, actuatorOffset, actuatorPhase } from '../mechanics/actuators.js'
+import {splitXL,typeOneRefs,actuatorModelSections} from './actuator-model.js'
 import { curated, partOrder, parts, sections } from './parts-data.js?v=system-complete'
 
 export { parts, sections }
@@ -142,12 +143,28 @@ export async function loadPartModel(part, { smoothNormals = part.group !== 'base
     : preserveColors ? Object.entries(electricColors).map(([code, color]) =>
     `0 !COLOUR Electric_${code} CODE ${code} VALUE ${color} EDGE #333333`).join('\n') : ''
   if (linearActuators[part.design]) {
-    const refs=(pack[modelFile]??common[modelFile]).split('\n').filter(line=>/^\s*1\s/.test(line))
-    const rotor=refs.find(line=>/\s47157\.dat\s*$/i.test(line)),rod=refs.find(line=>/\s62274c01\.dat\s*$/i.test(line))
-    if (refs.length!==3||!rotor||!rod) throw Error(`Unexpected LDraw actuator structure: ${part.design}`)
+    const source=pack[modelFile]??common[modelFile]
+    let sections
+    if(part.design.startsWith('40918')){
+      const otherDesign=part.design.replace(/-f[12]$/,'-f'+(part.design.endsWith('f1')?2:1))
+      const otherPart=parts[otherDesign],otherFile=otherDesign+'.dat'
+      if(!otherPart)throw Error('Missing other XL actuator pose: '+otherDesign)
+      const other=pack[otherFile]??common[otherFile]??
+        (await getPack(otherPart.assetPath,otherPart.pack,otherPart.revision))[otherFile]
+      if(!other)throw Error('Missing XL actuator variant: '+otherFile)
+      sections=splitXL(source,other,linearActuators[part.design].stroke,part.design.endsWith('f1')?1:-1)
+    }else{
+      const refs=typeOneRefs(source)
+      const rotor=refs.find(r=>/47157\.dat$/i.test(r.file)),rod=refs.find(r=>/62274c01\.dat$/i.test(r.file))
+      if(refs.length!==3||!rotor||!rod)throw Error('Unexpected LDraw actuator structure: '+part.design)
+      sections=refs.map(ref=>({...ref,section:ref===rotor?'input':ref===rod?'rod':'housing'}))
+    }
+    actuatorModelSections.set(part.design,sections)
     const model={meshes:[],bounds:new THREE.Box3()}
-    for (const [section,line] of [['housing',refs.find(line=>line!==rotor&&line!==rod)],['input',rotor],['rod',rod]]) {
-      const content=`0 FILE bricklab-actuator-${section}.ldr\n${palette}\n${line}\n${embedded.join('')}`
+    for(const section of ['housing','input','rod']){
+      const lines=sections.filter(r=>r.section===section).map(r=>r.line)
+      if(!lines.length)continue
+      const content=`0 FILE bricklab-actuator-${section}.ldr\n${palette}\n${lines.join('\n')}\n${embedded.join('')}`
       const sectionLoader=(await newLoader()).setFileMap(fileMap);sectionLoader.smoothNormals=smoothNormals;sectionLoader.addDefaultMaterials()
       const group=await new Promise((resolve,reject)=>sectionLoader.parse(content,resolve,reject))
       const segment=extractModel(group,preserveColors,system)
