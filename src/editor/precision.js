@@ -1,7 +1,7 @@
 import {Quaternion, Vector3} from 'three'
 import {connectionMode, portLength, evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
 import {portsFor} from '../mechanics/catalog.js?v=linear-actuator-2'
-import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-seats-2'
+import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=precision-final-1'
 
 export const precisionLinear = .0001
 export const precisionAngle = 1e-6 // radians
