@@ -12,7 +12,7 @@ registerHooks({ resolve(specifier, context, next) {
 const { Quaternion, Vector3 } = await import('three')
 const { portsFor } = await import('../src/mechanics/catalog.js')
 const { connectAligned, createAssembly, rotationMotion } = await import('../src/editor/model.js')
-const { joinedPose, samePose } = await import('../src/editor/placement.js')
+const { joinedPose, preferredPinOffset, retainedPlacement, samePose, worldPort } = await import('../src/editor/placement.js')
 const { snapScene } = await import('../src/editor/scene-snap.js')
 
 const brick = (id, position) => ({ id, design: '3700', position, rotation: [0, 0, 0, 1] })
@@ -112,4 +112,35 @@ test('scene snap preserves the dune buggy steering and suspension', () => {
   assert.equal(connected.connections.length, result.links.length)
   assert.equal(rotationMotion('8845-42', result.parts, connected)?.kind, 'linkage')
   assert.equal(rotationMotion('8845-106', result.parts, connected)?.kind, 'suspension')
+})
+
+test('nominal Technic pin capture removes a 0.14 LDU axial error without rounding sliding axles', () => {
+  const male = portsFor('2780').find(port => port.id === 'shaft')
+  const female = portsFor('3700').find(port => port.id === 'bore')
+  const axle = portsFor('3705').find(port => port.id === 'shaft')
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20.14), -20)
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20.4), -20.4)
+  assert.equal(preferredPinOffset(axle, female, 1, 'start', -20.14), -20.14)
+  assert.equal(preferredPinOffset(male, female, 1, 'start', -20), -20)
+})
+
+test('scene snap repairs a 0.14 LDU pin-depth error in a rotated frame before inferring the joint', () => {
+  const base = { ...brick('base', [17.25, 30, -11]), rotation: axisTurn([0, 1, 0], 37).toArray() }
+  const pin = { ...brick('pin', [0, 0, 0]), design: '2780' }
+  const male = portsFor(pin.design).find(port => port.id === 'shaft')
+  const female = portsFor(base.design).find(port => port.id === 'bore')
+  const exact = { ...pin, ...joinedPose(pin, male, base, female, {offset:-20,direction:1,roll:0}) }
+  const axis = worldPort(base, female).axis
+  const crooked = {...exact,position:new Vector3().fromArray(exact.position).addScaledVector(axis,-.14).toArray()}
+  const result = snapScene([base,crooked],[],{fixed:new Set(['base'])})
+  assert.equal(result.added,1)
+  assert.equal(result.adjusted,1)
+  assert.equal(result.parts[0],base)
+  assert.ok(samePose(result.parts[1],exact))
+  const measured=retainedPlacement(result.parts[1],male,base,female)
+  assert.ok(Math.abs(measured.placement.offset+20)<.0001)
+  assert.equal(createAssembly(result.parts,result.links).connections.length,1)
+  const repeat=snapScene(result.parts,result.links,{fixed:new Set(['base'])})
+  assert.equal(repeat.added,0)
+  assert.equal(repeat.adjusted,0)
 })
