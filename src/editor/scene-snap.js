@@ -4,7 +4,7 @@ import { connectorEnvelope } from './snap.js?v=linear-actuator-1'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=linear-actuator-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { evaluateSpurMesh } from '../mechanics/gears.js'
+import { evaluateGearMesh } from '../mechanics/gears.js'
 import { movePose } from '../mechanics/linkage.js'
 
 const maxMove = 4
@@ -127,7 +127,7 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
   // Retain existing gear meshes as well as saved connector and belt links.
   const gears = new Map(gearPoses(parts).map(gear => [gear.part, gear]))
   for (const [a, b] of nearbyPairs(parts.filter(part => gears.has(part.id)), 1)) {
-    if (evaluateSpurMesh(gears.get(a.id), gears.get(b.id)).ok) join(a.id, b.id)
+    if (evaluateGearMesh(gears.get(a.id), gears.get(b.id)).ok) join(a.id, b.id)
   }
 
   function attachAligned() {

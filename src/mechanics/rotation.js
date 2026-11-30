@@ -1,5 +1,5 @@
 import { measureInsertion } from './assembly.js?v=belt-drive'
-import { evaluateSpurMesh } from './gears.js'
+import { evaluateGearMesh } from './gears.js'
 import { dot } from './vector.js?v=connector-coverage'
 
 const rigid = motion => motion === 'fixed' || motion === 'locked'
@@ -111,7 +111,7 @@ export function rotationalDrive(driver, ids, joints, gears, preferred, couplings
     for (const gear of body.gears) {
       for (const other of gears) {
         if (gear.part === other.part) continue
-        const mesh = evaluateSpurMesh(gear, other)
+        const mesh = evaluateGearMesh(gear, other)
         if (!mesh.ok) continue
         const failure = transferLinear(spin, groups.get(other.part), { start: gear.center, axis: gear.axis },
           { start: other.center, axis: other.axis }, mesh.ratio, 'off-axis-gear')

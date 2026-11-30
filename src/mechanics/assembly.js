@@ -1,5 +1,5 @@
 import { connectionMode, evaluateInsertion, overlap, portLength } from './axial.js?v=linear-actuator-1'
-import { evaluateSpurMesh } from './gears.js'
+import { evaluateGearMesh } from './gears.js'
 import { rotationPort } from './catalog.js?v=linear-actuator-1'
 import { cross, dot, isVector, length, subtract, unit } from './vector.js?v=connector-coverage'
 
@@ -184,7 +184,7 @@ export class Assembly {
         const a = gears[i]
         const b = gears[j]
         if (a.part === b.part) continue
-        const mesh = evaluateSpurMesh(a, b)
+        const mesh = evaluateGearMesh(a, b)
         if (!mesh.ok) continue
         link(a.part, b.part, mesh.ratio)
         meshes.push({ a: a.part, b: b.part, ratio: mesh.ratio })

@@ -1,9 +1,11 @@
 // LDraw 43097/61927 f1/f2: the piston assembly is at Z=170/270 LDU.
 // 26 input revolutions per full stroke is an engineering approximation, not a measured Type 2 calibration.
 const large={stroke:100,turns:26,axis:[0,0,1],inputPort:'shadow-cfce509d66af'}
-export const linearActuators=Object.freeze(Object.assign(Object.create(null),Object.fromEntries(['43097','61927'].flatMap(id=>[1,2].map(n=>[id+'-f'+n,Object.freeze({...large,initial:n===1?0:100})])))))
+// XL 40918: 160 LDU stroke from the two catalog rod poses; 44 turns is provisional.
+const families={'43097':large,'61927':large,'40918':{...large,stroke:160,turns:44}}
+export const linearActuators=Object.freeze(Object.assign(Object.create(null),Object.fromEntries(Object.entries(families).flatMap(([id,spec])=>[1,2].map(n=>[id+'-f'+n,Object.freeze({...spec,initial:n===1?0:spec.stroke})])))))
 export const actuatorMounts=new Set(['61904','61905'])
-export const isRodPort=(design,port)=>Boolean(linearActuators[design]&&port?.start?.[2]>=170&&port.gender==='F')
+export const isRodPort=(design,port)=>Boolean(linearActuators[design]&&port?.start?.[2]>=(design.startsWith('40918')?250:170)&&port.gender==='F')
 export const validActuatorExtension=(design,value)=>typeof design==='string'&&!!linearActuators[design]&&Number.isFinite(value)&&value>=0&&value<=linearActuators[design].stroke
 export const validActuatorPhase=(design,value)=>typeof design==='string'&&!!linearActuators[design]&&Number.isFinite(value)&&value>=0&&value<2*Math.PI
 export function currentActuatorSpec(part){

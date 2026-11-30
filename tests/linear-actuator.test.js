@@ -12,9 +12,9 @@ const part=(id,design,position=[0,0,0])=>({id,design,position,rotation:[0,0,0,1]
 test('large actuator stroke is 5 studs with reverse direction and travel stops',()=>{
  for(const id of Object.keys(linearActuators)){
   const spec=linearActuators[id],direction=spec.initial?-1:1
-  assert.ok(Math.abs(actuatorTravel(id,direction*26*Math.PI).displacement-direction*50)<1e-8)
+  assert.ok(Math.abs(actuatorTravel(id,direction*spec.turns*Math.PI).displacement-direction*spec.stroke/2)<1e-8)
   const end=actuatorTravel(id,direction*100*Math.PI)
-  assert.equal(end.extension,spec.initial?0:100)
+  assert.equal(end.extension,spec.initial?0:spec.stroke)
   assert.equal(end.atLimit,true)
  }
 })

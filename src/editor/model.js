@@ -74,6 +74,31 @@ export function createAssembly(parts, links, { belts } = {}) {
     const b = byId.get(link?.socket?.part)
     if (a && b && link.placement) connectPlaced(assembly, a, b, link, true)
   }
+  // Restore exact-pose joints omitted by older builds. No movement of parts.
+  for(const part of parts.filter(p=>linearActuators[p.design])){
+    if(assembly.connections.some(c=>c.shaft.part===part.id&&c.shaft.port==='actuator-housing-seat'))continue
+    const mounts=parts.filter(p=>['61904','61905'].includes(p.design)&&
+      p.position.every((v,i)=>Math.abs(v-part.position[i])<.01)&&
+      Math.abs(new Quaternion().fromArray(p.rotation).normalize().dot(new Quaternion().fromArray(part.rotation).normalize()))>1-1e-8&&Boolean(p.mirrored)===Boolean(part.mirrored))
+    if(mounts.length===1)connectPlaced(assembly,part,mounts[0],{shaft:{part:part.id,port:'actuator-housing-seat'},socket:{part:mounts[0].id,port:'actuator-bracket-seat'}})
+  }
+  for(const gear of parts.filter(p=>p.design==='87407')){
+    if(assembly.connections.some(c=>c.socket.part===gear.id&&c.socket.port==='shadow-7ccedb2d1ec6'))continue
+    const socket={part:gear.id,port:'shadow-7ccedb2d1ec6'},female=assembly.port(gear.id,socket.port)
+    if(!female)continue
+    const candidates=[]
+    for(const shaftPart of parts){
+      if(shaftPart===gear||Math.hypot(...shaftPart.position.map((v,i)=>v-gear.position[i]))>120)continue
+      for(const male of portsFor(shaftPart.design)){
+        if(male.legacy||!connectionMode(male,female))continue
+        const shaft={part:shaftPart.id,port:male.id},measured=retainedPlacement(shaftPart,male,gear,female)
+        if(!measured)continue
+        const valid=female.openings.some(side=>assembly.previewInsertion(shaft,socket,{...measured.placement,side},{world:measured.world,seated:true}).ok)
+        if(valid)candidates.push({shaft,shaftPart})
+      }
+    }
+    if(candidates.length===1)connectPlaced(assembly,candidates[0].shaftPart,gear,{shaft:candidates[0].shaft,socket})
+  }
   assembly.belts = assembleBelts(byId, belts)
   return assembly
 }
