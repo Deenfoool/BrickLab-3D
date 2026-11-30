@@ -108,7 +108,7 @@ export function proposePinRepairs(parts,links,belts,fixed,hidden=new Set()) {
 // Correct ordinary stud/axle joints without changing the saved degree of
 // freedom. Prefer moving the less-connected part; never move both sides of
 // one constraint in the same pass. All incident links must be understood.
-export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set()){
+export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set(),{mixed=false}={}){
   const byId=new Map(parts.map(p=>[p.id,p])),order=new Map(parts.map((p,i)=>[p.id,i]))
   const incident=new Map(),protectedIds=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
   for(const l of links)for(const id of [l.shaft.part,l.socket.part]){
@@ -130,7 +130,7 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
       const male=portsFor(shaft.design).find(p=>p.id===link.shaft.port)
       const female=portsFor(socket.design).find(p=>p.id===link.socket.port)
       const saved=link.placement
-      if(!ordinary(male,female)||!saved||!Number.isFinite(saved.offset)||
+      if(!(ordinary(male,female)||(mixed&&isPin(male,female)))||!saved||!Number.isFinite(saved.offset)||
         ![1,-1].includes(saved.direction)||!female.openings.includes(saved.side))break
       const before=portResidual(shaft,male,socket,female,saved)
       const roll=connectorRoll(shaft,male,socket,female)
@@ -140,7 +140,7 @@ export function proposeOrdinaryRepairs(parts,links,belts,fixed,hidden=new Set())
       const mode=connectionMode(male,female)
       // The exact face is defined by the System connector. Ordinary axles
       // retain their actual depth when sliding; bush joints retain saved depth.
-      const offset=ordinaryStud(male,female)?
+      const offset=isPin(male,female)?nominalPinSeat(male,female,saved.direction,saved.side,before.offset)??saved.offset:ordinaryStud(male,female)?
         (saved.side==='start'?0:portLength(female)):mode.translation?before.offset:saved.offset
       if(Math.abs(offset-before.offset)>.25)break
       const fit=evaluateInsertion(male,female,{...saved,offset,roll},{seated:true})
