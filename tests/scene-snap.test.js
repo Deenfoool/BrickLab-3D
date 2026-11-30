@@ -167,7 +167,7 @@ test('scene snap repairs a saved single-joint pin seat and respects locked pins'
   assert.equal(locked.parts[1],displaced)
 })
 
-const {auditPrecision, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
+const {auditPrecision, connectionKey, independentContactCount, precisionSamePose, portResidual, proposePinRepairs} =
   await import('../src/editor/precision.js')
 
 function pinFrame(){
