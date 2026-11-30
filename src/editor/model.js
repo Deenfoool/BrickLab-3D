@@ -2,7 +2,7 @@ import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/trea
 import { Quaternion, Vector3 } from 'three'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=linear-actuator-2'
-import { rotationalDrive } from '../mechanics/rotation.js?v=belt-drive'
+import { rotationalDrive } from '../mechanics/rotation.js?v=volvo-actuator-xl-1'
 import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=belt-drive'
 import { cardanCoupling } from '../mechanics/cardan.js'
@@ -59,7 +59,7 @@ export function loadParts(document, models) {
   return records
 }
 
-export function createAssembly(parts, links, { belts } = {}) {
+export function createAssembly(parts, links, { belts,repairLegacyActuators=false } = {}) {
   const catalog = Object.create(null)
   const assembly = new Assembly(catalog)
   const byId = new Map(parts.map(part => [part.id, part]))
@@ -74,7 +74,8 @@ export function createAssembly(parts, links, { belts } = {}) {
     const b = byId.get(link?.socket?.part)
     if (a && b && link.placement) connectPlaced(assembly, a, b, link, true)
   }
-  // Restore exact-pose joints omitted by older builds. No movement of parts.
+  // Restore exact-pose joints only when explicitly importing an old project.
+  if(repairLegacyActuators){
   for(const part of parts.filter(p=>linearActuators[p.design])){
     if(assembly.connections.some(c=>c.shaft.part===part.id&&c.shaft.port==='actuator-housing-seat'))continue
     const mounts=parts.filter(p=>['61904','61905'].includes(p.design)&&
@@ -98,6 +99,7 @@ export function createAssembly(parts, links, { belts } = {}) {
       }
     }
     if(candidates.length===1)connectPlaced(assembly,candidates[0].shaftPart,gear,{shaft:candidates[0].shaft,socket})
+  }
   }
   assembly.belts = assembleBelts(byId, belts)
   return assembly

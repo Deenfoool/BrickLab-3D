@@ -67,3 +67,40 @@ test('actual XL LDraw pack yields independently movable housing and rod geometry
   }
  }finally{globalThis.fetch=old}
 })
+
+test('legacy Volvo support bracket and 20T idler recover exact missing seats only on import',()=>{
+ const q=Math.SQRT1_2
+ const a=part('a','40918-f2',[287.64270,202.93208,346.83421],[0,0,1,0])
+ const bracket=part('bracket','61904',a.position,a.rotation)
+ const axle=part('axle','15462',[288.11318,202.93208,296.83421],[1,0,0,0])
+ const idler=part('idler','87407',[307.72025,202.93208,296.83421],[q,0,q,0])
+ const parts=[a,bracket,axle,idler]
+ const recovered=createAssembly(parts,[],{repairLegacyActuators:true})
+ assert.ok(recovered.connections.some(c=>c.shaft.part==='a'&&c.socket.part==='bracket'&&c.shaft.port==='actuator-housing-seat'))
+ assert.ok(recovered.connections.some(c=>c.shaft.part==='axle'&&c.socket.part==='idler'))
+ assert.equal(createAssembly(parts,[]).connections.length,0)
+})
+test('input drive passes through the two bevel meshes to XL rod',async()=>{
+ const {connectAligned}=await import('../src/editor/model.js')
+ const {joinedPose}=await import('../src/editor/placement.js')
+ const {evaluateInsertion}=await import('../src/mechanics/axial.js')
+ const q=Math.SQRT1_2
+ const a=part('a','40918-f2',[287.64270,202.93208,346.83421],[0,0,1,0])
+ const bracket=part('bracket','61904',a.position,a.rotation)
+ const input=part('input','4519',[287.64270,202.93208,336.83421],[q,0,-q,0])
+ const outputGear=part('outputGear','6589',[287.64270,202.93208,323.83421],[-1,0,0,0])
+ const sourceGear=part('sourceGear','6589',[288.79552,202.81426,269.83421],[0,0,q,-q])
+ const idler=part('idler','87407',[307.72025,202.93208,296.83421],[q,0,q,0])
+ const axle=part('axle','15462',[288.11318,202.93208,296.83421],[1,0,0,0])
+ const driver=part('driver','99008',[288.79552,202.81426,246.86888],[-q,0,-q,0])
+ const parts=[a,bracket,input,outputGear,sourceGear,idler,axle,driver]
+ const assembly=createAssembly(parts,[],{repairLegacyActuators:true})
+ connectAligned(assembly,[input],[a,bracket,outputGear])
+ connectAligned(assembly,[driver],[sourceGear])
+ const motion=rotationMotion('driver',parts,assembly)
+ assert.ok(motion?.ok,JSON.stringify(motion));assert.equal(motion.kind,'actuator')
+ assert.equal(motion.meshes.length,2)
+ const end=motion.range.find(n=>Math.abs(n)>1)
+ const poses=rotationPoses(parts,motion,end*Math.PI/180)
+ assert.ok(Math.abs(poses.find(p=>p.id==='a').previewActuatorRod+160)<1e-6)
+})

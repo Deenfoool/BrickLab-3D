@@ -4,7 +4,7 @@ import { connectorEnvelope } from './snap.js?v=linear-actuator-1'
 import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=linear-actuator-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-1'
-import { evaluateGearMesh } from '../mechanics/gears.js'
+import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import { movePose } from '../mechanics/linkage.js'
 
 const maxMove = 4

@@ -145,6 +145,8 @@ export function commerceStore(scope){
   async claimCommerceRefunds(environment){return scope('',tx=>tx`select id,payment_id as "paymentId",amount_kopecks as "amountKopecks",provider_refund_id as "refundId" from bricklab.commerce_claim_refunds(${environment})`)},
   async commerceAdminDayTotals(uid,environment){return scope(uid,async tx=>{const [r]=await tx`select * from bricklab.commerce_admin_day_totals(${environment})`;return r})},
   async registerCommerceReceipt(uid,id,url){return scope(uid,async tx=>{const [r]=await tx`select bricklab.commerce_register_receipt(${id}::uuid,${url}) as ok`;return r.ok})},
+  async claimCommerceCustomerMail(){return scope('',tx=>tx`select * from bricklab.commerce_claim_customer_mail()`)},
+  async ackCommerceCustomerMail(id){return scope('',async tx=>{const [r]=await tx`select bricklab.commerce_ack_customer_mail(${id}::bigint) as ok`;return r.ok})},
   async claimCommerceReceiptDeliveries(){return scope('',tx=>tx`select * from bricklab.commerce_claim_receipt_deliveries()`)},
   async ackCommerceReceiptDelivery(id,url){return scope('',async tx=>{const [r]=await tx`select bricklab.commerce_ack_receipt_delivery(${id}::uuid,${url}) as ok`;return r.ok})},
   async commerceAdminRecoveryOrder(uid,id,environment){return scope(uid,async tx=>{const [r]=await tx`select id,payment_id as "paymentId",amount_kopecks as "amountKopecks",status from bricklab.commerce_admin_recovery_order(${id}::uuid,${environment})`;return r})},

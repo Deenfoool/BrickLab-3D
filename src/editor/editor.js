@@ -1,7 +1,7 @@
 import { loadPartIndex, enrichInventory, normalizeDocumentDesigns } from '../catalog/part-resolver.js?v=catalog-engine-1'
-import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=instruction-artwork-v5'
-import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=instruction-artwork-v5'
-import { mountSetPalette } from '../sets/palette.js?v=catalog-engine-1'
+import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=recognition-v9.3'
+import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=recognition-recovery-1'
+import { mountSetPalette } from '../sets/palette.js?v=recognition-v9'
 import { inspectSetPart } from '../sets/inspect.js'
 import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
@@ -12,15 +12,15 @@ import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js'
 import { Plane, Quaternion, Vector3 } from 'three'
 import { commitActuatorPose } from '../mechanics/actuators.js'
-import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
-import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=linear-actuator-2'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=linear-actuator-2'
+import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=volvo-actuator-xl-1'
+import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=volvo-actuator-xl-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=volvo-actuator-xl-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
-import { nearestDetent } from '../mechanics/axial.js?v=linear-actuator-2'
-import { nearbyConnections, translationSnaps } from './snap.js?v=linear-actuator-2'
-import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=linear-actuator-2'
+import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
+import { nearbyConnections, translationSnaps } from './snap.js?v=volvo-actuator-xl-1'
+import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=linear-actuator-2'
+import { createScene } from './scene.js?v=volvo-actuator-xl-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=live-polish-1'
@@ -35,7 +35,7 @@ import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
 import { beltTravel, promoteLegacyBelts } from '../mechanics/belts.js?v=belt-drive'
 import { componentBundle, expandComponents } from './components.js?v=belt-drive'
-import { editorLabels } from './labels.js?v=linear-actuator-2'
+import { editorLabels } from './labels.js?v=volvo-actuator-xl-1'
 import { readPreference, writePreference } from '../menu/preferences.js?v=full-settings'
 import { mountTutorial, showEditorTip } from './tutorial.js?v=academy-1'
 
@@ -279,10 +279,11 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
   let findSetPart
   let setPalette
-  mountInstructions(el('panelLayer'), buildingSet, { language, signal, firstPage, pdf,
+  const instructionUI=mountInstructions(el('panelLayer'), buildingSet, { language, signal, firstPage, pdf,
     change(value) { buildingSet = value; persist() },
     findPart: (...ids) => findSetPart?.(...ids),
     describePart: (partNum, colorId) => setPalette?.describe(partNum, colorId),
+    readInventoryUsage:()=>setPalette?.inventoryUsage()??[],
   })
   mountFloatingPanels(el('panelLayer'), t, signal)
   let collaborationUI
@@ -307,10 +308,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
   const layers = readSceneLayers(source.sceneLayers, new Set([...shown, ...hiddenIds]))
   let state = { parts: visibleParts, layers, belts: beltRecords.filter(record => !hasHiddenEndpoint(record)),
     links: source.connections.filter(link => shown.has(link?.shaft?.part) && shown.has(link?.socket?.part)) }
-  let assembly = createAssembly(state.parts, state.links, { belts: state.belts })
+  let assembly = createAssembly(state.parts, state.links, { belts: state.belts, repairLegacyActuators:true })
   state.belts = assembly.belts.map(({ record }) => record)
   const discardedBelts = beltRecords.length - state.belts.length - hiddenBelts.length
-  const discardedLinks = source.connections.length - assembly.connections.length - unknownLinks.length
   const connectionKey=link=>JSON.stringify([link?.shaft?.part,link?.shaft?.port,link?.socket?.part,link?.socket?.port])
   const acceptedKeys=new Map(),unavailableLinks=new Set(unknownLinks)
   for(const link of assembly.connections){const k=connectionKey(link);acceptedKeys.set(k,(acceptedKeys.get(k)??0)+1)}
@@ -321,6 +321,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(count)acceptedKeys.set(k,count-1)
     else initialIssues.push({kind:'connection',a:link?.shaft?.part,b:link?.socket?.part,portA:link?.shaft?.port,portB:link?.socket?.port})
   }
+  const discardedLinks=initialIssues.length
   const acceptedBeltIds=new Map()
   for(const record of state.belts)acceptedBeltIds.set(record.id,(acceptedBeltIds.get(record.id)??0)+1)
   for(const record of beltRecords){
@@ -615,7 +616,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     render()
     try {
       const [{ createPhysicalAssembly }, { loadRapier }] = await Promise.all([
-        import('../mechanics/physical-assembly.js?v=linear-actuator-2'), import('../mechanics/physics-world.js'),
+        import('../mechanics/physical-assembly.js?v=volvo-actuator-xl-1'), import('../mechanics/physics-world.js'),
       ])
       const rapier = await loadRapier()
       if (signal.aborted || clutchTest !== test) return
@@ -909,6 +910,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     const mechanicalChange = geometryChanged || state.links !== next.links || state.belts !== next.belts
     state = next
     setPalette?.update([...state.parts, ...hiddenParts])
+    instructionUI?.refreshInventory()
     if (mechanicalChange) {
       assembly = createAssembly(state.parts, state.links, { belts: state.belts })
       state.belts = assembly.belts.map(({ record }) => record)
@@ -1364,7 +1366,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { snapScene } = await import('./scene-snap.js?v=linear-actuator-2')
+      const { snapScene } = await import('./scene-snap.js?v=volvo-actuator-xl-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()

@@ -3,16 +3,16 @@ import {workshopRoute} from './profile-route.js'
 import { sessionDiagnostics } from '../feedback/diagnostics.js?v=bug-report-v1'
 import { mountBugReport } from '../feedback/dialog.js?v=events-1'
 import { safeImage } from '../sets/data.js?v=catalog-engine-1'
-import { editorLabels } from '../editor/labels.js?v=linear-actuator-2'
-import { locales } from './locale.js?v=compact-nav-1'
+import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
+import { locales } from './locale.js?v=seo-discovery-3'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=linear-actuator-2'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=volvo-actuator-xl-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=brand-plus-1'
+import { createCloudAccount } from './account.js?v=seo-discovery-3'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=full-settings'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
@@ -57,6 +57,9 @@ let editorSession
 let librarySession
 let storeSession
 let hubSession,hubSearch,hubSearchLanguage,pendingLibraryQuery='',pendingSetQuery=''
+const discoveryQuery=new URLSearchParams(location.search)
+if(location.hash==='#sets'&&/^\d{3,7}-\d{1,2}$/.test(discoveryQuery.get('set')??''))pendingSetQuery=discoveryQuery.get('set')
+if(location.hash==='#library'&&/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/.test(discoveryQuery.get('part')??''))pendingLibraryQuery=discoveryQuery.get('part')
 let homePreviewSession
 let projectPreviewSession
 let projectPreviewObserver
@@ -423,7 +426,7 @@ function homeInstruction(project, signal, emptyModelArt) {
   const preview = byId('home-instruction-art')
   preview.replaceChildren(icon('book'))
   if (!book?.url) return
-  import('../sets/instruction-sources.js?v=browser-recognition').then(({ instructionPagePreview }) => {
+  import('../sets/instruction-sources.js?v=ducati-instructions-1').then(({ instructionPagePreview }) => {
     if (signal.aborted) return
     const image = instructionPagePreview(set.number, book.url, page)?.image
     if (image) {
@@ -616,7 +619,7 @@ async function openSets() {
   const root = byId('sets-panel')
   root.textContent = strings().loadingLibrary
   try {
-    const { mountSetCatalog } = await import('../sets/catalog.js?v=linear-actuator-2')
+    const { mountSetCatalog } = await import('../sets/catalog.js?v=technic-only-1')
     if (controller.signal.aborted) return
     let initialQuery=pendingSetQuery;pendingSetQuery=''
     try{const target=sessionStorage.getItem('bricklab-instruction-return');if(/^\d{3,7}-\d{1,2}$/.test(target??'')){initialQuery=target;sessionStorage.removeItem('bricklab-instruction-return')}}catch{}
@@ -704,7 +707,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=linear-actuator-2')
+    const { mountEditor } = await import('../editor/editor.js?v=volvo-actuator-xl-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {

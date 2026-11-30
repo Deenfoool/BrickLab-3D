@@ -127,7 +127,11 @@ test('set catalog loads one page at a time and preserves the API continuation an
           calls.length === 1
             ? 'https://bricklab.example/api/rebrickable/lego/sets/?search=technic&page=2'
             : null,
-        results: [{ set_num: `${calls.length}-1`, name: 'Set', year: 2025 }],
+        results: [
+          { set_num: `${calls.length}-1`, name: 'Set', year: 2025, theme_id: 1 },
+          { set_num: 'non-technic-1', name: 'City', year: 2025, theme_id: 52 },
+          { set_num: 'unknown-1', name: 'Unknown', year: 2025 },
+        ],
       }),
     }
   }
@@ -137,12 +141,16 @@ test('set catalog loads one page at a time and preserves the API continuation an
     assert.equal(calls.length, 1)
     assert.equal(calls[0].url.searchParams.get('page_size'), '24')
     assert.equal(calls[0].url.searchParams.get('search'), 'technic')
+    assert.equal(calls[0].url.searchParams.get('theme_id'), '1')
+    assert.deepEqual(first.items.map(item => item.number), ['1-1'])
     assert.equal(calls[0].options.signal, controller.signal)
     const second = await loadSetPage('technic', controller.signal, first.next)
     assert.equal(calls.length, 2)
     assert.equal(calls[1].url.searchParams.get('page'), '2')
+    assert.equal(calls[1].url.searchParams.get('theme_id'), '1')
+    assert.equal(calls[1].options.signal, controller.signal)
     assert.equal(second.next, null)
-    assert.equal(second.items[0].number, '2-1')
+    assert.deepEqual(second.items.map(item => item.number), ['2-1'])
     assert.ok(Array.isArray(await searchSets('technic', controller.signal)))
     await assert.rejects(
       loadSetPage('', controller.signal, 'https://example.com/parts/'),

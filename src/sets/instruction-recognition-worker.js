@@ -1,6 +1,11 @@
+import {CLEAN_SIZE,cleanComponent,prepareCleanReferences,cleanMatch} from './instruction-clean-match.js?v=recognition-v9.3'
+import {candidateWindow} from './instruction-inventory-search.js?v=recognition-recovery-1'
+import {stepForCallout,repeatedArtwork} from './instruction-study.js?v=recognition-v9'
+import {rankModels,prepareModelReferences} from './instruction-model-match.js?v=recognition-v8'
 // Page text locates the callouts. Compare the composited part artwork with
 // labeled drawings from the illustrated inventory of the same set.
-const quantity = /^[1-9]\d{0,2}[x×]$/i
+import {isQuantity} from './instruction-text.js?v=smart-highlight-1'
+const quantity = {test:isQuantity}
 const element = /^\d{6,8}$/
 const size = 24
 const widthOf = box => box[2] - box[0]
@@ -11,13 +16,16 @@ const overlaps = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > .5 &&
 function anchors(captions, images, inventory) {
   const matches = []
   for (const [i, caption] of captions.entries()) {
+    const window=candidateWindow(caption,inventory)
     for (const [j, box] of images.entries()) {
       const dx = Math.abs(caption.box[0] - box[0]), dy = caption.box[1] - box[3]
       // Some PDFs paint a caption as an image and place searchable text over it.
       if (dy < 0 && heightOf(box) <= heightOf(caption.box) + 2 &&
           widthOf(box) <= widthOf(caption.box) + 3) continue
-      if (dx <= 5 && dy >= -4 && dy <= (inventory ? 20 : 5)) {
+      if (dx <= window.left && dy >= -window.overlap && dy <= window.above) {
         matches.push({ i, j, score: dx * 2 + Math.abs(dy) })
+      } else if (Math.abs((caption.box[0]+caption.box[2]-box[0]-box[2])/2)<=window.center && dy>=-window.overlap && dy<=window.above) {
+        matches.push({i,j,score:8+Math.abs(dy)+Math.abs((caption.box[0]+caption.box[2]-box[0]-box[2])/2)})
       }
     }
   }
@@ -46,27 +54,35 @@ function anchors(captions, images, inventory) {
         box[0] = Math.min(box[0], fragment[0])
         box[1] = Math.min(box[1], fragment[1])
         box[2] = Math.max(box[2], fragment[2])
+        box[3] = Math.max(box[3], fragment[3])
       }
     }
     return { caption: captions[i], box, embedded: true }
   })
 }
 
-function inventoryCaptions(elements, quantities) {
-  return elements.map(element => {
-    const [x, y] = element.box
-    let closest, distance = Infinity
-    for (const quantity of quantities) {
-      const dx = Math.abs(quantity.box[0] - x), dy = y - quantity.box[1]
-      if (dx > 3 || dy < 3 || dy > 15 || quantity.box[3] > y + 2) continue
-      const score = dx * 2 + dy
-      if (score < distance) {
-        closest = quantity
-        distance = score
-      }
-    }
-    return closest ? { ...element, box: closest.box } : element
-  })
+export function inventoryCaptions(elements,quantities){
+ const pairs=[]
+ for(const [i,element] of elements.entries())for(const [j,quantity] of quantities.entries()){
+  const [x,y]=element.box,dx=Math.abs(quantity.box[0]-x),dy=y-quantity.box[1]
+  if(dx>3||dy<3||dy>15||quantity.box[3]>y+2)continue
+  pairs.push({i,j,score:dx*2+dy})
+ }
+ const used=new Set(),assigned=new Map(),best=new Map(),ambiguous=new Set()
+ for(const pair of pairs.sort((a,b)=>a.score-b.score)){
+  if(!best.has(pair.j))best.set(pair.j,pair)
+  else if(pair.score-best.get(pair.j).score<1.5)ambiguous.add(pair.j)
+ }
+ for(const {i,j} of [...best.values()].sort((a,b)=>a.score-b.score)){
+  if(ambiguous.has(j)||used.has(j)||assigned.has(i))continue
+  used.add(j);assigned.set(i,j)
+ }
+ return elements.map((element,i)=>{
+  const j=assigned.get(i)
+  if(j===undefined)return element
+  const closest=quantities[j]
+  return {...element,box:closest.box,quantity:Number.parseInt(closest.text,10),quantityToken:closest}
+ })
 }
 
 function assignBadges(candidates, badges) {
@@ -128,8 +144,8 @@ function scanArt(captions, words, raster, inventory) {
   const boxes = new Map()
   for (const { box } of captions) {
     const [x, y] = box
-    const margin = inventory ? 18 : 8
-    const area = pixelBox([x - 6, y - 70, x + 100, y + 2], raster)
+    const window=candidateWindow({box},inventory),margin=window.above
+    const area = pixelBox([x - Math.max(12,window.left*2), y - 85, x + 120, y + 3], raster)
     const [left, top, right, bottom] = area
     const width = widthOf(area), height = heightOf(area)
     if (width < 2 || height < 2) continue
@@ -175,7 +191,7 @@ function scanArt(captions, words, raster, inventory) {
         (left + x1 + 1) / raster.x, (top + y1 + 1) / raster.y]
       const dy = y - drawing[3]
       if (x0 && y0 && x1 < width - 1 && tail >= 14 && widthOf(drawing) >= 5 &&
-          heightOf(drawing) >= 3 && Math.abs(x - drawing[0]) <= 5 && dy >= -2 && dy <= margin) {
+          heightOf(drawing) >= 3 && (Math.abs(x-drawing[0])<=window.left||Math.abs((box[0]+box[2]-drawing[0]-drawing[2])/2)<=window.center) && dy >= -window.overlap && dy <= margin) {
         boxes.set(drawing.map(Math.round).join('/'), drawing)
       }
     }
@@ -209,7 +225,7 @@ function largestDrawing(pixels, width, height) {
   return largest
 }
 
-function feature(raster, box, neighbors) {
+function feature(raster, box, neighbors, annotations=[]) {
   const area = pixelBox([box[0] - .75, box[1] - .75, box[2] + .75, box[3] + .2], raster)
   const [left, top, right, bottom] = area
   if (right - left < 2 || bottom - top < 2) return
@@ -244,6 +260,27 @@ function feature(raster, box, neighbors) {
   const w = x1 - x0 + 1, h = y1 - y0 + 1
   thumb.drawImage(image, x0, y0, w, h, 0, 0, size, size)
   const sample = { pixels: thumb.getImageData(0, 0, size, size).data, aspect: Math.log(w / h) }
+  // Preserve the original crop as independent evidence. Clean a separate view.
+  const cleaned=ctx.createImageData(width,height)
+  cleaned.data.set(pixels.data)
+  for(const annotation of annotations){
+    const [a,b,c,d]=pixelBox(annotation,raster)
+    const l=Math.max(left,a-1),t=Math.max(top,b-1),r=Math.min(right,c+1),bt=Math.min(bottom,d+1)
+    if(r<=l||bt<=t||(r-l)*(bt-t)>.32*width*height)continue
+    for(let y=t;y<bt;y++)cleaned.data.fill(0,((y-top)*width+l-left)*4,((y-top)*width+r-left)*4)
+  }
+  const clean=cleanComponent(cleaned.data,width,height)
+  if(clean){
+    cleaned.data.set(clean.pixels);ctx.putImageData(cleaned,0,0)
+    const view=new OffscreenCanvas(CLEAN_SIZE,CLEAN_SIZE).getContext('2d')
+    const [a,b,c,d]=clean.box
+    view.fillStyle='white';view.fillRect(0,0,CLEAN_SIZE,CLEAN_SIZE)
+    view.imageSmoothingQuality='high'
+    // Slight common blur reduces differences in printed inventory resolution.
+    view.filter='blur(0.65px)';view.drawImage(image,a,b,c-a,d-b,0,0,CLEAN_SIZE,CLEAN_SIZE)
+    view.filter='none'
+    sample.clean={pixels:view.getImageData(0,0,CLEAN_SIZE,CLEAN_SIZE).data,aspect:Math.log((c-a)/(d-b))}
+  }
   const component = largestDrawing(pixels.data, width, height)
   if (component.length < count * .5 || component.length >= count * .995) return sample
   const isolated = ctx.createImageData(width, height)
@@ -264,21 +301,21 @@ function feature(raster, box, neighbors) {
 function extract({ bitmap, geometry, labels, inventory }) {
   const surface = new OffscreenCanvas(bitmap.width, bitmap.height)
   const ctx = surface.getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close()
+  try{ctx.drawImage(bitmap,0,0)}finally{bitmap.close()}
   const pixels = ctx.getImageData(0, 0, surface.width, surface.height)
   const { width, height, words } = geometry
   const raster = { data: pixels.data, width: surface.width, height: surface.height,
     x: surface.width / width, y: surface.height / height }
-  const elements = words.filter(({ text }) => element.test(text) && Object.hasOwn(labels,text))
-  const quantities = words.filter(({ text }) => quantity.test(text))
+  const elements = words.filter(({ text }) => element.test(text) && Object.hasOwn(labels,text)).slice(0,300)
+  const quantities = words.filter(({ text }) => quantity.test(text)).slice(0,300)
   const labeled = inventoryCaptions(elements, quantities)
   const inventoryPage = labeled.filter((entry, i) => entry !== elements[i]).length >= 2
   const readInventory = inventory || inventoryPage
-  const captions = readInventory ? labeled : quantities
+  const paired=new Set(labeled.map(c=>c.quantityToken).filter(Boolean))
+  const captions=readInventory?labeled:[...labeled,...quantities.filter(q=>!paired.has(q))]
   if (inventory && !labeled.length) return []
   const images = geometry.images.filter(box => widthOf(box) >= 5 && heightOf(box) >= 3 &&
-    widthOf(box) < .45 * width && heightOf(box) < .35 * height)
+    widthOf(box) < .45 * width && heightOf(box) < .35 * height).slice(0,4000)
   const candidates = anchors(captions, images, readInventory)
   const assigned = new Set(candidates.map(candidate => candidate.caption))
   if (assigned.size < captions.length) {
@@ -287,18 +324,23 @@ function extract({ bitmap, geometry, labels, inventory }) {
     candidates.push(...anchors(missing, fallback, readInventory).map(part => ({ ...part, embedded: false })))
   }
   assignBadges(candidates, geometry.badges ?? [])
-  return candidates.flatMap(({ box, caption, embedded, badge }) => {
+  const output=candidates.flatMap(({ box, caption, embedded, badge }) => {
     const neighbors = candidates.map(part => part.box).filter(other => other !== box &&
       widthOf(other) * heightOf(other) < .65 * widthOf(box) * heightOf(box) && overlaps(other, box))
-    const sample = feature(raster, box, neighbors)
-    if (!sample && (inventory || !readInventory)) return []
-    const item = readInventory ? [...(labels[caption.text] ?? [null, null]), caption.text] : undefined
+    const sample = feature(raster, box, neighbors,[...words.map(w=>w.box),...(geometry.badges??[]).map(b=>b.box)])
+    if(!sample&&inventory)return []
+    const item = Object.hasOwn(labels,caption.text) ? [...labels[caption.text],caption.text] : undefined
     if (inventory) return [{ ...sample, item, embedded, badge }]
     const coordinates = [box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5]
     const [x, y, right, bottom] = coordinates.map((value, index) =>
       Math.max(0, Math.min(10000, Math.round(value * 10000 / (index % 2 ? height : width)))))
-    return [{ ...sample, item, embedded, badge, region: [x, y, right - x, bottom - y] }]
+    if(right<=x||bottom<=y)return []
+    const region=[x,y,right-x,bottom-y]
+    const count=quantity.test(caption.text)?Number.parseInt(caption.text,10):caption.quantity??null
+    return [{ ...sample, item, embedded, badge, region,quantity:count,kind:readInventory?'inventory':'callout',step:readInventory?null:stepForCallout(region,geometry.stepLabels??[]) }]
   })
+  if(!inventory){const boxes=output.map(s=>s.region);for(const sample of output)if(sample.kind==='callout')sample.repeat=repeatedArtwork(sample.region,geometry.imageObjects??[],boxes)}
+  return output
 }
 
 function pixelDistance(a, b) {
@@ -309,6 +351,15 @@ function pixelDistance(a, b) {
   return delta / (size * size * 3 * 255)
 }
 
+function silhouetteDifference(a,b){
+ let overlap=0,union=0
+ for(let i=0;i<a.length;i+=4){
+  const aa=Math.min(a[i],a[i+1],a[i+2])<215,bb=Math.min(b[i],b[i+1],b[i+2])<215
+  if(aa||bb)union++
+  if(aa&&bb)overlap++
+ }
+ return union?1-overlap/union:1
+}
 function shiftedViews(pixels) {
   const views = []
   for (let dy = -1; dy <= 1; dy++) {
@@ -329,7 +380,7 @@ function shiftedViews(pixels) {
 function bestByItem(scores) {
   const items = new Map()
   for (const result of scores.sort((a, b) => a.score - b.score)) {
-    const key = result.reference.item.join('/')
+    const key = result.reference.item.slice(0,2).join('/')
     if (!items.has(key)) items.set(key, result)
   }
   return [...items.values()]
@@ -354,7 +405,8 @@ function badgeMatch(scores, sample) {
       (!second || second.score - first.score >= .022)) return first.reference.item
 }
 
-function rank({ samples, templates }) {
+export function rank({ samples, templates }) {
+  const cleanReferences=prepareCleanReferences(templates)
   return samples.flatMap(sample => {
     if (sample.item?.[0]) return [[...sample.region, ...sample.item]]
     if(!sample.pixels)return []
@@ -365,6 +417,7 @@ function rank({ samples, templates }) {
       if (aspect > .17) continue
       scores.push({ reference, aspect, score: aspect + pixelDistance(sample.pixels, reference.pixels) })
     }
+    const rawScores=scores.map(s=>({...s}))
     let item = badgeMatch(scores, sample) ?? confident(scores, sample)
     if (!item && sample.embedded && scores.some(({ score }) => score <= .13)) {
       const views = shiftedViews(sample.pixels)
@@ -385,14 +438,25 @@ function rank({ samples, templates }) {
       const [first, second] = bestByItem(scores)
       if (first?.score <= .065 && (second?.score ?? Infinity) - first.score >= .035) item = first.reference.item
     }
-    return item ? [[...sample.region, ...item]] : []
+    // A legacy match must pass the original shape veto. Only then try the
+    // independent cleaned-view consensus if the ordinary ranking abstains.
+    if(item){
+      const references=templates.filter(t=>t.item?.[0]===item[0]&&String(t.item?.[1])===String(item[1])&&t.pixels)
+      if(references.length&&!references.some(t=>silhouetteDifference(sample.pixels,t.pixels)<=.48||silhouetteDifference((sample.drawing??sample).pixels,(t.drawing??t).pixels)<=.48))item=undefined
+    }
+    if(!item)item=cleanMatch(sample,cleanReferences,rawScores)
+    if(!item)return []
+    const ids=new Set(templates.filter(t=>t.item?.[0]===item[0]&&t.item?.[1]===item[1]).map(t=>t.item[2]).filter(Boolean))
+    return [[...sample.region,...(ids.size>1?item.slice(0,2):item)]]
   })
 }
 
-self.onmessage = ({ data }) => {
+let modelViews=[]
+if(typeof self!=='undefined'&&typeof self.postMessage==='function')self.onmessage = ({ data }) => {
   const { id, action, input } = data
   try {
-    self.postMessage({ id, value: action === 'extract' ? extract(input) : rank(input) })
+    if(action==='model-references'){modelViews=prepareModelReferences(input.references);self.postMessage({id,value:true});return}
+    self.postMessage({ id, value: action === 'extract' ? extract(input) : action==='rank-models'?rankModels({...input,prepared:modelViews}):rank(input) })
   } catch (error) {
     self.postMessage({ id, error: error.message })
   }

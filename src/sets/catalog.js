@@ -1,13 +1,14 @@
 import themes from '../../catalog/sets/themes.json' with { type: 'json' }
-import { mountSetFilters } from './filter-panel.js'
+import { mountSetFilters } from './filter-panel.js?v=technic-only-1'
+import { instructionSets, matchesInstructionTheme } from './instruction-theme.js'
 import { filterSetItems } from './filters.js'
 import {
   initRebrickable,
   hasRebrickable,
   loadSetPage,
   importSet,
-} from './rebrickable.js?v=browser-recognition'
-import { safeImage, validateSet } from './data.js?v=browser-recognition'
+} from './rebrickable.js?v=technic-only-1'
+import { safeImage, validateSet, normalizeSetBooks } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks, indexedBooks,
   instructionSources,
@@ -19,7 +20,7 @@ const storageKey = 'bricklab.sets.v1'
 export const setStrings = (language) =>
   language === 'ru'
     ? {
-        search: 'Номер или название набора',
+        search: 'Номер или название набора LEGO Technic',
         connect: 'Подключить Rebrickable',
         disconnect: 'Отключить',
         key: 'API-ключ Rebrickable',
@@ -51,7 +52,7 @@ export const setStrings = (language) =>
         missing: 'Позиций без модели',
       }
     : {
-        search: 'Set number or name',
+        search: 'LEGO Technic set number or name',
         connect: 'Connect Rebrickable',
         disconnect: 'Disconnect',
         key: 'Rebrickable API key',
@@ -145,12 +146,12 @@ export async function mountSetCatalog(
   more.classList.add('set-load-more')
   const header=node('header',undefined,'set-catalog-header')
   const copy=node('div',undefined,'set-catalog-copy')
-  copy.append(node('span','BRICKLAB / BUILD GUIDES','set-catalog-kicker'),node('h2',tr('Что собираем сегодня?','What will you build today?')),node('p',tr('Выбери набор, открой инструкцию и собирай прямо в редакторе.','Choose a set and build with its instructions in the editor.')))
+  copy.append(node('span','BRICKLAB / BUILD GUIDES','set-catalog-kicker'),node('h2',tr('Что собираем сегодня?','What will you build today?')),node('p',tr('Пока доступны только наборы LEGO Technic. Выбери набор и собирай по инструкции прямо в редакторе.','LEGO Technic sets only for now. Choose a set and build with its instructions in the editor.')))
   const tip=node('div',undefined,'set-catalog-tip')
   tip.append(node('strong',tr('PDF всегда бесплатны','PDFs are always free')),node('span',tr('До 600 деталей — интерактивность без оплаты','Interactive hints free up to 600 pieces')))
   header.append(copy,tip)
   const listHead=node('div',undefined,'set-catalog-list-head'),resultCount=node('span',undefined,'set-result-count')
-  listHead.append(node('h3',tr('Каталог наборов','Set catalog')),resultCount)
+  listHead.append(node('h3',tr('Каталог LEGO Technic','LEGO Technic catalog')),resultCount)
   credit.classList.add('set-catalog-credit')
   const recommended=node('section',undefined,'set-recommendations')
   recommended.hidden=true
@@ -200,6 +201,7 @@ export async function mountSetCatalog(
     }
   }
   function showDetails(set) {
+    if(!matchesInstructionTheme(set.themeId,activeFilters.themeId))return
     instructionEvent(set.number,'set_open')
     const describe = () => {
       const count = set.inventory
@@ -331,7 +333,7 @@ export async function mountSetCatalog(
     for(const item of selection){
       const b=control('',async()=>{
         const id=++requestId;b.disabled=true
-        try{const set=sets.get(item.number)??await importSet(item.number,signal);if(signal.aborted||id!==requestId)return;const verified={...set,books:item.books?.length?item.books:set.books};sets.set(verified.number,verified);saveCache();showDetails(verified)}
+        try{const cached=sets.get(item.number);const set=matchesInstructionTheme(cached?.themeId,activeFilters.themeId)?cached:await importSet(item.number,signal);if(signal.aborted||id!==requestId)return;const verified={...set,books:normalizeSetBooks(set.number,item.books?.length?item.books:set.books)};sets.set(verified.number,verified);saveCache();showDetails(verified)}
         catch{if(!signal.aborted)status.textContent=t.error}finally{b.disabled=false}
       },signal)
       const image=node('img');image.src=safeImage(item.image);image.alt='';image.loading='lazy'
@@ -342,11 +344,12 @@ export async function mountSetCatalog(
   }
   const verifiedBooks=new Map()
   async function withInstructions(items,request,onBatch){
+    items=instructionSets(items,activeFilters.themeId)
     const result=[]
     for(let offset=0;offset<items.length;offset+=4){
       request.throwIfAborted()
       const batch=await Promise.all(items.slice(offset,offset+4).map(async item=>{
-        let books=sets.get(item.number)?.books??item.books
+        let books=normalizeSetBooks(item.number,sets.get(item.number)?.books??item.books)
         if(!books?.length)books=verifiedBooks.get(item.number)
         if(!books?.length){try{books=await indexedBooks(item.number,request)}catch{request.throwIfAborted();books=[]}}
         if(!books?.length){try{books=await discoverBooks(item.number,AbortSignal.any([request,AbortSignal.timeout(10000)]))}catch{request.throwIfAborted();return null}}
@@ -358,6 +361,7 @@ export async function mountSetCatalog(
     return result
   }
   function appendItems(items) {
+    items=instructionSets(items,activeFilters.themeId)
     recommend(items)
     for (const item of items) {
       if (displayed.has(item.number)) continue
@@ -382,10 +386,10 @@ export async function mountSetCatalog(
         card.disabled = true
         status.textContent = t.loading
         try {
-          const set =
-            sets.get(item.number) ?? (await importSet(item.number, signal))
+          const cached=sets.get(item.number)
+          const set=matchesInstructionTheme(cached?.themeId,activeFilters.themeId)?cached:await importSet(item.number,signal)
           if (signal.aborted || id !== requestId) return
-          const verified={...set,books:item.books?.length?item.books:set.books}
+          const verified={...set,books:normalizeSetBooks(set.number,item.books?.length?item.books:set.books)}
           sets.set(verified.number, verified)
           status.textContent = ''
           saveCache()
@@ -461,12 +465,13 @@ export async function mountSetCatalog(
     requestId++
     loading = false
     activeQuery = query.value.trim()
-    recommended.hidden=Boolean(activeQuery)||!recommended.childElementCount
+    recommended.replaceChildren()
+    recommended.hidden=true
     activeFilters = filters.read()
     // Let the server order the full catalog, without a locally cached prefix.
     localItems = hasRebrickable()
       ? []
-      : filterSetItems([...sets.values()], activeQuery, activeFilters)
+      : filterSetItems(instructionSets([...sets.values()],activeFilters.themeId), activeQuery, {...activeFilters,themeId:''})
     localOffset = 0
     nextPage = undefined
     remoteStarted = false

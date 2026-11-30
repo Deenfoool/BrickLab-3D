@@ -4,6 +4,7 @@ import {
   normalizeFilters,
   setOrderings,
 } from './filters.js'
+import { technicThemeId, instructionTheme, technicThemes } from './instruction-theme.js'
 // Kept independent of the catalog so rendering filters cannot start a request.
 export function mountSetFilters(form, themes, { language, signal, change }) {
   const ru = language === 'ru'
@@ -18,7 +19,7 @@ export function mountSetFilters(form, themes, { language, signal, change }) {
     order = make('select')
   theme.name = 'theme'
   theme.setAttribute('aria-label', ru ? 'Тема' : 'Theme')
-  theme.add(new Option(ru ? 'Все темы' : 'All themes', ''))
+  theme.add(new Option(ru ? 'LEGO Technic · все подкатегории' : 'LEGO Technic · all subthemes', technicThemeId))
   const byId = new Map(themes.map((row) => [row[0], row]))
   function themeName(row) {
     const names = [],
@@ -30,7 +31,7 @@ export function mountSetFilters(form, themes, { language, signal, change }) {
     }
     return names.join(' / ')
   }
-  const entries = themes
+  const entries = technicThemes.filter(row => String(row[0]) !== technicThemeId)
     .map((row) => [String(row[0]), themeName(row)])
     .sort((a, b) => a[1].localeCompare(b[1]))
   for (const [id, name] of entries) theme.add(new Option(name, id))
@@ -191,7 +192,7 @@ export function mountSetFilters(form, themes, { language, signal, change }) {
   advanced.append(make('summary', ru ? 'Расширенные фильтры' : 'Advanced filters'), panel)
   form.append(advanced)
   function setDefaults() {
-    theme.value = ''
+    theme.value = technicThemeId
     order.value = '-year'
     years.min.value = String(firstYear)
     years.max.value = String(lastYear)
@@ -204,7 +205,7 @@ export function mountSetFilters(form, themes, { language, signal, change }) {
   return {
     read: () =>
       normalizeFilters({
-        themeId: theme.value,
+        themeId: instructionTheme(theme.value),
         ordering: order.value,
         minYear: years.min.value,
         maxYear: years.max.value,
