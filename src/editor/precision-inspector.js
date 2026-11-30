@@ -1,5 +1,5 @@
-import {auditPrecision,connectionKey,precisionLinear,precisionAngle} from './precision.js?v=precision-final-1'
-import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-1'
+import {auditPrecision,connectionKey,precisionLinear,precisionAngle} from './precision.js?v=precision-practical-2'
+import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=precision-practical-2'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=precision-final-1'
 
 export function precisionIssueKinds(issue){
