@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { connectionMode, portLength } from '../mechanics/axial.js?v=gear-selector'
-import { portsFor } from '../mechanics/catalog.js?v=gear-selector'
+import { portsFor,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=gear-selector'
 import { assignPose, jointBodies, turnPose } from '../mechanics/linkage.js'
 import { worldPort } from './placement.js?v=gear-selector'
 
@@ -167,7 +167,7 @@ function makeLinkage(input, rocker, rod, originalA, originalB, guide, tip, missi
 }
 
 export function selectorLinkages(parts, joints, assembly, recover = false) {
-  const levers = parts.filter(part => part.design === '6641')
+  const levers = parts.filter(part => changeoverCatches.has(part.design))
   if (!levers.length) return []
   const byId = new Map(parts.map(part => [part.id, part]))
   const graph = jointBodies(byId.keys(), joints)
@@ -175,7 +175,7 @@ export function selectorLinkages(parts, joints, assembly, recover = false) {
   const result = []
   for (const lever of levers) {
     const rocker = graph.byPart.get(lever.id)
-    const pivot = worldPort(lever, portsFor(lever.design).find(port => port.role === 'key'))
+    const pivot = worldPort(lever, portsFor(lever.design).find(port => port.id === changeoverPivotId))
     // The physical tip is 22 LDU from the local pivot at Z=-20.
     const tip = worldPort(lever, { start: [0, 0, -42], axis: [1, 0, 0] }).start
     const guide = guidedRing(lever, pivot, tip, byId, links, assembly)
