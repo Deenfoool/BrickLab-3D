@@ -280,3 +280,35 @@ test('repeated rigid transforms and reflections preserve local geometry',async()
   assert.ok(Math.abs(Math.hypot(...b.rotation)-1)<1e-12)
   assert.equal(auditPrecision([a,b],[link]).issues.length,0)
 })
+
+const {previewPrecisionRepair,precisionIssueKinds}=await import('../src/editor/precision-inspector.js')
+
+test('precision inspector previews a saved pin correction without mutating or adding links',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const parts=[first,drift],saved=[link],snapshot=JSON.stringify({parts,saved})
+  const plan=previewPrecisionRepair(parts,saved,{fixed:new Set([first.id])})
+  assert.equal(plan.safe,true)
+  assert.equal(plan.applicable,true)
+  assert.equal(plan.before.issues.length,1)
+  assert.deepEqual(precisionIssueKinds(plan.before.issues[0]),['lateral'])
+  assert.equal(plan.after.issues.length,0)
+  assert.equal(plan.moved.length,1)
+  assert.equal(plan.resolved.size,1)
+  assert.equal(plan.result.links.length,saved.length)
+  assert.equal(plan.result.parts[0],first)
+  assert.equal(JSON.stringify({parts,saved}),snapshot)
+})
+
+test('precision inspector cannot apply an empty or locked repair plan',()=>{
+  const {first,exact,links}=pinFrame()
+  const link=links.find(l=>l.socket.part===first.id)
+  const drift={...exact,position:[exact.position[0]+.14,...exact.position.slice(1)]}
+  const locked=previewPrecisionRepair([first,drift],[link],{fixed:new Set([exact.id])})
+  assert.equal(locked.applicable,false)
+  assert.equal(locked.moved.length,0)
+  assert.equal(locked.after.issues.length,1)
+  assert.equal(previewPrecisionRepair([first,exact],[link]).applicable,false)
+  assert.equal(previewPrecisionRepair([],[]).applicable,false)
+})
