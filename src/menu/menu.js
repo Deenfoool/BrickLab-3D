@@ -22,6 +22,7 @@ import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
+let studioRequest=0
 const rows = byId('project-rows')
 const query = byId('query')
 const dashboard = byId('dashboard'), dashboardHome = dashboard.parentNode, dashboardNext = dashboard.nextSibling
@@ -501,7 +502,6 @@ function currentPage() {
   return pages.includes(hash) ? hash : 'home'
 }
 
-let studioRequest=0
 async function refreshStudioLink(){const link=byId('timelapse-studio-link');if(!link)return;const token=++studioRequest;link.hidden=true;try{const response=await fetch('/api/timelapse/access',{credentials:'same-origin',cache:'no-store'});if(token===studioRequest)link.hidden=!response.ok}catch{}}
 function render(initial = false) {
   void refreshStudioLink()
