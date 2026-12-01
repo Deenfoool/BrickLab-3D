@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
-import { portsFor } from '../mechanics/catalog.js?v=vehicle-reference-5'
-import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-5'
+import { portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
+import { rotationMotion, rotationPoses } from './model.js?v=stage2-differential-1'
 import { worldPort } from './placement.js?v=belt-drive'
 import { terrainPose } from './drive-terrain.js?v=drive-scale'
 import {fitRollingAdvance} from './rolling-fit.js'
