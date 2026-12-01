@@ -396,7 +396,7 @@ test('two 62821 differentials share a real 12-tooth crown-pinion input shaft',as
  const before=JSON.stringify(parts)
  const input=.7
  const demands=plan.differential.axles.flatMap((a,i)=>['left','right'].map(side=>{
-  const id=a.unit[side].shaft,spin=plan.spins.get(id),carrier=a.carrierAt(input)
+  const id=a.unit[side].shaft,spin=a[side].spins.get(id),carrier=a.carrierAt(input)
   const split=i===0?.1:-.2
   return {id,spin,radius:20,increment:(carrier+(side==='left'?split:-split))*spin.ratio}
  }))
