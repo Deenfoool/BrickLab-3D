@@ -25,6 +25,17 @@ function renderSeason(en){
  +'<section class="season-section"><h2>'+(en?'Entries and ranking':'Работы и рейтинг')+'</h2><p>'+(en?'Not open yet. No applications or public scores have been collected. No payment is required to prepare.':'Приём ещё не открыт. Конкурсные заявки и оценки пока не собираются. Для подготовки ничего оплачивать не нужно.')+'</p>'+share(en)+'</section>'
  return frame({path:season+(en?'/en':''),title,description:draft,body,en})
 }
+function renderApproved(en,status,isRules=false){
+ const title=isRules?(en?'Official competition rules':'Официальные правила конкурса'):(en?'Season 01 · Engineering Without Limits':'Первый сезон · Инженерия без границ')
+ const labels=en?{scheduled:'Coming soon',submissions:'Entries open',review:'Judging',appeals:'Appeals',final_review:'Final review',finished:'Results'}:{scheduled:'Скоро старт',submissions:'Приём работ',review:'Оценка работ',appeals:'Апелляции',final_review:'Подведение итогов',finished:'Итоги сезона'}
+ const date=val=>new Intl.DateTimeFormat(en?'en-GB':'ru-RU',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Moscow'}).format(new Date(val))
+ const locale=en?'en-US':'ru-RU'
+ const description=en?'Free engineering championship. No purchase required.':'Бесплатный инженерный чемпионат. Покупки не требуются.'
+ const heading='<p class="season-kicker">BRICKLAB ENGINEERING LEAGUE / 01</p><p class="season-state">'+esc(labels[status.phase]??'')+'</p><h1>'+title+'</h1>'
+ const schedule='<section class="season-section"><h2>'+(en?'Schedule (Moscow time)':'Расписание (МСК)')+'</h2><div class="season-grid season-dates">'+[[en?'Start':'Старт',status.start],[en?'Entries close':'Конец приёма',status.close],[en?'Appeals open':'Начало апелляций',status.appeals],[en?'Results no earlier than':'Итоги не ранее',status.result],[en?'Payment due':'Срок выплаты',status.payout]].map(([label,stamp])=>'<article class="season-tile"><strong>'+esc(date(stamp))+'</strong><p>'+esc(label)+'</p></article>').join('')+'</div></section>'
+ const body=isRules?heading+'<p class="season-description">'+esc(status.rulesText)+'</p><p class="season-kicker">'+esc(status.rulesVersion)+'</p>'+link(season+(en?'/en':''),en?'Back to Season 01':'К первому сезону','season-button'):heading+'<p>'+description+'</p><div class="season-prize">'+esc(new Intl.NumberFormat(locale).format(status.prizeRub))+' ₽</div><p>'+(en?'Fixed organizer-funded prize':'Фиксированный приз организатора')+'</p>'+link(rules+(en?'/en':''),en?'Official rules':'Официальные правила','season-button')+schedule+'<section id="engineering-live" class="season-section" aria-live="polite"><p>'+(en?'Loading entries…':'Загрузка чемпионата…')+'</p></section>'+share(en)+'<script type="module" src="/src/menu/engineering-live.js?v=1"></script>'
+ return frame({path:(isRules?rules:season)+(en?'/en':''),title,description,body,en})
+}
 function renderRules(en){
  const title=en?'Season 01 — draft competition rules':'Первый сезон — проект правил конкурса'
  const sections=en?[
@@ -53,8 +64,10 @@ export function createSeasonPages({store=null,publicBuilds=false,logger=console}
  }
  return async path=>{
   const en=path.endsWith('/en'),plain=en?path.slice(0,-3):path
-  if(plain===season)return renderSeason(en)
-  if(plain===rules)return renderRules(en)
+  if(plain===season||plain===rules){
+   try{const status=await store?.engineeringStatus?.();if(status?.approved===true)return renderApproved(en,status,plain===rules)}catch(error){logger.error('Season status unavailable:',error.code||error.name);return {status:503,type:'text/plain; charset=utf-8',body:'Season temporarily unavailable'}}
+   return plain===season?renderSeason(en):renderRules(en)
+  }
   if(plain!=='/showcase'&&!/^\/showcase\/build\/[^/]+$/.test(plain))return null
   try{
    if(plain==='/showcase'){
