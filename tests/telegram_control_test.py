@@ -32,6 +32,19 @@ class Control(unittest.TestCase):
         self.assertEqual(calls[0][0], "sendMessage")
         self.assertTrue(calls[0][1]["protect_content"])
 
+    def test_topic_discovery_owner_only_and_private_reply(self):
+        forum=msg(42,"supergroup",-1001234567890)
+        forum.update(text="/topicid",is_topic_message=True,message_thread_id=9)
+        calls=[]
+        control.handle({"message":forum},42,lambda *args:calls.append(args))
+        self.assertEqual(calls[0][1]["chat_id"],42)
+        self.assertIn("message_thread_id: 9",calls[0][1]["text"])
+        for sender,text in [(43,"/topicid"),(42,"/status"),(42,"/menu")]:
+            calls.clear()
+            forum.update(text=text,**{"from":{"id":sender}})
+            control.handle({"message":forum},42,lambda *args:calls.append(args))
+            self.assertEqual(calls,[])
+
     def test_callback_allowlist_and_owner(self):
         for uid, data in ((43, "cc:vps"), (42, "cc:restart"), (42, "cc:../etc")):
             calls = []

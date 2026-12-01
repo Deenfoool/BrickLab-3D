@@ -6,13 +6,13 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=engineering-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=season-service-1'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=season-community-3'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=engineering-3'
+import { createCloudAccount } from './account.js?v=engineering-community-1'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=gallery-1'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
@@ -731,7 +731,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
         if(controller.signal.aborted)return
         const record=projects.find(item=>item.id===project.id)
         if(!record)return
-        const {openPublishDialog}=await import('./publish-dialog.js?v=live-polish-1')
+        const {openPublishDialog}=await import('./publish-dialog.js?v=community-telegram-1')
         if(controller.signal.aborted)return
         await openPublishDialog({record:{...record,document},language,signal:controller.signal,linkLocal:linkCloudProject,capture,onPublished:()=>{void cloudAccount.refreshProjects()}})
       },
