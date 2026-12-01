@@ -2,7 +2,8 @@
 const key='bricklab.funnel.v1',version='funnel-v1',endpoint='/api/analytics/funnel'
 const events=new Set(['visit','editor','part','mechanism','registration','save','entry'])
 let enabled=false,ready=null,state=null,chain=Promise.resolve()
-const sent=new Set(),pending=new Set()
+const sent=new Set(),pending=new Set(),views=new Map()
+function refreshViews(message=''){for(const [root,render] of views){if(root.isConnected)render(message);else views.delete(root)}}
 function read(){
  try{
   const d=JSON.parse(sessionStorage.getItem(key)??'null')
@@ -53,13 +54,14 @@ export async function mountFunnelConsent(root,getLanguage=()=>document.documentE
   const yes=el('button',t('Разрешить','Allow')),no=el('button',state?.choice==='yes'?t('Отозвать согласие','Withdraw consent'):t('Не разрешать','Decline'))
   yes.type=no.type='button';yes.className=no.className='season-button secondary';yes.hidden=!available||state?.choice==='yes'
   yes.onclick=()=>{
+   if(state?.choice==='yes')return
    const token=globalThis.crypto?.randomUUID?.()
    const value={choice:'yes',token,expires:Date.now()+86400000}
    if(!token||!persist(value)){render(t('Не удалось сохранить выбор, аналитика выключена.','Could not save your choice; analytics is off.'));return}
-   state=value;sent.clear();void recordFunnel('visit');render()
+   state=value;sent.clear();void recordFunnel('visit');refreshViews()
   }
   no.onclick=async()=>{
-   const previous=state;state={choice:'no'};persist(state);sent.clear();render()
+   const previous=state;state={choice:'no'};if(!persist(state)){try{sessionStorage.removeItem(key)}catch{}}sent.clear();refreshViews()
    if(previous?.choice==='yes'){
     try{await chain;await request({action:'revoke',token:previous.token});render(t('Запись текущей сессии удалена.','Current session record deleted.'))}
     catch{render(t('Сбор прекращён; удалить старую запись не удалось, она истечёт через 7 дней.','Collection stopped; prior record could not be deleted and expires within seven days.'))}
@@ -67,5 +69,6 @@ export async function mountFunnelConsent(root,getLanguage=()=>document.documentE
   }
   root.replaceChildren(p,a,yes,no,el('p',message))
  }
+ views.set(root,render)
  render()
 }
