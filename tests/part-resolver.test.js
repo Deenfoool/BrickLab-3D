@@ -65,3 +65,13 @@ test('coverage counts quantities, ignores spares and distinguishes uncertain rep
   const rows = mapInventory([{partNum:'66906', quantity:3},{partNum:'6628',quantity:4},{partNum:'x',quantity:2,ldraw:['6628','a']},{partNum:'missing',quantity:5},{partNum:'6628',quantity:8,spare:true}], {'6628':{},a:{}})
   assert.deepEqual(auditInventory(rows), {exact:4,alias:3,external:0,ambiguous:2,missing:5})
 })
+
+test('verified identity-transform LDraw moves resolve to current mechanical catalog IDs',()=>{
+ const pairs={'2654':'2654a','33299':'33299a','32556':'32556a','2853':'2853a','32198':'32198a'}
+ const catalog=Object.fromEntries(Object.values(pairs).map(id=>[id,{}]))
+ for(const [old,id] of Object.entries(pairs)){
+  assert.equal(resolvePart(old,catalog).design,id)
+  assert.equal(resolvePart(old,{}).status,'missing')
+  assert.equal(resolvePart(old,{...catalog,[old]:{}}).design,old)
+ }
+})

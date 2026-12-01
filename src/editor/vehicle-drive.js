@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three'
 import { portsFor } from '../mechanics/catalog.js?v=belt-drive'
-import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-1'
+import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-4'
 import { worldPort } from './placement.js?v=belt-drive'
 import { terrainPose } from './drive-terrain.js?v=drive-scale'
+import {fitRollingAdvance} from './rolling-fit.js'
 
 const up = new Vector3(0, 1, 0)
 const vector = value => new Vector3().fromArray(value)
@@ -140,7 +141,7 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
     })
     if (!reached.length || reached.some(c => assigned.has(c.wheel.id))) return
     reached.forEach(c => assigned.add(c.wheel.id))
-    groups.push({ plan, sample: reached[0] })
+    groups.push({ plan, sample: reached[0], contacts: reached })
   }
   if (settings.mode === 'powered') {
     for (const id of settings.driveParts) {
@@ -247,13 +248,16 @@ export function stepTestDrive(vehicle, state, controls, dt, terrain) {
     state.yaw = nextYaw
   }
   const contactById = new Map(contacts.map(c => [c.wheel.id, c]))
-  groups.forEach(({ plan, sample }, index) => {
-    const c = contactById.get(sample.wheel.id)
-    const tangent = new Vector3().crossVectors(up, horizontal(c.position.clone().sub(origin)).multiplyScalar(scale))
-    const traveled = forward.clone().multiplyScalar(distance).addScaledVector(tangent, yawStep).dot(c.heading)
-    const spin = plan.spins.get(c.wheel.id)
-    const sign = Math.sign(vector(spin.axis).dot(new Vector3().crossVectors(up, sample.heading)))
-    state.turns[index] = advanceRotor(spin, state.turns[index], traveled * sign / (c.wheel.radius * scale))
+  groups.forEach(({ plan, sample, contacts: members = [sample] }, index) => {
+    const demands = members.map(member=>{
+      const c=contactById.get(member.wheel.id)
+      const tangent=new Vector3().crossVectors(up,horizontal(c.position.clone().sub(origin)).multiplyScalar(scale))
+      const traveled=forward.clone().multiplyScalar(distance).addScaledVector(tangent,yawStep).dot(c.heading)
+      const spin=plan.spins.get(c.wheel.id)
+      const sign=Math.sign(vector(spin.axis).dot(new Vector3().crossVectors(up,member.heading)))
+      return {spin,increment:traveled*sign/(c.wheel.radius*scale),radius:c.wheel.radius*scale}
+    })
+    state.turns[index]=fitRollingAdvance(state.turns[index],demands)
     for (const part of rotationPoses(vehicle.parts, plan, state.turns[index])) {
       poses.set(part.id, carryPose(byId.get(part.id), part, poses.get(part.id)))
     }

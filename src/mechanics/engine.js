@@ -49,17 +49,31 @@ function hasCylinder(piston, up, base, parts) {
     })))
 }
 
+// The standard round 2851 piston uses a spherical wrist joint and the
+// 2850a/2850b cylinder's central 43 LDU long bore (LDraw 2850s01.dat).
+// Require the cylinder to be attached to the stationary crank bearing body,
+// not merely a nearby decorative cylinder.
+function roundCylinder(piston,up,base,parts){
+  const found=base.ids.map(id=>parts.get(id)).filter(c=>{
+    if(!['2850a','2850b'].includes(c.design))return false
+    const axis=worldPort(c,{start:[0,0,0],axis:[0,-1,0]}).axis
+    const delta=center(c).sub(center(piston)),depth=delta.dot(up)
+    return axis.dot(up)>.99999&&delta.cross(up).length()<.02&&depth>=0&&depth<=43
+  })
+  return found.length===1?found[0]:null
+}
 function sliderCranks(graph, parts) {
   const engines = new Map()
   for (const piston of parts.values()) {
-    if (piston.design !== '3652') continue
+    const round=piston.design==='2851'
+    if (!round&&piston.design !== '3652') continue
     const head = graph.byPart.get(piston.id)
     if (head.edges.length !== 1) continue
     const [wrist] = head.edges
-    if (!continuous(wrist)) continue
+    if (round?wrist.joint.motion!=='ball':!continuous(wrist)) continue
     const rod = wrist.other(head)
-    if (rod.edges.length !== 2) continue
-    const pin = rod.edges.find(edge => edge !== wrist && continuous(edge) && parallel(edge.axis, wrist.axis))
+    if (rod.edges.length !== 2 || (round&&!rod.ids.some(id=>parts.get(id).design==='2852'))) continue
+    const pin = rod.edges.find(edge => edge !== wrist && continuous(edge) && (round||parallel(edge.axis, wrist.axis)))
     if (!pin) continue
     const crank = pin.other(rod)
     const up = worldPort(piston, { start: [0, 0, 0], axis: [0, -1, 0] }).axis
@@ -67,17 +81,28 @@ function sliderCranks(graph, parts) {
     const bases = crank.edges.filter(edge => continuous(edge) && parallel(edge.axis, pin.axis) &&
       !onLine(pin.start, edge.start, edge.axis)).map(edge => edge.other(crank)).filter(body => body !== rod)
       .sort((a, b) => b.ids.length - a.ids.length)
-    const base = bases.find(body => hasCylinder(piston, up, body, parts))
+    const base = bases.find(body => round?roundCylinder(piston,up,body,parts):hasCylinder(piston, up, body, parts))
     if (!base) continue
     const main = journals(crank, base)
     if (!main || !parallel(main.axis, pin.axis)) continue
-    const top = project(center(piston), wrist.start, wrist.axis)
+    const top = round?wrist.start.clone():project(center(piston), wrist.start, wrist.axis)
     const bottom = project(top, pin.start, pin.axis)
     const axisPoint = project(bottom, main.start, main.axis)
     const link = top.clone().sub(bottom)
     const branch = Math.sign(link.dot(up))
     const lateral = axisPoint.clone().sub(top).cross(up).length()
-    if (!branch || lateral + bottom.distanceTo(axisPoint) >= link.length()) continue
+    const throwRadius=bottom.distanceTo(axisPoint)
+    if (!branch || lateral + throwRadius >= link.length()) continue
+    if(round){
+      const cylinder=roundCylinder(piston,up,base,parts)
+      // Conservative full-turn bounds: the piston center must stay in the
+      // cylinder guide, and the rod must remain a rigid 40 LDU link.
+      if(branch!==1||Math.abs(link.length()-40)>.02||Math.abs(link.dot(pin.axis))>.02)continue
+      const depth=center(cylinder).sub(axisPoint).dot(up)
+      const minDepth=depth-throwRadius-link.length()
+      const maxDepth=depth+throwRadius-Math.sqrt(link.lengthSq()-(lateral+throwRadius)**2)
+      if(minDepth<-.02||maxDepth>43.02)continue
+    }
     const engine = engines.get(crank) ?? { crank, base, main, cylinders: [] }
     if (engine.base !== base) continue
     engine.cylinders.push({ head, rod, top, bottom, up, link, branch, pin })

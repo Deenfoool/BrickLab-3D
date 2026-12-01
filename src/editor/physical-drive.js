@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three'
 import { assemblyBounds, gravity, metersPerLdu, physicsStep, physicsWorld, vectorFrom } from '../mechanics/physics-world.js'
-import { rotationPoses } from './model.js?v=volvo-spur-gears'
+import { rotationPoses } from './model.js?v=vehicle-reference-4'
 import { findSuspension, suspensionValue } from './suspension.js?v=volvo-spur-gears'
-import { advanceRotor, carryPose, driveScale, wheelBottom, wheelContact } from './vehicle-drive.js?v=volvo-spur-gears'
+import { carryPose, driveScale, wheelBottom, wheelContact } from './vehicle-drive.js?v=vehicle-reference-4'
+import {fitRollingAdvance} from './rolling-fit.js'
 
 const up = new Vector3(0, 1, 0)
 const units = metersPerLdu
@@ -141,10 +142,15 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
     for (const force of forces) {
       if (force) body.applyImpulseAtPoint(force.impulse, force.point, true)
     }
-    vehicle.groups.forEach(({ plan, sample }, index) => {
-      const spin = plan.spins.get(sample.wheel.id)
-      const sign = Math.sign(new Vector3().fromArray(spin.axis).dot(new Vector3().crossVectors(up, sample.heading)))
-      turns[index] = advanceRotor(spin, turns[index], wheelsById.get(sample.wheel.id).travel * sign / sample.wheel.radius)
+    vehicle.groups.forEach(({plan,sample,contacts:members=[sample]},index)=>{
+      const demands=members.flatMap(member=>{
+        const wheel=wheelsById.get(member.wheel.id)
+        if(!wheel?.grounded)return []
+        const spin=plan.spins.get(member.wheel.id)
+        const sign=Math.sign(new Vector3().fromArray(spin.axis).dot(new Vector3().crossVectors(up,member.heading)))
+        return [{spin,increment:wheel.travel*sign/member.wheel.radius,radius:member.wheel.radius}]
+      })
+      turns[index]=fitRollingAdvance(turns[index],demands)
     })
     world.step()
     outOfBounds = body.translation().y < bottom

@@ -107,3 +107,37 @@ test('steering link report measures real ball center spacing and never creates a
  assert.equal(JSON.stringify(parts),before)
  assert.equal(auditBallLinks([link,left,{...right,position:[12,0,100]}],[])[0].status,'exact_candidate')
 })
+
+test('rolling fit uses all tyres on one axle and respects opposite signed axes',async()=>{
+ const {fitRollingAdvance}=await import('../src/editor/rolling-fit.js')
+ const a={spin:{ratio:1},increment:.1,radius:80}
+ const b={spin:{ratio:-1},increment:-.2,radius:80}
+ const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' != '+y)
+ close(fitRollingAdvance(2,[a,b]),2.15)
+ close(fitRollingAdvance(2,[b,a]),2.15)
+ close(fitRollingAdvance(2,[a]),2.1)
+ close(fitRollingAdvance(2,[{...a,increment:-.1},{...b,increment:.2}]),1.85)
+ close(fitRollingAdvance(2,[]),2)
+ close(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])+.1*Math.sin(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])),.3)
+})
+test('standard round piston follows a crank through its actual ball joint and cylinder guide',async()=>{
+ const {engineDrive}=await import('../src/mechanics/engine.js')
+ const p=(id,design,position)=>({id,design,position,rotation:[0,0,0,1]})
+ const parts=new Map([p('crank','2853a',[0,65,0]),p('piston','2851',[0,15,0]),p('rod','2852',[0,55,0]),p('cylinder','2850b',[0,0,0])].map(p=>[p.id,p]))
+ const joint=(a,b,start,motion,axis=[0,0,1])=>({a,b,motion,shaftLine:{start,axis},socketLine:{start,axis}})
+ const joints=[joint('crank','cylinder',[0,65,0],'continuous'),joint('crank','rod',[0,55,0],'continuous'),joint('rod','piston',[0,15,0],'ball',[0,-1,0])]
+ const graph=jointBodies(parts.keys(),joints)
+ const motion=engineDrive('crank',parts,graph,[],joints,[])
+ assert.equal(motion?.kind,'engine')
+ const neutral=motion.solve(0),turned=motion.solve(Math.PI)
+ assert.ok(neutral.get('piston').translation.length()<1e-7)
+ assert.ok(turned.get('piston').translation.distanceTo(new Vector3(0,20,0))<1e-7)
+ for(const angle of [0,.5,1.57,Math.PI,4,2*Math.PI]){
+  const pose=motion.solve(angle)
+  const moved=(id,point)=>new Vector3().fromArray(point).applyQuaternion(pose.get(id).rotation).add(pose.get(id).translation)
+  assert.ok(moved('rod',[0,55,0]).distanceTo(moved('crank',[0,55,0]))<1e-6)
+  assert.ok(moved('rod',[0,15,0]).distanceTo(moved('piston',[0,15,0]))<1e-6)
+ }
+ const wrong=new Map(parts);wrong.set('cylinder',p('cylinder','2850b',[4,0,0]))
+ assert.equal(engineDrive('crank',wrong,graph,[],joints,[]),null)
+})
