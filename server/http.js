@@ -48,7 +48,7 @@ function rangeOf(header, size) {
     ? { start: first, end: last } : null
 }
 
-export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
+export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, engineering, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
   const base = realpathSync(root)
   const banner = existsSync(resolve(base,'assets/seo/og.jpg'))
   const seoBody=(response,path)=>response.type.startsWith('text/html')?decorateSeo(response.body,path,searchConfig,banner):response.body
@@ -71,6 +71,7 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       if (rebrickable && await rebrickable(req,res,pathname)) return
       if (instructions && await instructions(req,res,pathname)) return
       if (cspReport && await cspReport(req,res,pathname)) return
+      if (engineering && await engineering(req,res,pathname)) return
       if (seasonRehearsal && await seasonRehearsal(req,res,pathname)) return
       if (security && await security(req,res,pathname)) return
       if (auth && pathname.startsWith('/api/auth/') && await auth(req, res, pathname)) return
