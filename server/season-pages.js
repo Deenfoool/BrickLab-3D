@@ -64,6 +64,7 @@ export function createSeasonPages({store=null,publicBuilds=false,logger=console}
  }
  return async path=>{
   const en=path.endsWith('/en'),plain=en?path.slice(0,-3):path
+  if(plain==='/referrals')return frame({path,title:en?'Invite a friend':'Пригласи друга',description:en?'BrickLab invitation programme.':'Программа приглашений BrickLab.',body:'<p class="season-kicker">BRICKLAB / INVITATIONS</p><h1>'+(en?'Invite a friend':'Пригласи друга')+'</h1><section id="referrals-page" class="season-section"><p>'+(en?'Loading…':'Загрузка…')+'</p></section><script type="module" src="/src/menu/referrals-page.js?v=1"></script>',en})
   if(plain===season||plain===rules){
    try{const status=await store?.engineeringStatus?.();if(status?.approved===true)return renderApproved(en,status,plain===rules)}catch(error){logger.error('Season status unavailable:',error.code||error.name);return {status:503,type:'text/plain; charset=utf-8',body:'Season temporarily unavailable'}}
    return plain===season?renderSeason(en):renderRules(en)
