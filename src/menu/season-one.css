@@ -99,3 +99,5 @@ dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
 .league-season-medal-mark{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);border:1px solid currentColor;background:#20212a;color:var(--medal);padding:2px 5px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:.08em}
 
 .season-qr-preview{flex-basis:100%;margin-top:8px}.season-qr-preview[hidden]{display:none}.season-qr-preview canvas{display:block;width:min(270px,100%);height:auto;image-rendering:pixelated;border-radius:4px}
+
+.funnel-consent:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px;border:1px solid #6f634b;border-radius:10px;margin:12px 0;font-size:13px}.funnel-consent p{margin:0;flex-basis:100%}.funnel-consent p:empty{display:none}.funnel-consent a{color:inherit;text-decoration:underline}.funnel-consent .season-button{min-height:36px;font-size:12px}
