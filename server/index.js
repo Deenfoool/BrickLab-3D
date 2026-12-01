@@ -21,6 +21,7 @@ import {createAccountSecurityHandler} from './account-security.js'
 import {createSeasonRehearsalHandler} from './season-rehearsal.js'
 import {createEngineeringHandler} from './engineering-league.js'
 import {createFunnelHandler,funnelConfig} from './funnel.js'
+import {createReferralHandler} from './referrals.js'
 import {createMailer} from './mail.js'
 import { createAuthHandler } from './auth.js'
 import { createProjectsHandler } from './projects.js'
@@ -32,7 +33,7 @@ import { createCommunityHandler } from './community.js'
 const host = process.env.HOST || '0.0.0.0'
 const port = Number(process.env.PORT || 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer from 1 to 65535')
-let funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
+let referrals, funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
 if (process.env.PGPASSWORD) {
   const { connectAuthStore } = await import('./db/auth-store.js')
   store = connectAuthStore()
@@ -58,6 +59,7 @@ if (process.env.PGPASSWORD) {
     seasonRehearsal=createSeasonRehearsalHandler({store,origin})
     engineering=createEngineeringHandler({store,origin})
     funnel=createFunnelHandler({store,origin,enabled:funnelConfig()})
+    referrals=createReferralHandler({store,origin})
     security=createAccountSecurityHandler({store,origin,registrationEnabled,mail:createMailer(),codeSecret:process.env.BRICKLAB_MAIL_KEY||undefined})
     auth = createAuthHandler({ store, origin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080',
       registrationEnabled: registrationEnabled && new URL(origin).protocol==='http:',
@@ -83,7 +85,7 @@ const instructionFetch = createInstructionFetch({ proxy: process.env.BRICKLAB_IN
 const root = fileURLToPath(new URL('../', import.meta.url))
 const discovery=createDiscovery({root,store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
 const seasonPages=createSeasonPages({store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
-const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, engineering, funnel, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, approvedLegal:legal,
+const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, engineering, funnel, referrals, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, approvedLegal:legal,
   instructions: createInstructionsHandler({ fetcher: instructionFetch }),
   rebrickable:createRebrickableHandler({apiKey:process.env.BRICKLAB_REBRICKABLE_API_KEY || ''}), cspReport:createCspReportHandler() })
 server.on('error', async error => {
