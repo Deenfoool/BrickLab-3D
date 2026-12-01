@@ -393,6 +393,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let motionSpeed = 1
   let lastPreview = 0
   let collisionEnabled=readPreference('kinematicCollisions')==='on',collisionScene=null,collisionContact=null,collisionMotion=null
+  let collisionTurns=0
   let frame
   let clutchTest
   let runningMotor
@@ -665,7 +666,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }
   }
 
-  function clearCollision(){collisionScene=null;collisionContact=null;collisionMotion=null}
+  function clearCollision(){collisionScene=null;collisionContact=null;collisionMotion=null;collisionTurns=0}
   function releaseMotor() {
     if (runningMotor) cancelAnimationFrame(runningMotor.frame)
     runningMotor = undefined
@@ -726,6 +727,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         el('angle').value = angle
         el('degrees').textContent = Math.round(angle) + '°'
         lastPreview=angle
+        if(collisionEnabled&&motion.periodic)collisionTurns=motor.degrees-angle
       }
       if(limited.blocked){releaseMotor();render();return}
     }
@@ -764,9 +766,10 @@ export async function mountEditor(root, { document, projectId, language, save, d
       el('applyHinge').disabled = limited.blocked||Math.abs(angle*Math.PI/180 - hinge.roll) < 1e-8
       if (audible) audio.advanceRotation(angle - previous, true)
     } else if (transmission?.ok) {
-      const limited=limitedRotation(transmission,previous,collisionEnabled?angle+wrappedAngle:angle,Number(el('motionAxis').value))
+      const base=collisionEnabled&&transmission.periodic?collisionTurns:0
+      const limited=limitedRotation(transmission,previous+base,angle+(collisionEnabled?wrappedAngle:0)+base,Number(el('motionAxis').value))
       angle=limited.value
-      if(collisionEnabled&&wrappedAngle&&transmission.periodic){const max=Number(el('angle').max);angle=((angle%max)+max)%max}
+      if(collisionEnabled&&transmission.periodic){const max=Number(el('angle').max);angle=((angle%max)+max)%max;collisionTurns=limited.value-angle}
       const value=transmission.unit==='linear'?limited.value:limited.value*Math.PI/180
       const poses=limited.poses
       if(collisionEnabled)paintCollision(limited.contact,transmission)
@@ -782,7 +785,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         scene.belts.travel(new Map(transmission.belts?.map(belt =>
           [belt.record.id, beltTravel(belt, transmission.spins, value)])))
         scene.select(selected)
-        if (audible && transmission.unit !== 'linear') audio.advanceRotation(limited.value-previous+(collisionEnabled?0:wrappedAngle))
+        if (audible && transmission.unit !== 'linear') audio.advanceRotation(limited.value-previous-base+(collisionEnabled?0:wrappedAngle))
       }
     }
     if(!transmission?.actuators?.length)showActuatorState(null)
@@ -1171,7 +1174,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     el('clutchStatus').textContent = clutchTest?.simulation ? t.clutchTesting : ''
     motorPanel.render(part, state.parts)
     el('stopRunningMotor').hidden = !runningMotor || selected === runningMotor.id
-    if (runningMotor && transmission?.kind === 'motor') el('play').hidden = true
+    if (runningMotor && transmission?.kind === 'motor') {el('play').hidden = !collisionEnabled;if(collisionEnabled)el('play').textContent=t.stop}
     el('editCable').disabled = !building || el('wires').getAttribute('aria-pressed') === 'false'
     if (!building) cablePanel.close()
     else cablePanel.refresh()
@@ -2014,11 +2017,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
   on(el('play'), 'click', () => {
     if (transmission?.kind === 'motor' && transmission.playback && !runningMotor) {
       stopAnimation()
-      runningMotor = { id: selected, motion: transmission, degrees: angle }
+      runningMotor = { id: selected, motion: transmission, degrees: angle+(collisionEnabled&&transmission.periodic?collisionTurns:0) }
       runningMotor.frame = requestAnimationFrame(motorTick)
       render()
       return
     }
+    if(runningMotor&&collisionEnabled){releaseMotor();render();return}
     if (frame) stopAnimation()
     else {
       audio.unlock()
