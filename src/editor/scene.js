@@ -1,14 +1,15 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { partMesh, parts, previewActuatorMesh } from './parts.js?v=linear-actuator-2'
+import { partMesh, parts, previewActuatorMesh } from './parts.js?v=service-1'
 import { createBeltScene } from './belt-scene.js?v=linear-actuator-2'
-import { createMotorCables } from './motor-cables.js?v=system-complete'
+import { createMotorCables } from './motor-cables.js?v=service-1'
 import { createPartOutlines } from './part-outlines.js?v=transmission-map-1'
 import { isRodPort } from '../mechanics/actuators.js'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
-import { readPreference } from '../menu/preferences.js?v=full-settings'
+import { readPreference } from '../menu/preferences.js?v=service-1'
+import {createWorkbench} from './workbench-environment.js?v=service-1'
 
 const unitScale = [1, 1, 1]
 const axesUp = new THREE.Vector3(0, 1, 0)
@@ -57,6 +58,7 @@ export function createScene(host, models) {
   controls.maxDistance = 1800
   const gridSize = 1600
   const floor = new THREE.GridHelper(gridSize, gridSize / snapGrid, 0x475267, 0x2b3039)
+  let environment=readPreference('editorEnvironment'),workbench
   let showGrid = readPreference('grid') !== 'off'
   let showAxes = readPreference('axes') !== 'off'
   floor.visible = showGrid
@@ -71,6 +73,15 @@ export function createScene(host, models) {
     const light = new THREE.DirectionalLight(color, power)
     light.position.fromArray(position)
     world.add(light)
+  }
+  function setEnvironment(value){
+    environment=value==='table'?'table':'studio'
+    if(environment==='table'&&!workbench){workbench=createWorkbench();world.add(workbench.group)}
+    if(workbench)workbench.group.visible=environment==='table'&&!driveMap
+    world.background=driveMap?trackSky:environment==='table'?workbench.sky:editorSky
+    world.fog=driveMap?trackFog:environment==='table'?workbench.fog:editorFog
+    floor.visible=!driveMap&&showGrid&&environment==='studio'
+    invalidate()
   }
   const solids = new THREE.Group()
   world.add(solids)
@@ -492,10 +503,9 @@ export function createScene(host, models) {
     if (driveMap) world.remove(driveMap)
     driveMap = group
     if (group) world.add(group)
-    floor.visible = !group && showGrid
+    floor.visible = !group && showGrid && environment==='studio'
     axes.visible = !group && showAxes
-    world.background = group ? trackSky : editorSky
-    world.fog = group ? trackFog : editorFog
+    setEnvironment(environment)
     camera.near = group ? 5 : 1
     camera.far = group ? 125000 : 14000
     camera.updateProjectionMatrix()
@@ -545,6 +555,7 @@ export function createScene(host, models) {
       object.material.dispose()
     }
     frontArrow.dispose()
+    workbench?.dispose()
     renderer.dispose()
     canvas.remove()
   }
@@ -562,8 +573,9 @@ export function createScene(host, models) {
       return new Promise(resolve=>shot.toBlob(resolve,'image/webp',.85))
     }finally{helpers.forEach((o,i)=>o.visible=visibility[i]);invalidate()}
   }
+  setEnvironment(environment)
   resetView()
-  return { capturePublication, selectionCenter(ids) {
+  return {setEnvironment,get environment(){return environment},capturePublication, selectionCenter(ids) {
     const bounds = new THREE.Box3()
     for (const id of ids) if (objects.has(id)) bounds.expandByObject(objects.get(id), true)
     return bounds.getCenter(new THREE.Vector3()).toArray()
@@ -576,7 +588,7 @@ export function createScene(host, models) {
   }, setWorkspaceHelpers(grid, axis) {
     if (showGrid === grid && showAxes === axis) return
     showGrid = grid; showAxes = axis
-    floor.visible = !driveMap && showGrid; axes.visible = !driveMap && showAxes
+    floor.visible = !driveMap && showGrid && environment==='studio'; axes.visible = !driveMap && showAxes
     invalidate()
   }, setWiresVisible(value) { motorCables.visible(value); invalidate() }, canvas, get camera(){return camera},get cameraMode(){return camera===orthographicCamera?'orthographic':'perspective'},setCameraMode,setConnectorPoints,setWireframe,gizmo, belts, snapProjector, project, focus, highlight, remotePreview, watchView(callback) { onViewChange = callback }, gizmoPose, previewParts, driveArrow, setDriveMap, driveTransform, clearDriveTransform, cancelGizmo, setTool, pointer, pixelDistance, setParts, setHidden, select, selectInRect, enableBoxSelect, setGhost, setGroupGhost, setMoving, resetView, dispose }
 }
