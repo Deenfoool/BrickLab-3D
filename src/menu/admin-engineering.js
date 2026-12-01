@@ -43,6 +43,7 @@ export function renderEngineeringAdmin({lang='ru',signal,fetcher=globalThis.fetc
   for(const entry of data.items??[]){
    const row=el('article','account-card')
    row.append(el('h3',null,(entry.rank?'#'+entry.rank+' · ':'')+entry.title),el('p','account-muted',entry.author+' · v'+entry.revision+' · '+(states[entry.state]??entry.state)),el('p','community-comment-text',entry.description))
+   if(typeof entry.ownerId==='string'&&/^[a-f0-9-]{36}$/i.test(entry.ownerId)){const a=el('a','workspace-action',t('Аккаунт участника','Participant account'));a.href='/#account/admin/user/'+entry.ownerId;row.append(a)}
    if(entry.state!=='withdrawn')row.append(button(t('Скачать зафиксированную сборку','Download fixed snapshot'),()=>run(async()=>{
     const result=await call(endpoint+'/entries/'+entry.id+'/snapshot')
     if(signal.aborted)return
