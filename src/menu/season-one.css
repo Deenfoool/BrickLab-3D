@@ -90,3 +90,10 @@ dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
 .engineering-notice{color:#e7c787!important}
 .engineering-personal .season-button,.engineering-gallery .season-button{justify-self:start}
 .engineering-content button:disabled{opacity:.55;cursor:wait}
+
+/* Exclusive earned appearance and Season 01 medals. */
+.earned-style-season-champion{--earned-primary:#ffe0a0;--earned-secondary:#9c6528;--earned-shadow:#d5a74d55;--earned-pattern:repeating-linear-gradient(130deg,#d6a64a18 0 2px,transparent 2px 15px)}
+.achievement-medal.league-season-medal{position:relative;overflow:visible;--medal:#e2af62}
+.achievement-medal.league-medal-finalist{--medal:#b9c9de}
+.achievement-medal.league-medal-champion{--medal:#ffda80;box-shadow:0 0 24px #dca64255}
+.league-season-medal-mark{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);border:1px solid currentColor;background:#20212a;color:var(--medal);padding:2px 5px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:.08em}
