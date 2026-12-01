@@ -1,6 +1,7 @@
 export const locales = {
   ru: {
     store:'Магазин',
+    referralTitle:'Пригласить друга',seasonTitle:'Первый сезон',seasonRules:'Правила конкурса',seasonHomeTitle:'Первый сезон · Инженерия без границ',seasonHomeNote:'Инженерный чемпионат · бесплатное участие. Сроки и условия на странице сезона.',seasonDetails:'О чемпионате',seasonGuest:'Собрать свою модель',seasonDemo:'Испытать коробку передач',seasonShowcase:'Мобильная витрина',
     hubCloudLatest:'Последняя облачная сборка',hubSignIn:'Войти или зарегистрироваться',hubHeadline:'От идеи до механизма.',hubIntro:'Создавай конструкции, собирай модели и делись своими изобретениями.',hubLearn:'Обучение',hubSearch:'Поиск в BrickLab (Ctrl+K)',
     community:'Сообщество',
     account: 'Мой профиль', cloudPreview: 'Сохранение в облако', refreshCloud: 'Обновить облачные сборки',
@@ -72,6 +73,7 @@ export const locales = {
   },
   en: {
     store:'Store',
+    referralTitle:'Invite a friend',seasonTitle:'Season 01',seasonRules:'Competition rules',seasonHomeTitle:'Season 01 · Engineering Without Limits',seasonHomeNote:'Engineering championship · free entry. Schedule and rules on the season page.',seasonDetails:'About the championship',seasonGuest:'Create your own model',seasonDemo:'Try the gearbox',seasonShowcase:'Mobile showcase',
     hubCloudLatest:'Latest cloud build',hubSignIn:'Sign in or register',hubHeadline:'From idea to mechanism.',hubIntro:'Create builds, explore models and share your inventions.',hubLearn:'Learn',hubSearch:'Search BrickLab (Ctrl+K)',
     community:'Community',
     account: 'My profile', cloudPreview: 'Cloud storage', refreshCloud: 'Refresh cloud builds',

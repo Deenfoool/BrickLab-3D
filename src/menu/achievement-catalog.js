@@ -780,6 +780,10 @@ export const achievements=Object.freeze([
   "descRu": "Участие в официальном зимнем событии.",
   "descEn": "Join an official winter event."
  }
+,
+ {"id":"leagueSeason01Participant","ru":"Первопроходец · Season 01","en":"Pathfinder · Season 01","descRu":"Допущенная и оценённая работа первого инженерного чемпионата.","descEn":"Admitted and judged entry in the first engineering championship.","icon":"icon-flask","cat":"special","metric":null,"target":1,"xp":0,"rarity":"unique","hidden":true},
+ {"id":"leagueSeason01Finalist","ru":"Финалист · Season 01","en":"Finalist · Season 01","descRu":"Второе или третье место первого сезона.","descEn":"Second or third place in Season 01.","icon":"icon-trophy","cat":"special","metric":null,"target":1,"xp":0,"rarity":"unique","hidden":true},
+ {"id":"leagueSeason01Champion","ru":"Чемпион · Season 01","en":"Champion · Season 01","descRu":"Первое место первого инженерного чемпионата.","descEn":"First place in the inaugural engineering championship.","icon":"icon-trophy","cat":"special","metric":null,"target":1,"xp":0,"rarity":"unique","hidden":true}
 ])
 export const achievementById=(id,definitions=[])=>achievements.find(a=>a.id===id)??definitions.find(a=>a.id===id)
 export const achievementName=(id,lang,definitions=[])=>achievementById(id,definitions)?.[lang==='ru'?'ru':'en']??id

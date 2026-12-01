@@ -1,0 +1,103 @@
+/* Season styling is deliberately scoped; do not override the editor or Plus. */
+.season-nav-link{color:#f5d894!important;background:linear-gradient(120deg,#382c16,#241c12)!important;border:1px solid #9c7439!important;box-shadow:0 0 12px #d5a84820;position:relative;overflow:hidden}
+.season-nav-link .icon{color:#f3c35f;flex:none}
+.season-nav-link:hover,.season-nav-link:focus-visible{border-color:#f0c767!important;box-shadow:0 0 18px #d5a84850}
+.season-nav-link::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff5ce20 50%,transparent 70%);transform:translateX(-130%);animation:season-sweep 7s ease-in-out infinite;pointer-events:none}
+@keyframes season-sweep{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+.brand-disclosure .shell-popover{max-height:min(72vh,640px);overflow-y:auto;overscroll-behavior:contain}
+.brand-disclosure .season-doc-heading{border-top:1px solid var(--line);margin:4px 8px 0;padding-top:8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.season-home-promo{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid #9c7439;border-radius:14px;background:linear-gradient(100deg,#262018,#17191e);color:#f6e5c4;padding:18px 22px;margin:16px 0}
+.season-home-promo[hidden],.season-home-quick[hidden]{display:none}
+.season-home-promo strong{font-size:clamp(19px,2.4vw,27px);display:block;color:#ffdc91}.season-home-promo p{font-size:13px;margin:5px 0;color:#d4c7af}
+.season-home-promo a,.season-home-quick a,.season-home-quick button{font:inherit;text-decoration:none}
+.season-home-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 20px}
+.season-home-quick>a,.season-home-quick>button{display:flex;align-items:center;gap:9px;min-height:64px;border:1px solid var(--line);border-radius:11px;background:var(--side);color:var(--ink);padding:12px;min-width:0;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.season-home-quick .icon{width:24px;height:24px;color:var(--gold);flex:none}.season-home-quick span{font-size:13px;font-weight:650}
+.season-home-quick>a:hover,.season-home-quick>button:hover{border-color:var(--gold)}
+.season-demo-focus{outline:2px solid #e8ba63;outline-offset:3px}
+.season-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border:1px solid #b68b40;border-radius:9px;background:#edc677;color:#21190c;font-weight:750;font-size:14px;text-decoration:none;cursor:pointer;font-family:inherit;text-align:center;line-height:1.35}
+.season-button.secondary{background:#24252c;color:#f2d69f;border-color:#635338}
+.season-button:focus-visible,.season-public a:focus-visible{outline:3px solid #ffe2a2;outline-offset:3px}
+.season-public{margin:0;background:#111319;color:#f1f0eb;font:16px/1.6 system-ui,sans-serif;min-height:100vh}
+.season-public *{box-sizing:border-box}.season-public a{color:#eac67e}.season-public a.season-button:not(.secondary){color:#21190c}.season-public a.season-button.secondary{color:#f2d69f}
+.season-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px clamp(16px,5vw,72px);border-bottom:1px solid #38322b;background:#1a1b20}
+.season-header .season-brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:750}.season-header nav,.season-footer,.season-actions,.season-share{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.season-main{max-width:1160px;margin:0 auto;padding:clamp(16px,4vw,48px)}
+.season-public h1{font-size:clamp(32px,5.2vw,64px);line-height:1.08;letter-spacing:-.035em;margin:12px 0 18px;overflow-wrap:anywhere}
+.season-public h2{font-size:clamp(22px,3vw,30px);margin:0 0 16px}.season-public h3{margin:14px 0 10px;overflow-wrap:anywhere}
+.season-public p{color:#c8c8ce;overflow-wrap:anywhere}.season-kicker{font-size:12px!important;font-weight:750;letter-spacing:.15em;color:#e5ba65!important}
+.season-state{font-size:12px;font-weight:750;letter-spacing:.07em;color:#ffde9e!important}
+.season-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);align-items:center;gap:24px;border:1px solid #785d34;border-radius:22px;background:radial-gradient(ellipse at 85% 20%,#44311b,#191b22 65%);padding:clamp(20px,4vw,46px);overflow:hidden}
+.season-hero-art,.season-tile img{width:100%;height:auto;object-fit:contain;display:block;border-radius:10px}.season-hero-art{filter:drop-shadow(0 10px 30px #0006)}
+.season-prize{font-size:clamp(48px,8vw,82px);font-weight:850;line-height:1.05;letter-spacing:-.045em;color:#f6cb75}.season-countdown{font-variant-numeric:tabular-nums;color:#f1ca80!important;font-weight:650}
+.season-section{margin-top:24px;padding:clamp(16px,3vw,28px);background:#1b1d23;border:1px solid #34363c;border-radius:15px}
+.season-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.season-dates{grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}
+.season-tile{background:#24262d;border:1px solid #3c3d44;border-radius:12px;padding:14px;min-width:0}.season-tile strong{font-size:20px;color:#f1ca80}.season-tile p{margin:6px 0 14px}
+.season-share{margin-top:18px}.season-share output{font-size:14px;color:#dfc99e}.season-share input{width:100%;background:#27292f;color:#f3f3f3;border:1px solid #6b5b40;border-radius:6px;padding:10px}.season-share input[hidden]{display:none}
+.season-build-cover{display:block;width:100%;max-height:70vh;object-fit:contain;background:#1d2027;border-radius:14px}.season-description{white-space:pre-wrap}
+.season-footer{border-top:1px solid #38322b;padding:24px clamp(16px,5vw,72px);font-size:13px;color:#aaa}.season-footer p{width:100%;margin:0}
+@media(max-width:760px){.season-hero{grid-template-columns:1fr}.season-hero-art{max-height:260px}.season-home-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.season-grid:not(.season-dates){grid-template-columns:1fr}.season-home-promo{padding:14px}.season-home-quick>a,.season-home-quick>button{padding:9px;min-height:56px}.season-header nav{gap:10px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.season-nav-link::after{animation:none}}
+
+/* Native modal: CSS-only local artwork, accessible focus and reduced motion. */
+dialog.season-welcome{box-sizing:border-box;width:min(480px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);margin:auto;padding:25px clamp(18px,5vw,36px) 20px;overflow:auto;text-align:center;border:1px solid #b08a4a;border-radius:20px;background:radial-gradient(ellipse at 50% 12%,#372a1b 0,#211e20 45%,#15171c 90%);color:#f5efe5;box-shadow:0 24px 90px #000b,0 0 35px #d6a64b18;overscroll-behavior:contain}
+dialog.season-welcome[open]{display:flex;flex-direction:column;align-items:center;gap:8px;animation:season-welcome-in .3s ease-out both}
+dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
+.season-welcome .season-welcome-close{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:40px;height:40px;border:1px solid #7d6a48;border-radius:50%;background:#27231e;color:#f8deb0;cursor:pointer}
+.season-welcome .season-welcome-close .icon{width:20px;height:20px}
+.season-welcome .season-welcome-kicker{padding:0 30px;color:#d9b66a;font-size:10px;font-weight:800;letter-spacing:.13em;line-height:1.5}
+.season-welcome .season-welcome-art{width:min(300px,100%);height:clamp(90px,18vh,154px);flex:none}
+.season-welcome-art svg{width:100%;height:100%;overflow:visible}
+.season-welcome-trophy{animation:season-trophy-float 3.8s ease-in-out infinite}
+.season-welcome-sparks{animation:season-spark-glow 3.2s ease-in-out infinite}
+.season-welcome p{margin:0;line-height:1.45}
+.season-welcome .season-welcome-number{color:#ecc779;font-size:27px;font-weight:850;letter-spacing:.07em}
+.season-welcome h2{color:#f6efe0;font-size:clamp(21px,5.5vw,30px);line-height:1.15;letter-spacing:-.025em;margin:0}
+.season-welcome .season-welcome-status{color:#f4cd80;font-size:12px;font-weight:750;text-transform:uppercase;letter-spacing:.08em}
+.season-welcome .season-welcome-description{color:#d2cbd0;font-size:14px;max-width:38ch;margin:4px 0}
+.season-welcome-prize{display:grid;gap:2px;color:#f9d487}
+.season-welcome-prize[hidden]{display:none}
+.season-welcome-prize strong{font-size:clamp(36px,9vw,54px);line-height:1.1;font-weight:850}
+.season-welcome-prize span{font-size:12px;color:#d5c5a5}
+.season-welcome .season-welcome-free{color:#a7dfae;font-size:13px;font-weight:700}
+.season-welcome .season-welcome-dates{color:#c7c0b7;font-size:12px}
+.season-welcome .season-welcome-details{align-self:stretch;margin-top:8px;background:linear-gradient(115deg,#f7d58d,#d6aa59);color:#21190c;font-weight:800;text-decoration:none}
+.season-welcome .season-welcome-continue{min-height:40px;align-self:stretch;border:0;background:transparent;color:#ddd5cb;font:inherit;font-size:13px;cursor:pointer}
+.season-welcome .season-welcome-continue:hover{text-decoration:underline;color:white}
+.season-welcome-optout{display:flex;align-items:center;gap:8px;color:#d2c7b9;font-size:12px;text-align:left;cursor:pointer;line-height:1.4;padding:5px 0}
+.season-welcome-optout input{accent-color:#e0bb70;width:17px;height:17px;flex:none;margin:0}
+.season-welcome button:focus-visible,.season-welcome a:focus-visible,.season-welcome input:focus-visible{outline:2px solid #ffdc99;outline-offset:3px}
+@keyframes season-welcome-in{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes season-trophy-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes season-spark-glow{0%,100%{opacity:.42}50%{opacity:1}}
+@media(max-height:650px){dialog.season-welcome{padding-top:18px;gap:6px}.season-welcome .season-welcome-art{height:90px}}
+@media(prefers-reduced-motion:reduce){dialog.season-welcome[open],.season-welcome-trophy,.season-welcome-sparks{animation:none}.season-welcome::backdrop{backdrop-filter:none}}
+
+/* Approved championship entry and results forms. */
+.engineering-content,.engineering-personal,.engineering-gallery,.engineering-form{display:grid;gap:14px;min-width:0}
+.engineering-gallery{margin-top:22px;border-top:1px solid #49433b;padding-top:22px}
+.engineering-form{max-width:680px;background:#24262d;border:1px solid #41434b;border-radius:12px;padding:16px}
+.engineering-field{display:grid;gap:6px;color:#e5dfd3;font-size:14px}
+.engineering-field select,.engineering-field textarea{width:100%;font:inherit;background:#15171d;border:1px solid #68605a;color:#f5f0e5;border-radius:8px;padding:10px;min-width:0}
+.engineering-field textarea{min-height:100px;resize:vertical}
+.engineering-check{display:flex;align-items:flex-start;gap:10px;color:#e3ddcf;font-size:14px;line-height:1.45}
+.engineering-check input{flex:none;width:18px;height:18px;accent-color:#e0bb70;margin:3px 0}
+.engineering-scores{display:grid;gap:3px;background:#17191f;padding:12px;border-radius:8px}
+.engineering-scores strong{font-size:23px;color:#f0c46d}
+.engineering-scores p{margin:0;font-size:13px}
+.engineering-notice:empty{display:none}
+.engineering-notice{color:#e7c787!important}
+.engineering-personal .season-button,.engineering-gallery .season-button{justify-self:start}
+.engineering-content button:disabled{opacity:.55;cursor:wait}
+
+/* Exclusive earned appearance and Season 01 medals. */
+.earned-style-season-champion{--earned-primary:#ffe0a0;--earned-secondary:#9c6528;--earned-shadow:#d5a74d55;--earned-pattern:repeating-linear-gradient(130deg,#d6a64a18 0 2px,transparent 2px 15px)}
+.achievement-medal.league-season-medal{position:relative;overflow:visible;--medal:#e2af62}
+.achievement-medal.league-medal-finalist{--medal:#b9c9de}
+.achievement-medal.league-medal-champion{--medal:#ffda80;box-shadow:0 0 24px #dca64255}
+.league-season-medal-mark{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);border:1px solid currentColor;background:#20212a;color:var(--medal);padding:2px 5px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:.08em}
+
+.season-qr-preview{flex-basis:100%;margin-top:8px}.season-qr-preview[hidden]{display:none}.season-qr-preview canvas{display:block;width:min(270px,100%);height:auto;image-rendering:pixelated;border-radius:4px}
+
+.funnel-consent:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px;border:1px solid #6f634b;border-radius:10px;margin:12px 0;font-size:13px}.funnel-consent p{margin:0;flex-basis:100%}.funnel-consent p:empty{display:none}.funnel-consent a{color:inherit;text-decoration:underline}.funnel-consent .season-button{min-height:36px;font-size:12px}

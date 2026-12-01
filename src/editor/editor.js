@@ -59,7 +59,7 @@ const simulating = mode => mode === 'testDrive'
 const onGrid = value => Math.round(value / snapGrid) * snapGrid
 let clipboard
 
-export async function mountEditor(root, { document, projectId, language, save, download, publish, signal, reportLoad, collaboration, onJoinCollaboration, projectActions }) {
+export async function mountEditor(root, { document, projectId, language, save, download, publish, signal, reportLoad, collaboration, onJoinCollaboration, projectActions, reportFunnel=()=>{} }) {
   await loadPartIndex()
   if (signal.aborted) return
   const source = upgradeInlineEngineFan(promoteLegacyBelts(expandComponents(normalizeDocumentDesigns(document, parts), parts)))
@@ -558,6 +558,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   function persist(showMessage = false) {
     const successful = save(currentDocument())
+    if(successful&&showMessage&&state.parts.length)reportFunnel('save')
     workspaceUI.setSaved(successful)
     setMessage(successful ? (showMessage ? t.ready : '') : t.storage, !successful)
     render()
@@ -1335,7 +1336,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
     for (const part of copied) additional.add(part.id)
     selected = id
     if (isolation) isolation = new Set([...isolation, id, ...additional])
-    commit({ parts: placed, links: nextLinks, belts: [...state.belts, ...(pastedBelts ?? [])] })
+    const committed=commit({ parts: placed, links: nextLinks, belts: [...state.belts, ...(pastedBelts ?? [])] })
+    if(committed&&!original)reportFunnel('part')
     const snapped = hasNewConnection(previousLinks, state.links)
     if (!original) workspaceUI.placed()
     tutorial?.handle('placed', { newPart: !original, design: pose.design })
@@ -2037,6 +2039,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       stopAnimation()
       runningMotor = { id: selected, motion: transmission, degrees: angle+(collisionEnabled&&transmission.periodic?collisionTurns:0) }
       runningMotor.frame = requestAnimationFrame(motorTick)
+      reportFunnel('mechanism')
       render()
       return
     }
@@ -2047,7 +2050,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       stepAnimation.previous = 0
       stepAnimation.direction = transmission?.actuators && angle>=Number(el('angle').max)-.001 ? -1 : 1
       frame = requestAnimationFrame(stepAnimation)
-      if (hinge?.ok || transmission?.ok) tutorial?.handle('motion')
+      if (hinge?.ok || transmission?.ok){tutorial?.handle('motion');reportFunnel('mechanism')}
     }
     render()
   })

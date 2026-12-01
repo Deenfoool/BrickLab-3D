@@ -289,6 +289,12 @@ def render(page, data):
                      + "\nУтверждённый SHA: " + value("release","approved") + "\nСлужба релиза: " + value("release","job") + "\nОткат только по проверенной процедуре VPS.",
     }
     text = bodies[page]
+    if page=="analytics" and data.get("traffic",{}).get("available"):
+        tr=data["traffic"]
+        text += "\n\nТрафик Nginx (7 дней, МСК; запросы, не люди)\n" + lines("traffic",[("Запросы страниц","page_requests"),("Ошибки страниц 5xx","page_errors")])
+        text += "\nThreads: "+str(tr.get("sources",{}).get("threads",0))+" · TikTok: "+str(tr.get("sources",{}).get("tiktok",0))+" · YouTube: "+str(tr.get("sources",{}).get("youtube",0))
+        if tr.get("scope")!="bricklab": text += "\nОбщий журнал нескольких доменов."
+        if tr.get("partial"): text += "\nСнимок неполный."
     if page in ("automation", "vps") and data.get("upkeep"):
         u=data["upkeep"]
         c=u.get("cleanup",{})

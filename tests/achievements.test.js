@@ -5,8 +5,8 @@ import {validateProfile} from '../server/profile.js'
 import {readFileSync} from 'node:fs'
 test('catalog identifiers, thresholds and localization are consistent',()=>{
  assert.equal(new Set(achievements.map(a=>a.id)).size,achievements.length)
- assert.equal(achievements.length,60)
- const sql=readFileSync(new URL('../server/db/migrations/111_achievement_platform.sql',import.meta.url),'utf8')
+ assert.equal(achievements.length,63)
+ const sql=['111_achievement_platform.sql','902_engineering_rewards.sql'].map(file=>readFileSync(new URL('../server/db/migrations/'+file,import.meta.url),'utf8')).join('\n')
  for(const a of achievements){assert.ok(a.ru&&a.en&&a.descRu&&a.descEn);assert.ok(sql.includes(JSON.stringify(a).replaceAll("'","''")),a.id)}
  assert.ok(activeAchievements.every(a=>a.metric!==null))
 })

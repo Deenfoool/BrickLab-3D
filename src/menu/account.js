@@ -4,7 +4,8 @@ import {renderAccountPassword} from './account-password.js'
 import {renderWorkshopNotificationSettings} from './workshop-notification-settings.js'
 import {renderTelegramLink,renderPromoRedeem} from './telegram-link.js?v=showcase-motion-2'
 import {isWorkshopHandle,profileHref,workshopRoute} from './profile-route.js'
-import {renderAdminPanel} from './admin-panel.js?v=seo-discovery-3'
+import {renderAdminPanel} from './admin-panel.js?v=engineering-3'
+import {recordFunnel} from './funnel-client.js?v=1'
 import {renderBureauPanel} from './bureau-panel.js?v=profile-gallery-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 
@@ -137,7 +138,7 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
    }
    return row
  }
- function deepAdmin(){const hash=location.hash,m=/^#account\/admin\/(user|bug)\/([0-9a-f-]{36})$/i.exec(hash);if(m)return {initialMode:m[1]==='user'?'users':'bugs',initialQuery:m[2]};const tab=/^#account\/admin\/(overview|seo|users|reports|build-reports|bugs|audit|content|achievements)$/.exec(hash);return tab?{initialMode:tab[1]}:null}
+ function deepAdmin(){const hash=location.hash,m=/^#account\/admin\/(user|bug)\/([0-9a-f-]{36})$/i.exec(hash);if(m)return {initialMode:m[1]==='user'?'users':'bugs',initialQuery:m[2]};const tab=/^#account\/admin\/(overview|seo|season|rehearsal|referrals|users|reports|build-reports|bugs|audit|content|achievements)$/.exec(hash);return tab?{initialMode:tab[1]}:null}
  function render(){
    onProjectsPanel(null)
    workshopController?.abort();workshopController=null
@@ -190,12 +191,12 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
      event.preventDefault();if(busy)return
      const data={email:email.input.value,...(password?{password:password.input.value}:{}),...(name?{displayName:name.input.value}:{}),...(code?{code:code.input.value.trim().toLowerCase()}: {})}
      emailDraft=data.email;if(password)password.input.value=''
-     if(!sendOnly&&!finish){securityFeedback='';run(()=>reg?api.register(data):api.login(data));return}
+     if(!sendOnly&&!finish){securityFeedback='';run(async()=>{const result=await (reg?api.register(data):api.login(data));if(reg&&result?.id)void recordFunnel('registration');return result});return}
      busy=true;error='';securityFeedback='';render()
      void (async()=>{
       try{
        if(sendOnly){if(reset)await api.resetRequest(data.email);else await api.register({email:data.email});mode=reset?'resetConfirm':'verify';securityFeedback='codeSent'}
-       else{if(verify)await api.verify(data);else await api.resetConfirm(data);mode='login';securityFeedback=verify?'accountCreated':'passwordChanged'}
+       else{if(verify){await api.verify(data);void recordFunnel('registration')}else await api.resetConfirm(data);mode='login';securityFeedback=verify?'accountCreated':'passwordChanged'}
       }catch(e){error=e.code??'unknown'}finally{busy=false;render()}
      })()
    })

@@ -65,7 +65,7 @@ export function createAccountSecurityHandler({store,origin,registrationEnabled=f
      if(req.method!=='POST'||path!=='/api/admin/action')throw new ProjectError(405,'method_not_allowed')
      const d=await body(req)
      if(!adminActions.includes(d.action)||!uuid.test(d.id)||typeof d.reason!=='string'||!d.reason.trim()||d.reason.length>500||/[\u0000-\u001f\u007f]/.test(d.reason)||/[\ud800-\udfff]/u.test(d.reason))throw new ProjectError(400,'invalid_admin_action')
-     if(d.action==='grant_achievement'){const a=achievementById(d.award);if((!a&&!/^custom-[a-z0-9-]{1,39}$/.test(d.award??''))||(a&&a.metric!==null)||d.reason.trim().length>450)throw new ProjectError(400,'invalid_admin_action');await store.adminGrantAchievement(user.id,d.id,d.award,d.reason.trim())}
+     if(d.action==='grant_achievement'){const a=achievementById(d.award);if((!a&&!/^custom-[a-z0-9-]{1,39}$/.test(d.award??''))||(a&&(a.metric!==null||a.id.startsWith('leagueSeason01')))||d.reason.trim().length>450)throw new ProjectError(400,'invalid_admin_action');await store.adminGrantAchievement(user.id,d.id,d.award,d.reason.trim())}
      else if(d.action==='confirm_bug')await store.adminConfirmBug(user.id,d.id,d.reason.trim())
      else await store.adminAction(user.id,d.action,d.id,d.reason.trim());reply(res,200,{ok:true});return true
     }

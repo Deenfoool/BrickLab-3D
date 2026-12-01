@@ -58,6 +58,18 @@ async function load(){
     tiles('server',[['API',v.api],['HTTPS',v.https],['CPU',v.cpu],['RAM',v.ram],['Диск',v.disk],['PostgreSQL',o.sql]]);
     tiles('stats',[['Аккаунты',s.users],['Новые 24 ч',s.new_users],['Сборки',s.builds],['Профили',s.profiles],['Реакции',a.likes],['Скачивания',a.downloads]]);
     chart(Array.isArray(a.days)?a.days:[]);
+    const funnel=d.funnel??{};tiles('funnel-tiles',[['Согласие на аналитику',funnel.visit],['Редактор',funnel.editor],['Добавили деталь',funnel.part],['Запустили механизм',funnel.mechanism],['Регистрация',funnel.registration],['Сохранили модель',funnel.save],['Конкурсная заявка',funnel.entry]]);
+    const tr=d.traffic??{},sr=tr.sources??{},rt=tr.routes??{};
+    const val=x=>tr.available&&Number.isSafeInteger(x)&&x>=0?x:null;
+    const knownCount=x=>tr.available?val(x??0):null;
+    tiles('traffic-tiles',[['Запросы страниц',val(tr.page_requests)],['Threads',knownCount(sr.threads)],['TikTok',knownCount(sr.tiktok)],['YouTube',knownCount(sr.youtube)],['Страницы сезона',knownCount(rt.season)],['Ошибки страниц 5xx',val(tr.page_errors)]]);
+    document.getElementById('traffic-note').textContent=!tr.available?'Журнал недоступен.':(tr.scope==='bricklab'?'Отдельный журнал BrickLab.':'Общий журнал Nginx — несколько доменов, цифры предварительные.')+(tr.partial?' Часть журнала не обработана.':'')+' Запросы, не уникальные люди; известные боты исключены приближённо. SPA-переходы не видны.';
+    const breakdown=document.getElementById('traffic-breakdown');breakdown.replaceChildren();
+    if(tr.available){
+      const sourceLabels={threads:'Threads',tiktok:'TikTok',youtube:'YouTube',reddit:'Reddit',eurobricks:'Eurobricks',telegram:'Telegram',vk:'ВК',facebook:'Facebook',instagram:'Instagram',google:'Google',yandex:'Яндекс',chatgpt:'ChatGPT',internal:'Внутренние',other:'Другие',direct_unknown:'Прямые / неизвестно'};
+      for(const [key,label] of Object.entries(sourceLabels)){const n=knownCount(sr[key]);if(n){const p=document.createElement('p');p.textContent=label+': '+n;breakdown.append(p)}}
+      for(const item of Array.isArray(tr.days)?tr.days.slice(-7):[]){if(/^\d{4}-\d{2}-\d{2}$/.test(item.day??'')&&Number.isSafeInteger(item.pages)){const p=document.createElement('p');p.textContent=item.day+' · запросы '+item.pages+' · 5xx '+(item.errors??0);breakdown.append(p)}}
+    }
     tiles('ops',[['Контейнер',o.bricklab],['События в очереди',e.pending],['Повторные отправки',e.retrying],['Бэкап БД',b.db],['Бэкап конфигурации',b.config],['Версия',d.release?.commit]]);
     const u=d.upkeep??{}, c=u.cleanup??{};
     tiles('upkeep-tiles',[['Политика очистки',u.cleanup_enabled===true?'Автоматически':u.cleanup_enabled===false?'Предварительный анализ':null],['Диск (макс.)',u.disks?Math.max(...Object.values(u.disks).map(x=>x.used_percent))+'%':null],['Rollback-образы',c.rollback_count],['К удалению',(c.candidates??[]).join(', ')||'—'],['Последняя очистка',c.status],['Измерений за 7 дней',u.samples],['Последний отчёт',u.weekly_sent_at?new Date(u.weekly_sent_at*1000).toLocaleString():null]]);
@@ -243,3 +255,30 @@ async function loadCampaigns(){
 }
 document.getElementById('campaign-load').onclick=loadCampaigns;
 document.getElementById('campaign-create').onsubmit=async e=>{e.preventDefault();try{const body=document.getElementById('campaign-body').value.trim(),raw=document.getElementById('campaign-time').value,sendAt=raw?new Date(raw).toISOString():new Date().toISOString();await promoRequest('campaign-create',{body,sendAt,audience:document.getElementById('campaign-audience').value});document.getElementById('campaign-body').value='';await loadCampaigns()}catch(err){campaignStatus.textContent=err.message}};
+
+/* Reuse the same admin panels, rechecking signed Telegram owner access on every call.
+   The server still requires a genuine BrickLab administrator cookie and same-origin writes. */
+let leagueController=null
+async function leagueFetch(path,options){
+ if(dashboard.hidden||!tg?.initData)throw Error('Telegram authorization required')
+ if(!/^\/api\/(?:admin\/(?:engineering\/season-01|referrals)(?:[/?].*)?|championships\/season-01|referrals\/status)$/.test(path))throw Error('invalid_route')
+ const auth=await fetch('api',{headers:{'X-Telegram-Init-Data':tg.initData},cache:'no-store',credentials:'omit',signal:options.signal})
+ if(!auth.ok)throw Error('Telegram authorization required')
+ return fetch(path,options)
+}
+async function mountLeaguePanel(kind){
+ leagueController?.abort()
+ const controller=new AbortController();leagueController=controller
+ const host=document.getElementById('league-admin'),notice=document.getElementById('league-status')
+ host.replaceChildren();notice.textContent='Проверяем доступ…'
+ try{
+  // Reject before mounting any privileged controls.
+  await adminRequest(kind==='season'?'/engineering/season-01/entries?offset=0':'/referrals?offset=0')
+  const module=kind==='season'?await import('/src/menu/admin-engineering.js?v=2'):await import('/src/menu/admin-referrals.js?v=1')
+  if(controller.signal.aborted)return
+  const render=kind==='season'?module.renderEngineeringAdmin:module.renderReferralAdmin
+  host.append(render({lang:'ru',signal:controller.signal,fetcher:leagueFetch}));notice.textContent=''
+ }catch(e){if(!controller.signal.aborted)notice.textContent='Не удалось открыть управление. Проверь сессию Telegram и аккаунт администратора BrickLab.'}
+}
+document.getElementById('league-load').onclick=()=>void mountLeaguePanel('season')
+document.getElementById('referral-load').onclick=()=>void mountLeaguePanel('referrals')

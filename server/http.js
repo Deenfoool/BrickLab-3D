@@ -6,6 +6,7 @@ import { extname, relative, resolve, sep } from 'node:path'
 import { createInstructionsHandler } from './instructions.js'
 import { seoResponse } from './seo.js'
 import { decorateSeo } from './seo-config.js'
+import { createSeasonPages } from './season-pages.js'
 
 const directories = new Set(['src', 'assets', 'catalog', 'examples', 'vendor'])
 const types = {
@@ -47,7 +48,7 @@ function rangeOf(header, size) {
     ? { start: first, end: last } : null
 }
 
-export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
+export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
   const base = realpathSync(root)
   const banner = existsSync(resolve(base,'assets/seo/og.jpg'))
   const seoBody=(response,path)=>response.type.startsWith('text/html')?decorateSeo(response.body,path,searchConfig,banner):response.body
@@ -70,6 +71,10 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       if (rebrickable && await rebrickable(req,res,pathname)) return
       if (instructions && await instructions(req,res,pathname)) return
       if (cspReport && await cspReport(req,res,pathname)) return
+      if (referrals && await referrals(req,res,pathname)) return
+      if (funnel && await funnel(req,res,pathname)) return
+      if (engineering && await engineering(req,res,pathname)) return
+      if (seasonRehearsal && await seasonRehearsal(req,res,pathname)) return
       if (security && await security(req,res,pathname)) return
       if (auth && pathname.startsWith('/api/auth/') && await auth(req, res, pathname)) return
       if (bureau && await bureau(req,res,pathname)) return
@@ -81,6 +86,8 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
         res.setHeader('Allow', 'GET, HEAD')
         return send(req, res, 405, 'Method not allowed')
       }
+      const seasonPage = await seasonPages(pathname)
+      if(seasonPage)return send(req,res,seasonPage.status??200,seasonPage.body,seasonPage.type)
       const extraSeo = discovery && await discovery(pathname)
       if (extraSeo) return send(req, res, extraSeo.status ?? 200, seoBody(extraSeo,pathname), extraSeo.type)
       const seo = seoResponse(pathname)

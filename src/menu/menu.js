@@ -4,19 +4,21 @@ import { sessionDiagnostics } from '../feedback/diagnostics.js?v=bug-report-v1'
 import { mountBugReport } from '../feedback/dialog.js?v=events-1'
 import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
-import { locales } from './locale.js?v=seo-discovery-3'
+import { locales } from './locale.js?v=engineering-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=volvo-actuator-xl-1'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=season-service-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=seo-discovery-3'
+import { createCloudAccount } from './account.js?v=engineering-3'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=full-settings'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
-import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=bold-brand'
+import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
+import {mountSeasonWelcome} from './season-welcome.js?v=2'
+import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
@@ -538,12 +540,20 @@ function render(initial = false) {
   byId('dashboard').hidden = !listVisible
   if (!listVisible) stopProjectPreviews()
   byId('hub-hero').hidden = !home
+  byId('season-home-promo').hidden = !home
+  byId('season-home-quick').hidden = !home
+  byId('funnel-home-wrap').hidden=!home
+  for(const link of document.querySelectorAll('[data-season-link]'))link.href=link.dataset.seasonLink+(language==='en'?'/en':'')
   byId('home-title').hidden = true
   byId('hub-tutorial').hidden = !home
   byId('home-actions').hidden = !home && !listVisible
   byId('home-sets').hidden = !home
   byId('home-example-heading').hidden = true
   examplePanel.hidden = page !== 'examples'
+  if(initial&&page==='examples'){
+    const demo={gearbox:'gearbox-open',buggy:'buggy-open'}[discoveryQuery.get('demo')]
+    if(typeof demo==='string'){const target=byId(demo);if(target){target.classList.add('season-demo-focus');requestAnimationFrame(()=>{if(currentPage()==='examples')target.scrollIntoView({block:'center',behavior:'instant'})})}}
+  }
   examplePanel.classList.toggle('home-examples', home)
   examplePanel.setAttribute('aria-labelledby', home ? 'home-example-title' : 'page-title')
   if (home && exampleGrid.firstElementChild !== featuredExample) exampleGrid.prepend(featuredExample)
@@ -707,15 +717,16 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=service-1')
+    const { mountEditor } = await import('../editor/editor.js?v=season-service-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
       document: project.document, projectId: project.id, language, signal: controller.signal,
+      reportFunnel:event=>{if(!controller.signal.aborted)void recordFunnel(event)},
       collaboration:collaborationJoins.get(project.id),
       onJoinCollaboration:(document,session)=>addProject(document,null,null,session),
       download: downloadProject,
-      projectActions:{newBuild:()=>addProject(newProject(strings().untitled)),copy:doc=>addProject({...structuredClone(doc),name:(doc.name+' '+(language==='ru'?'(копия)':'(copy)')).slice(0,120)}),home:()=>{location.hash=cloudAccount.projectState().signedIn?'#account/projects':'#projects'},async cloud(doc){const user=await createAuthClient().me();if(!user)throw Error('unauthenticated');const record=projects.find(x=>x.id===project.id),client=createProjectsClient(),link=cloudLink(record,user.id);const saved=link?await client.save(link.id,link.revision,doc):await client.create(doc);return linkCloudProject(project.id,{ownerId:user.id,id:saved.id,revision:saved.revision},record.cloud)},async history(){const user=await createAuthClient().me(),record=projects.find(x=>x.id===project.id),link=cloudLink(record,user?.id);if(!link)throw Error('not_linked');const client=createProjectsClient(),revs=await client.revisions(link.id);if(controller.signal.aborted)return;const d=document.createElement('dialog');d.className='bricklab-choice';const h=document.createElement('h2');h.textContent=language==='ru'?'История версий':'Version history';d.append(h);for(const rev of revs){const b=document.createElement('button');b.type='button';b.textContent=(language==='ru'?'Открыть копию версии ':'Open revision copy ')+rev.revision;b.onclick=async()=>{const item=await client.get(link.id,rev.revision);d.close();if(!controller.signal.aborted)addProject(item.document)};d.append(b)}const close=document.createElement('button');close.textContent=language==='ru'?'Закрыть':'Close';close.onclick=()=>d.close();d.append(close);d.addEventListener('close',()=>d.remove(),{once:true});controller.signal.addEventListener('abort',()=>d.remove(),{once:true});document.body.append(d);d.showModal()},async shareLink(){const user=await createAuthClient().me(),link=cloudLink(projects.find(x=>x.id===project.id),user?.id);if(!link)throw Error('not_linked');const builds=await createCommunityClient().builds(),b=builds.find(x=>x.projectId===link.id);if(!b)throw Error('not_published');await navigator.clipboard.writeText(location.origin+'/#community/build/'+b.id);return true}},
+      projectActions:{newBuild:()=>addProject(newProject(strings().untitled)),copy:doc=>addProject({...structuredClone(doc),name:(doc.name+' '+(language==='ru'?'(копия)':'(copy)')).slice(0,120)}),home:()=>{location.hash=cloudAccount.projectState().signedIn?'#account/projects':'#projects'},async cloud(doc){const user=await createAuthClient().me();if(!user)throw Error('unauthenticated');const record=projects.find(x=>x.id===project.id),client=createProjectsClient(),link=cloudLink(record,user.id);const saved=link?await client.save(link.id,link.revision,doc):await client.create(doc);if(doc.parts?.length)void recordFunnel('save');return linkCloudProject(project.id,{ownerId:user.id,id:saved.id,revision:saved.revision},record.cloud)},async history(){const user=await createAuthClient().me(),record=projects.find(x=>x.id===project.id),link=cloudLink(record,user?.id);if(!link)throw Error('not_linked');const client=createProjectsClient(),revs=await client.revisions(link.id);if(controller.signal.aborted)return;const d=document.createElement('dialog');d.className='bricklab-choice';const h=document.createElement('h2');h.textContent=language==='ru'?'История версий':'Version history';d.append(h);for(const rev of revs){const b=document.createElement('button');b.type='button';b.textContent=(language==='ru'?'Открыть копию версии ':'Open revision copy ')+rev.revision;b.onclick=async()=>{const item=await client.get(link.id,rev.revision);d.close();if(!controller.signal.aborted)addProject(item.document)};d.append(b)}const close=document.createElement('button');close.textContent=language==='ru'?'Закрыть':'Close';close.onclick=()=>d.close();d.append(close);d.addEventListener('close',()=>d.remove(),{once:true});controller.signal.addEventListener('abort',()=>d.remove(),{once:true});document.body.append(d);d.showModal()},async shareLink(){const user=await createAuthClient().me(),link=cloudLink(projects.find(x=>x.id===project.id),user?.id);if(!link)throw Error('not_linked');const builds=await createCommunityClient().builds(),b=builds.find(x=>x.projectId===link.id);if(!b)throw Error('not_published');await navigator.clipboard.writeText(location.origin+'/#community/build/'+b.id);return true}},
       async publish(document,capture) {
         if(controller.signal.aborted)return
         const record=projects.find(item=>item.id===project.id)
@@ -737,7 +748,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
       },
     })
     collaborationJoins.delete(project.id)
-    if (!controller.signal.aborted) await transition?.finish()
+    if (!controller.signal.aborted){await transition?.finish();if(!controller.signal.aborted)void recordFunnel('editor')}
   } catch (error) {
     if (controller.signal.aborted) return
     console.error(error)
@@ -793,6 +804,8 @@ function setLanguage(value) {
     storageWarning = true
   }
   render()
+  void mountFunnelConsent(byId('funnel-home'),()=>language)
+  void mountFunnelConsent(byId('funnel-settings'),()=>language)
 }
 
 query.addEventListener('input', renderList)
@@ -871,6 +884,7 @@ byId('settings-clear-previews').addEventListener('click', async event => {
   }
 })
 byId('create').addEventListener('click', () => addProject(newProject(strings().untitled)))
+byId('season-new-build').addEventListener('click',()=>addProject(newProject(strings().untitled)))
 byId('open').addEventListener('click', () => byId('import-file').click())
 byId('import-file').addEventListener('change', async event => {
   const [file] = event.target.files
@@ -939,4 +953,16 @@ window.addEventListener('storage', event => {
     render()
   }
 })
-startStartup(startupRoot, language, [shell, editorRoot], () => render(true))
+void initFunnel()
+void mountFunnelConsent(byId('funnel-home'),()=>language)
+void mountFunnelConsent(byId('funnel-settings'),()=>language)
+const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
+startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
+ if(currentPage()!=='home'||!['','#home','#'].includes(location.hash))return
+ void fetch('/api/championships/season-01',{credentials:'omit',cache:'no-store',redirect:'error'}).then(async response=>{
+  if(!response.ok)return
+  const state=await response.json()
+  if(state?.id!=='season-01'||typeof state.approved!=='boolean')return
+  requestAnimationFrame(()=>seasonWelcome.maybeShow(state.approved?state:undefined))
+ }).catch(()=>{})
+})
