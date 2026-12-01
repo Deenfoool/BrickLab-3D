@@ -2,11 +2,12 @@
 // bounding boxes. Cache each design's local BVH; transform only candidate
 // node bounds/triangles during a narrow-phase query.
 import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
-import {worldPort} from './placement.js?v=catch-51149-1'
+import {worldPort,retainedPlacement} from './placement.js?v=catch-51149-1'
 import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 import {gearPoses} from './model.js?v=catch-51149-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {actuatorOffset,actuatorPhase} from '../mechanics/actuators.js'
+import {connectionMode,evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-2'
 
 const EPS=1e-7,contactMargin=.15,surfaceTolerance=.001
 const vec=a=>new Vector3().fromArray(a)
@@ -223,6 +224,30 @@ function regionForLink(link,a,b){
     return t>=lo&&t<=hi&&d.addScaledVector(socket.axis,-t).length()<=radius
   }
 }
+// A driving ring may engage a previously unconnected clutch face during
+// the motion. Recognize only geometrically admissible, coaxial dog contacts.
+function clutchRegions(a,b){
+  const result=[]
+  for(const [driver,face] of [[a,b],[b,a]])for(const male of portsFor(driver.design)){
+    if(male.role!=='clutch-driver')continue
+    for(const female of portsFor(face.design)){
+      if(female.role!=='clutch-face'||!connectionMode(male,female)?.clutch)continue
+      const measured=retainedPlacement(driver,male,face,female)
+      if(!measured)continue
+      const s=worldPort(face,female),m=worldPort(driver,male)
+      const length=female.sections.reduce((n,x)=>n+x.length,0),span=male.sections.reduce((n,x)=>n+x.length,0)
+      const offset=m.start.clone().sub(s.start).dot(s.axis),direction=measured.placement.direction
+      // Partial engagement must be allowed up to the physical seat. Never
+      // exempt the hub or the opposite side of the clutch.
+      if(direction!==-1||offset<-.001||offset>Math.min(length,span)+contactMargin)continue
+      const fit=evaluateInsertion(male,female,{...measured.placement,side:'start',offset:Math.min(length,span)},{seated:true})
+      if(!fit.ok)continue
+      const region=regionForLink({shaft:{port:male.id},socket:{port:female.id}},driver,face)
+      if(region)result.push(region)
+    }
+  }
+  return result
+}
 function toothBand(gear,p){
   const d=p.clone().sub(vec(gear.center)),axis=vec(gear.axis).normalize(),t=d.dot(axis),r=d.addScaledVector(axis,-t).length()
   const module=2*gear.radius/gear.teeth
@@ -267,6 +292,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
         const ga=currentGears.get(pa.id)??gears.get(pa.id),gb=currentGears.get(pb.id)??gears.get(pb.id)
         if(ga&&gb&&evaluateGearMesh(ga,gb).ok)regions.push(p=>toothBand(ga,p)&&toothBand(gb,p))
       }
+      regions.push(...clutchRegions(pa,pb))
       const allow=p=>regions.some(fn=>fn(p))
       for(const x of sa)for(const y of sb){
         const ma=sectionMatrix(pa,x.section),mb=sectionMatrix(pb,y.section)
@@ -317,12 +343,13 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
 // kinematic solver at each sample, not a lerp of the parts. Subdivide by
 // surface travel and parameter distance; if the budget is exhausted stop
 // at the last verified pose instead of jumping through the obstacle.
-export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.75,maxSamples=96}={}){
+export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSamples=192,timeBudgetMs=120}={}){
   const start=solve(from)
   if(!start)return {value:from,poses:null,blocked:true,contact:{kind:'solver',ids:[]}}
-  let value=from,poses=start,samples=0,contact=null
+  let value=from,poses=start,samples=0,contact=null,step=maxStep
+  const started=typeof performance!=='undefined'?performance.now():null
   const sample=x=>{
-    if(samples>=maxSamples)return {kind:'budget',ids:[]}
+    if(samples>=maxSamples||(samples>0&&started!==null&&performance.now()-started>timeBudgetMs))return {kind:'budget',ids:[]}
     samples++
     const p=solve(x)
     return p?{poses:p}:{kind:'solver',ids:[]}
@@ -331,14 +358,18 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.75,maxSamp
   const direction=Math.sign(to-from)
   if(!direction)return {value,poses,blocked:false,contact:null,samples}
   while(Math.abs(to-value)>1e-8){
-    let next=value+direction*Math.min(maxStep,Math.abs(to-value)),s=sample(next)
+    let next=value+direction*Math.min(step,Math.abs(to-value)),s=sample(next)
     while(s.poses&&scene.travel(poses,s.poses)>maxTravel&&Math.abs(next-value)>1e-6){
       next=(value+next)/2;s=sample(next)
     }
     if(!s.poses){contact=s;break}
     if(scene.travel(poses,s.poses)>maxTravel){contact={kind:'budget',ids:[]};break}
     const hit=scene.check(s.poses)
-    if(!hit){value=next;poses=s.poses;continue}
+    if(!hit){
+      const distance=scene.travel(poses,s.poses),delta=Math.abs(next-value)
+      step=Math.min(maxStep,delta*Math.max(1,Math.min(2,maxTravel/Math.max(distance,1e-8))))
+      value=next;poses=s.poses;continue
+    }
     contact=hit
     let blockedValue=next,blockedPoses=s.poses
     if(hit.kind==='contact'||hit.kind==='locked'){
