@@ -2,8 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import { assemblyBounds, gravity, metersPerLdu, physicsStep, physicsWorld, vectorFrom } from '../mechanics/physics-world.js'
 import { rotationPoses } from './model.js?v=vehicle-reference-5'
 import { findSuspension, suspensionValue } from './suspension.js?v=volvo-spur-gears'
-import { carryPose, driveScale, wheelBottom, wheelContact } from './vehicle-drive.js?v=vehicle-reference-5'
-import {fitRollingAdvance} from './rolling-fit.js'
+import { carryPose, driveScale, wheelBottom, wheelContact,advanceDriveGroup } from './vehicle-drive.js?v=vehicle-stage-2-diff'
 
 const up = new Vector3(0, 1, 0)
 const units = metersPerLdu
@@ -75,7 +74,7 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
   const { body, collider, size, center, housing, mass } = mountChassis(rapier, world, vehicle, models, wheels, terrain, scale)
   const driven = new Set(vehicle.settings.mode === 'powered' ? vehicle.driven : wheels.map(({ wheel }) => wheel.id))
   const wheelsById = new Map(wheels.map(wheel => [wheel.wheel.id, wheel]))
-  const turns = vehicle.groups.map(() => 0)
+  const turns = vehicle.groups.map(() => 0),splits=vehicle.groups.map(()=>0)
   const bottom = (terrain?.collisionMeshes ?? []).reduce((height, mesh) =>
     Math.min(height, mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld).min.y), 0) * units - 25
   let supportedMass = body.mass() / wheels.length
@@ -148,9 +147,10 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
         if(!wheel?.grounded)return []
         const spin=plan.spins.get(member.wheel.id)
         const sign=Math.sign(new Vector3().fromArray(spin.axis).dot(new Vector3().crossVectors(up,member.heading)))
-        return [{spin,increment:wheel.travel*sign/member.wheel.radius,radius:member.wheel.radius}]
+        return [{id:member.wheel.id,spin,increment:wheel.travel*sign/member.wheel.radius,radius:member.wheel.radius}]
       })
-      turns[index]=fitRollingAdvance(turns[index],demands)
+      const advance=advanceDriveGroup(plan,turns[index],splits[index],demands)
+      turns[index]=advance.turn;splits[index]=advance.split
     })
     world.step()
     outOfBounds = body.translation().y < bottom
@@ -171,7 +171,7 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
       }
     }
     vehicle.groups.forEach(({ plan }, index) => {
-      for (const part of rotationPoses(vehicle.parts, plan, turns[index])??[]) {
+      for (const part of rotationPoses(vehicle.parts, plan, turns[index],undefined,splits[index])??[]) {
         sample.set(part.id, carryPose(vehicle.byId.get(part.id), part, sample.get(part.id)))
       }
     })
