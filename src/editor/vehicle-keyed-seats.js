@@ -1,8 +1,8 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {connectionMode,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
 import {worldPort} from './placement.js?v=catch-51149-1'
-import {createAssembly,connectPlaced} from './model.js?v=vehicle-reference-5'
+import {createAssembly,connectPlaced} from './model.js?v=stage2-differential-1'
 
 // Confirmed source-datum errors on these catalog families. Do not repair
 // arbitrary imported parts, unknown geometry or already connected bodies.
