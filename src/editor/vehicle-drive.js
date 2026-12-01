@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three'
-import { portsFor } from '../mechanics/catalog.js?v=belt-drive'
-import { rotationMotion, rotationPoses } from './model.js?v=volvo-spur-gears'
+import { portsFor } from '../mechanics/catalog.js?v=vehicle-reference-5'
+import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-5'
 import { worldPort } from './placement.js?v=belt-drive'
 import { terrainPose } from './drive-terrain.js?v=drive-scale'
+import {fitRollingAdvance} from './rolling-fit.js'
 
 const up = new Vector3(0, 1, 0)
 const vector = value => new Vector3().fromArray(value)
@@ -59,15 +60,18 @@ function axisOffset(port, model) {
   return model.bounds.getCenter(new Vector3()).sub(vector(port.start)).cross(vector(port.axis).normalize()).length()
 }
 
-function wheelsIn(parts, connections, models, catalog) {
+export function wheelsIn(parts, connections, models, catalog) {
   const byId = new Map(parts.map(part => [part.id, part]))
+  const adjacency=new Map()
+  for(const link of connections)for(const id of [link.shaft.part,link.socket.part]){if(!adjacency.has(id))adjacency.set(id,[]);adjacency.get(id).push(link)}
   return parts.flatMap(rim => {
     const ports = portsFor(rim.design)
     const rimPort = ports.find(port => port.role === 'rim-seat')
-    const mounted = connections.filter(link => link.shaft.part === rim.id || link.socket.part === rim.id)
+    const integralWheel = /^Wheel\s+\d/i.test(catalog[rim.design]?.en ?? '')
+    if(!rimPort&&!integralWheel)return []
+    const mounted = adjacency.get(rim.id)??[]
     const axleMount = mounted.filter(link => link.socket.part === rim.id || link.shaft.port !== rimPort?.id)
     if (!axleMount.length) return []
-    const integralWheel = /^Wheel\s+\d/i.test(catalog[rim.design]?.en ?? '')
     const model = models.get(rim.design)
     const mountIds = new Set(axleMount.map(link => (link.shaft.part === rim.id ? link.shaft : link.socket).port))
     const bearing = integralWheel && model && ports.filter(port => mountIds.has(port.id) &&
@@ -86,7 +90,7 @@ function wheelsIn(parts, connections, models, catalog) {
   })
 }
 
-function turnValue(motion, normalized) {
+export function turnValue(motion, normalized) {
   const [min, max] = motion.range ?? [-45, 45]
   const value = normalized < 0 ? -min * normalized : max * normalized
   return motion.unit === 'linear' ? value : value * rad
@@ -137,7 +141,7 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
     })
     if (!reached.length || reached.some(c => assigned.has(c.wheel.id))) return
     reached.forEach(c => assigned.add(c.wheel.id))
-    groups.push({ plan, sample: reached[0] })
+    groups.push({ plan, sample: reached[0], contacts: reached })
   }
   if (settings.mode === 'powered') {
     for (const id of settings.driveParts) {
@@ -150,8 +154,9 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
     if (!assigned.has(wheel.id)) addDrive(wheel.rim)
   }
 
+  const rolling=[...assigned]
   const aligned = initial.filter(c => c.heading.dot(forward) > .65).length >= 2
-  return { parts, byId, settings, forward, origin, lift, wheelbase, initial, groups, driven, steered, steeringParts, aligned,
+  return { parts, byId, settings, forward, origin, lift, wheelbase, initial, groups, driven, rolling, steered, steeringParts, aligned,
     ready: wheelbase > 5 && aligned && (settings.mode === 'push' || driven.length > 0) }
 }
 
@@ -243,13 +248,16 @@ export function stepTestDrive(vehicle, state, controls, dt, terrain) {
     state.yaw = nextYaw
   }
   const contactById = new Map(contacts.map(c => [c.wheel.id, c]))
-  groups.forEach(({ plan, sample }, index) => {
-    const c = contactById.get(sample.wheel.id)
-    const tangent = new Vector3().crossVectors(up, horizontal(c.position.clone().sub(origin)).multiplyScalar(scale))
-    const traveled = forward.clone().multiplyScalar(distance).addScaledVector(tangent, yawStep).dot(c.heading)
-    const spin = plan.spins.get(c.wheel.id)
-    const sign = Math.sign(vector(spin.axis).dot(new Vector3().crossVectors(up, sample.heading)))
-    state.turns[index] = advanceRotor(spin, state.turns[index], traveled * sign / (c.wheel.radius * scale))
+  groups.forEach(({ plan, sample, contacts: members = [sample] }, index) => {
+    const demands = members.map(member=>{
+      const c=contactById.get(member.wheel.id)
+      const tangent=new Vector3().crossVectors(up,horizontal(c.position.clone().sub(origin)).multiplyScalar(scale))
+      const traveled=forward.clone().multiplyScalar(distance).addScaledVector(tangent,yawStep).dot(c.heading)
+      const spin=plan.spins.get(c.wheel.id)
+      const sign=Math.sign(vector(spin.axis).dot(new Vector3().crossVectors(up,member.heading)))
+      return {spin,increment:traveled*sign/(c.wheel.radius*scale),radius:c.wheel.radius*scale}
+    })
+    state.turns[index]=fitRollingAdvance(state.turns[index],demands)
     for (const part of rotationPoses(vehicle.parts, plan, state.turns[index])) {
       poses.set(part.id, carryPose(byId.get(part.id), part, poses.get(part.id)))
     }

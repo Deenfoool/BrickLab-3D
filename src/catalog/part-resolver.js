@@ -2,7 +2,10 @@
 // numeric prefixes, colour or an arbitrary mold relationship.
 import { lookupElement, configureElementIndex } from '../editor/element-index.js?v=catalog-engine-1'
 
-const seed = Object.freeze({ '66906': '6628', '3023': '3023b' })
+// Identity-transform LDraw moved-to records; not speculative mould aliases.
+// 2654→2654a and 33299→33299a (2020-03), 32556→32556a (2026-01),
+// 2853→2853a (2026-04), 32198→32198a (2026-07).
+const seed = Object.freeze({ '66906': '6628', '3023': '3023b', '2654':'2654a', '33299':'33299a', '32556':'32556a', '2853':'2853a', '32198':'32198a' })
 const identifier = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return ''
   const id = String(value).trim().toLowerCase().replace(/\.dat$/, '')

@@ -2,12 +2,12 @@ import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/trea
 import { Quaternion, Vector3 } from 'three'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
-import { rotationalDrive } from '../mechanics/rotation.js?v=volvo-actuator-xl-1'
+import { rotationalDrive } from '../mechanics/rotation.js?v=vehicle-reference-5'
 import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
-import { engineDrive } from '../mechanics/engine.js?v=belt-drive'
+import { engineDrive } from '../mechanics/engine.js?v=vehicle-reference-4'
 import { cardanCoupling } from '../mechanics/cardan.js'
-import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js'
-import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=catch-51149-1'
+import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js?v=vehicle-reference-5'
+import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=vehicle-reference-5'
 import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=catch-51149-1'
 import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=catch-51149-1'
 import { motorSupply } from '../mechanics/motors.js?v=service-1'
@@ -329,6 +329,19 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     return [{ ...profile, ...worldPort(part, profile), part: part.id,
       normal: new Vector3().fromArray(profile.normal).applyQuaternion(new Quaternion().fromArray(part.rotation)) }]
   })
+  // A geared steering shaft may drive an off-axis crank. Strict rotation
+  // correctly rejects that alone. Only use the relaxed candidate via a
+  // closed linkage solver; never fall back to unconstrained rotary poses.
+  if(rotation?.reason==='constrained-joint'&&!couplings.length&&!tracks.length){
+    const candidate=rotationalDrive(selected,byId.keys(),spinJoints,gears,preferred,[],assembly.belts,{deferLinkageJoints:true})
+    if(candidate?.deferredJoints?.length){
+      const linked=linkageDrive(selected,graph,racks,gears,candidate,rotateGear)
+      if(linked){
+        const range=motionRange(linked)
+        if(range.some(value=>Math.abs(value)>.1))return {...linked,ok:true,range,meshes:candidate.meshes}
+      }
+    }
+  }
   const spherical = ports.some(port => ['ball', 'ball-socket'].includes(port.role)) ? articulationDrive(selected, graph, true) : null
   const mechanism = linkageDrive(selected, graph, racks, gears, rotation, rotateGear) ?? suspensionDrive(selected, graph) ?? spherical ??
     (!couplings.some(coupling => coupling.cross === selected) && !preferred && (!rotation || rotation.reason === 'multiple-joint-axes') ? articulationDrive(selected, graph) : null)

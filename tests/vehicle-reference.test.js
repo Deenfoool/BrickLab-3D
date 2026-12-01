@@ -1,0 +1,242 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import buggy from '../examples/dune-buggy.json' with {type:'json'}
+const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url).href
+registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
+const {Vector3}=await import('three')
+const {jointBodies,linkageDrive}=await import('../src/mechanics/linkage.js')
+const {recoverVehicleConnections}=await import('../src/editor/vehicle-recovery.js')
+const {groupVehicleAxles}=await import('../src/editor/vehicle-preflight.js')
+test('pose-preserving restoration uses native validated links and leaves input unchanged',async()=>{
+ const parts=structuredClone(buggy.parts),before=JSON.stringify(parts)
+ const result=await recoverVehicleConnections(parts,[],{yieldTask:async()=>{}})
+ assert.ok(result.added>0)
+ assert.equal(result.assembly.connections.length,result.links.length)
+ assert.equal(JSON.stringify(parts),before)
+ const next=await recoverVehicleConnections(parts,result.links,{yieldTask:async()=>{}})
+ assert.equal(next.added,0)
+})
+test('recovery refuses a broken saved baseline and honors abort',async()=>{
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(recoverVehicleConnections(buggy.parts,[],{signal:controller.signal}),{name:'AbortError'})
+ await assert.rejects(recoverVehicleConnections(buggy.parts,[{shaft:{part:'missing',port:'x'},socket:{part:'also-missing',port:'y'},placement:{offset:0}}]),/invalid_baseline/)
+})
+test('four axle geometry keeps paired rear tyres separate but grouped by station',()=>{
+ const contacts=[0,200,600,860].flatMap((z,i)=>Array.from({length:i<2?4:2},(_,j)=>({wheel:{id:i+'-'+j},position:new Vector3(j*30,50,z+(j%2)*.1)})))
+ const axles=groupVehicleAxles(contacts,new Vector3(0,0,1))
+ assert.deepEqual(axles.map(a=>a.wheels.length),[2,2,4,4])
+})
+test('two four-bar loops driven by the same rotation solve together',()=>{
+ const ids=['base','base2','base3','shaft','c0','r0','l0','c1','r1','l1']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed')]
+ const spins=new Map()
+ for(const i of [0,1]){
+  const z=i*200
+  joints.push(joint('base','c'+i,[0,0,z]),joint('c'+i,'l'+i,[0,0,z+20]),joint('l'+i,'r'+i,[80,0,z+20]),joint('r'+i,'base',[80,0,z]))
+  spins.set('c'+i,{start:[0,0,z],axis:[0,1,0],ratio:i===0?1:.6})
+ }
+ const graph=jointBodies(ids,joints),motion=linkageDrive('shaft',graph,[],[],{ok:true,spins})
+ assert.equal(motion.coupledLoops,2)
+ const result=motion.solve(.15)
+ assert.ok(result)
+ for(const id of ['c0','r0','l0','c1','r1','l1'])assert.ok(result.has(id),id)
+ assert.notEqual(result.get('c0').rotation.y,result.get('c1').rotation.y)
+ assert.equal(result.has('base'),false)
+})
+
+test('Arocs wheel and tyre seat profile accepts an aligned pair and rejects a displaced source tyre',async()=>{
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const rim={id:'rim',design:'86652',position:[0,0,0],rotation:[0,0,0,1]}
+ const tyre={id:'tyre',design:'32019',position:[0,0,0],rotation:[0,0,0,1]}
+ const a=createAssembly([rim,tyre],[])
+ const links=connectAligned(a,[rim],[tyre])
+ assert.equal(links.length,1)
+ assert.equal(links[0].placement.offset,2.5)
+ const displaced={...tyre,position:[0,.5,0]}
+ const b=createAssembly([rim,displaced],[])
+ assert.equal(connectAligned(b,[rim],[displaced]).length,0)
+})
+
+test('Arocs measured front axle and wheel pair repair uses native fits',async()=>{
+ const {alignVehicleWheelSeats}=await import('../src/editor/vehicle-wheel-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'87083',position:[-149.997,56.081,185.814],rotation:[0,0,0,1]}
+ const rim={id:'rim',design:'86652',position:[-149.997,55.581,185.814],rotation:[Math.SQRT1_2,0,Math.SQRT1_2,0]}
+ const tyre={...rim,id:'tyre',design:'32019'}
+ const parts=[shaft,rim,tyre],original=JSON.stringify(parts)
+ const baseline=createAssembly(parts,[]);const links=connectAligned(baseline,[rim],[tyre])
+ assert.equal(links.length,1)
+ const result=await alignVehicleWheelSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,1)
+ assert.equal(result.links.length,2)
+ assert.equal(JSON.stringify(parts),original)
+ assert.ok(Math.abs(result.parts[1].position[1]-56.081)<1e-8)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+ const locked=await alignVehicleWheelSeats(parts,links,{fixed:new Set(['tyre']),yieldTask:async()=>{}})
+ assert.equal(locked.repairs.length,0)
+})
+test('paired rear wheels on the 32209 axle retain separate keyed engagement intervals',async()=>{
+ const {alignVehicleWheelSeats}=await import('../src/editor/vehicle-wheel-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'32209',position:[0,0,0],rotation:[0,0,0,1]}
+ const rims=[{id:'inner',design:'86652',position:[-3,-.5,0],rotation:[Math.SQRT1_2,0,Math.SQRT1_2,0]},
+ {id:'outer',design:'86652',position:[25,-.5,0],rotation:[Math.SQRT1_2,0,-Math.SQRT1_2,0]}]
+ const tyres=rims.map(p=>({...p,id:p.id+'-tyre',design:'32019'}))
+ const parts=[shaft,...rims,...tyres],baseline=createAssembly(parts,[])
+ const links=rims.flatMap((p,i)=>connectAligned(baseline,[p],[tyres[i]]))
+ assert.equal(links.length,2)
+ const result=await alignVehicleWheelSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,2)
+ assert.equal(result.links.length,4)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,4)
+})
+
+test('steering link report measures real ball center spacing and never creates a false joint',async()=>{
+ const {auditBallLinks}=await import('../src/editor/vehicle-ball-links.js')
+ const link={id:'link',design:'32005',position:[0,0,0],rotation:[0,0,0,1]}
+ const left={id:'left',design:'6628',position:[10,0,0],rotation:[0,0,0,1]}
+ const right={id:'right',design:'2736',position:[12,0,100.94],rotation:[0,0,0,1]}
+ const parts=[link,left,right],before=JSON.stringify(parts)
+ const report=auditBallLinks(parts,[])
+ assert.equal(report.length,1)
+ assert.equal(report[0].status,'length_mismatch')
+ assert.equal(report[0].nominalLdu,100)
+ assert.equal(report[0].lengthErrorLdu,.94)
+ assert.equal(JSON.stringify(parts),before)
+ assert.equal(auditBallLinks([link,left,{...right,position:[12,0,100]}],[])[0].status,'exact_candidate')
+})
+
+test('rolling fit uses all tyres on one axle and respects opposite signed axes',async()=>{
+ const {fitRollingAdvance}=await import('../src/editor/rolling-fit.js')
+ const a={spin:{ratio:1},increment:.1,radius:80}
+ const b={spin:{ratio:-1},increment:-.2,radius:80}
+ const close=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' != '+y)
+ close(fitRollingAdvance(2,[a,b]),2.15)
+ close(fitRollingAdvance(2,[b,a]),2.15)
+ close(fitRollingAdvance(2,[a]),2.1)
+ close(fitRollingAdvance(2,[{...a,increment:-.1},{...b,increment:.2}]),1.85)
+ close(fitRollingAdvance(2,[]),2)
+ close(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])+.1*Math.sin(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])),.3)
+})
+test('standard round piston follows a crank through its actual ball joint and cylinder guide',async()=>{
+ const {engineDrive}=await import('../src/mechanics/engine.js')
+ const p=(id,design,position)=>({id,design,position,rotation:[0,0,0,1]})
+ const parts=new Map([p('crank','2853a',[0,65,0]),p('piston','2851',[0,15,0]),p('rod','2852',[0,55,0]),p('cylinder','2850b',[0,0,0])].map(p=>[p.id,p]))
+ const joint=(a,b,start,motion,axis=[0,0,1])=>({a,b,motion,shaftLine:{start,axis},socketLine:{start,axis}})
+ const joints=[joint('crank','cylinder',[0,65,0],'continuous'),joint('crank','rod',[0,55,0],'continuous'),joint('rod','piston',[0,15,0],'ball',[0,-1,0])]
+ const graph=jointBodies(parts.keys(),joints)
+ const motion=engineDrive('crank',parts,graph,[],joints,[])
+ assert.equal(motion?.kind,'engine')
+ const neutral=motion.solve(0),turned=motion.solve(Math.PI)
+ assert.ok(neutral.get('piston').translation.length()<1e-7)
+ assert.ok(turned.get('piston').translation.distanceTo(new Vector3(0,20,0))<1e-7)
+ for(const angle of [0,.5,1.57,Math.PI,4,2*Math.PI]){
+  const pose=motion.solve(angle)
+  const moved=(id,point)=>new Vector3().fromArray(point).applyQuaternion(pose.get(id).rotation).add(pose.get(id).translation)
+  assert.ok(moved('rod',[0,55,0]).distanceTo(moved('crank',[0,55,0]))<1e-6)
+  assert.ok(moved('rod',[0,15,0]).distanceTo(moved('piston',[0,15,0]))<1e-6)
+ }
+ const wrong=new Map(parts);wrong.set('cylinder',p('cylinder','2850b',[4,0,0]))
+ assert.equal(engineDrive('crank',wrong,graph,[],joints,[]),null)
+})
+
+test('steering passes through a shared arm into a second closed linkage in both directions',()=>{
+ const ids=['base','base2','base3','a','b','c','d','e']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed'),joint('base','a',[0,0,0]),joint('a','b',[0,0,20]),joint('b','c',[80,0,20],'ball'),joint('c','base',[80,0,0]),joint('c','d',[80,0,-20],'ball'),joint('d','e',[160,0,-20]),joint('e','base',[160,0,0])]
+ const graph=jointBodies(ids,joints)
+ for(const driver of ['a','e'])for(const angle of [-.35,-.15,0,.15,.35]){
+  const pose=linkageDrive(driver,graph,[],[],null).solve(angle)
+  assert.ok(pose)
+  assert.equal(pose.has('base'),false)
+  for(const id of ['a','b','c','d','e'])assert.ok(pose.has(id),id)
+  for(const {a,b,socketLine:{start}} of joints){
+   const point=id=>{const v=new Vector3().fromArray(start),t=pose.get(id);return t?v.applyQuaternion(t.rotation).add(t.translation):v}
+   assert.ok(point(a).distanceTo(point(b))<.02,a+' ↔ '+b)
+  }
+ }
+})
+
+test('remote gear-driven closed steering loops solve without weakening strict rotation',async()=>{
+ const {rotationalDrive}=await import('../src/mechanics/rotation.js')
+ const ids=['base','base2','base3','a','b','c','d','e','drive']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed'),joint('base','a',[0,0,0]),joint('a','b',[0,0,20]),joint('b','c',[80,0,20],'ball'),joint('c','base',[80,0,0]),joint('c','d',[80,0,-20],'ball'),joint('d','e',[160,0,-20]),joint('e','base',[160,0,0]),joint('drive','base',[-40,0,0])]
+ const gear=(part,center)=>({part,center,axis:[0,1,0],teeth:16,radius:20,width:8})
+ const gears=[gear('drive',[-40,0,0]),gear('a',[0,0,0])]
+ const preferred={start:[-40,0,0],axis:[0,1,0]}
+ assert.equal(rotationalDrive('drive',ids,joints,gears,preferred).reason,'constrained-joint')
+ const candidate=rotationalDrive('drive',ids,joints,gears,preferred,[],[],{deferLinkageJoints:true})
+ assert.ok(candidate.deferredJoints.length)
+ const motion=linkageDrive('drive',jointBodies(ids,joints),[],gears,candidate)
+ for(const angle of [-.35,-.15,0,.15,.35]){
+  const pose=motion.solve(angle)
+  assert.ok(pose)
+  assert.equal(pose.has('base'),false)
+  for(const id of ['a','b','c','d','e'])assert.ok(pose.has(id),id)
+ }
+ const jammed=[...joints,joint('a','base',[0,0,20],'ball')]
+ const blocked=rotationalDrive('drive',ids,jammed,gears,preferred,[],[],{deferLinkageJoints:true})
+ assert.ok(!linkageDrive('drive',jointBodies(ids,jammed),[],gears,blocked)?.solve(.15))
+})
+test('actual Arocs 20T and 12T bevel gear coordinates are compatible',async()=>{
+ const {portsFor,gearAt}=await import('../src/mechanics/catalog.js')
+ const {worldPort}=await import('../src/editor/placement.js')
+ const {evaluateGearMesh}=await import('../src/mechanics/gears.js')
+ const poses=[
+  ['large1','32198a',[62.49999,142.9202,341.05178],[.70613752,-.03701085,-.70613752,.03701085]],
+  ['small1','6589',[79.53643,170.9175,340.81196],[.39540876,-.58621581,.58621925,.39541109]],
+  ['large2','32198a',[17.50052,182.9427,-258.83235],[.69689362,.11974675,.69689362,.11974675]],
+  ['small2','6589',[.08136,182.9231,-231.49975],[.99539639,.09584372,.0000005,0]],
+  ['small3','6589',[.00076,187.4597,-286.20465],[-.0000005,-.08280837,.99656549,0]]
+ ]
+ const gears=poses.map(([id,design,position,rotation])=>{
+  const port=portsFor(design).find(p=>p.role==='gear'),{start,axis}=worldPort({position,rotation},port)
+  return gearAt(id,design,start.addScaledVector(axis,port.sections[0].length/2).toArray(),axis.toArray())
+ })
+ for(const [a,b] of [[0,1],[2,3],[2,4]]){
+  const mesh=evaluateGearMesh(gears[a],gears[b])
+  assert.equal(mesh.ok,true)
+  assert.equal(mesh.kind,'bevel')
+  assert.equal(mesh.ratio,20/12)
+ }
+ assert.equal(portsFor('32198b').find(p=>p.role==='gear').sections[0].teeth,20)
+ assert.equal(evaluateGearMesh(gears[0],{...gears[1],center:[1000,0,0]}).ok,false)
+})
+
+test('measured Arocs lever seats restore exact keys without moving the shaft',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {createAssembly}=await import('../src/editor/model.js')
+ const parts=[
+ {id:'shaft',design:'44294',position:[-2e-05,163.4161,200.99935],rotation:[0,5.5e-06,1,0]},
+ {id:'left',design:'33299a',position:[-20.00006,163.416,200.74925],rotation:[-3.54e-06,4.24e-06,.70710643,.70710713]},
+ {id:'right',design:'33299a',position:[19.99999,163.4159,200.74935],rotation:[3.18e-06,3.89e-06,.70710713,-.70710643]}]
+ const before=JSON.stringify(parts)
+ const result=await alignImportedKeyedParts(parts,[],{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,2)
+ assert.equal(result.links.length,2)
+ assert.equal(JSON.stringify(parts),before)
+ assert.deepEqual(result.parts[0],parts[0])
+ assert.ok(result.repairs.every(r=>Math.abs(r.translationLdu-.25)<.001))
+ assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+ const locked=await alignImportedKeyedParts(parts,[],{fixed:new Set(['left']),yieldTask:async()=>{}})
+ assert.equal(locked.repairs.length,1)
+ const repeated=await alignImportedKeyedParts(result.parts,result.links,{yieldTask:async()=>{}})
+ assert.equal(repeated.repairs.length,0)
+})
+test('keyed alignment refuses an occupied shaft and preserves its original link',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'44294',position:[-2e-05,163.4161,200.99935],rotation:[0,5.5e-06,1,0]}
+ const lever={id:'lever',design:'33299a',position:[-20.00006,163.416,200.74925],rotation:[-3.54e-06,4.24e-06,.70710643,.70710713]}
+ const initial=await alignImportedKeyedParts([shaft,lever],[],{yieldTask:async()=>{}})
+ assert.equal(initial.repairs.length,1)
+ const duplicate={...lever,id:'duplicate'}
+ const result=await alignImportedKeyedParts([...initial.parts,duplicate],initial.links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,0)
+ assert.equal(result.links.length,1)
+ assert.equal(result.skipped[0].reason,'shaft-occupied')
+ assert.deepEqual(result.parts.at(-1),duplicate)
+})

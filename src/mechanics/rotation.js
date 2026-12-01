@@ -6,7 +6,7 @@ const rigid = motion => motion === 'fixed' || motion === 'locked'
 const sameAxis = (a, b) => measureInsertion(a, b)?.direction
 
 // Each rigid component moves as one body, including parts located off the spin axis.
-export function rotationalDrive(driver, ids, joints, gears, preferred, couplings = [], belts = []) {
+export function rotationalDrive(driver, ids, joints, gears, preferred, couplings = [], belts = [], {deferLinkageJoints=false} = {}) {
   const groups = new Map(Array.from(ids, id => [id, { members: [id], joints: [], gears: [], couplings: [], belts: [] }]))
   if (!groups.has(driver)) return null
   for (const { a, b, motion } of joints) {
@@ -125,7 +125,7 @@ export function rotationalDrive(driver, ids, joints, gears, preferred, couplings
     }
   }
 
-  const checked = new Set()
+  const checked = new Set(),deferredJoints=[]
   for (const body of pending) {
     for (const joint of body.joints) {
       if (checked.has(joint)) continue
@@ -136,8 +136,13 @@ export function rotationalDrive(driver, ids, joints, gears, preferred, couplings
       if (sharedAxis && [.13, .41, 1.17, 2.37].every(angle => Math.abs(angleAt(a, angle) - angleAt(b, angle) * sharedAxis) < 1e-8)) continue
       const valid = (spin, line) => !spin || (joint.motion === 'continuous' && sameAxis(spin, line)) ||
         (joint.motion === 'ball' && sameAxis(spin, { start: line.start, axis: spin.axis }))
-      if (!valid(a, joint.shaftLine) || !valid(b, joint.socketLine)) return { ok: false, reason: 'constrained-joint' }
+      if (!valid(a, joint.shaftLine) || !valid(b, joint.socketLine)) {
+        // This is a candidate only, never a valid standalone rotation.
+        // A linkage solver must close every joint before it can be used.
+        if(deferLinkageJoints&&['ball','continuous'].includes(joint.motion))deferredJoints.push(joint)
+        else return { ok: false, reason: 'constrained-joint' }
+      }
     }
   }
-  return { ok: true, meshes, cardans, belts: [...activeBelts], spins: new Map(pending.flatMap(body => body.members.map(id => [id, spins.get(body)]))) }
+  return { ok: true, ...(deferredJoints.length&&{deferredJoints}), meshes, cardans, belts: [...activeBelts], spins: new Map(pending.flatMap(body => body.members.map(id => [id, spins.get(body)]))) }
 }

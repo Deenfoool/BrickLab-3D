@@ -151,6 +151,58 @@ function extendMoves(graph, transforms, anchors) {
   return transforms
 }
 
+// A steering arm may be the output of one linkage and the input of another.
+// Re-solve each connected loop using its already-known pivot displacement.
+// Never rigidly drag a second coupler through its stationary bearing.
+function reverseLoop(loop){
+  const [a,b,c,d]=loop.edges
+  return planarLoop(loop.base,loop.rocker,loop.coupler,loop.crank,d,c,b,a)
+}
+function mergeLoopTransforms(target,source,anchors){
+  if(!source)return false
+  for(const [id,t] of source){
+    if(anchors.has(id))return false
+    const prior=target.get(id)
+    if(prior&&(prior.translation.distanceTo(t.translation)>.0001||
+        1-Math.abs(prior.rotation.dot(t.rotation))>1e-8))return false
+    if(!prior)target.set(id,t)
+  }
+  return true
+}
+function propagateLinkedLoops(loops,transforms,solved,anchors){
+  const active=new Set(solved),stationary=new Set([...active].map(loop=>loop.base))
+  const fixedIds=new Set([...stationary].flatMap(body=>body.ids))
+  // Each successful pass adds at least one loop. Do not iterate indefinitely.
+  for(let pass=0;pass<loops.length;pass++){
+    let changed=false
+    for(const original of loops){
+      if(active.has(original))continue
+      if(original.base.ids.some(id=>transforms.has(id)))continue
+      const crank=transforms.get(original.crank.ids[0])
+      const rocker=transforms.get(original.rocker.ids[0])
+      const coupler=transforms.get(original.coupler.ids[0])
+      if(!crank&&!rocker&&!coupler)continue
+      const loop=!crank&&rocker?reverseLoop(original):original
+      if(!loop)return false
+      const pose=transforms.get(loop.crank.ids[0])??coupler
+      if(!pose)return false
+      const start=loop.edges[0].start,point=loop.edges[1].start
+      const rest=planar(point.clone().sub(start),loop.axis)
+      const next=planar(transformedPoint(point,pose).sub(start),loop.axis)
+      if(Math.abs(rest.length()-next.length())>.0001)return false
+      const angle=signedAngle(rest,next,loop.axis)
+      // Both the known transform and every other shared moving body must
+      // agree with the new solution. No independent invented steering angle.
+      for(const id of original.base.ids)fixedIds.add(id)
+      if(!mergeLoopTransforms(transforms,loop.solve(angle),fixedIds))return false
+      stationary.add(original.base);anchors.add(original.base)
+      active.add(original);changed=true
+    }
+    if(!changed)break
+  }
+  return true
+}
+
 const maxAngle = Math.PI
 
 function solveAt(loop, sampler, target) {
@@ -196,9 +248,85 @@ function rackMesh(rack, gears) {
   return null
 }
 
+// A shared rotary transmission may drive multiple distinct steering loops.
+// Solve all directly driven loops at the same input angle, then propagate
+// attached bodies once. Conflicting transforms or joint constraints reject
+// the whole pose rather than silently steering only the first axle.
+function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
+ if(!rotation?.ok||!rotation.spins)return null
+ const deferred=Boolean(rotation.deferredJoints?.length)
+ // Cross-joint poses and track translation need their own closed solver.
+ if(deferred&&(rotation.cardans?.size||rotation.tracks?.length))return null
+ const driven=[]
+ for(const loop of loops){
+  const rack=racks.find(r=>graph.byPart.get(r.part)===loop.coupler)
+  const mesh=rack&&rackMesh(rack,gears)
+  const spin=mesh&&rotation.spins.get(mesh.gear.part)
+  const travel=rack&& (transforms=>transformedPoint(rack.start,transforms.get(rack.part)).sub(rack.start).dot(rack.axis))
+  if(spin){
+   const gain=vector(spin.axis).dot(vector(mesh.gear.axis))*mesh.direction*mesh.gear.radius
+   driven.push({loop,original:loop,solve:angle=>{
+    const distance=gain*(spin.angleAt?spin.angleAt(angle):spin.ratio*angle)
+    const transforms=solveAt(loop,travel,distance)
+    return transforms&&Math.abs(mesh.along-travel(transforms))<rack.length/2?transforms:null
+   }})
+   continue
+  }
+  // Rotary crank is driven directly through a coaxial shaft or gear.
+  const findRotor=candidate=>{
+    const pivot=candidate.edges[0].start
+    return candidate.crank.ids.map(id=>rotation.spins.get(id)).find(s=>s&&
+      Math.abs(vector(s.axis).dot(candidate.axis))>.99999&&vector(s.start).sub(pivot).cross(candidate.axis).length()<.02)
+  }
+  let oriented=loop,rotor=findRotor(loop)
+  if(!rotor){const reversed=reverseLoop(loop);if(reversed){oriented=reversed;rotor=findRotor(reversed)}}
+  if(!rotor)continue
+  const sign=Math.sign(vector(rotor.axis).dot(oriented.axis))
+  driven.push({loop:oriented,original:loop,solve:angle=>oriented.solve(sign*(rotor.angleAt?rotor.angleAt(angle):angle*rotor.ratio)),direct:true})
+ }
+ // Keep the established single-rack path intact. A single remote crank
+ // driven by a transmission is also supported.
+ if(!driven.length||(!deferred&&driven.length<2&&!(driven[0].direct&&graph.byPart.get(selected)!==driven[0].loop.crank)))return null
+ const anchors=new Set([...driven.map(d=>d.loop.base),...[...rotation.spins.keys()].map(id=>graph.byPart.get(id))])
+ const bases=new Set(driven.flatMap(d=>d.loop.base.ids))
+ return {kind:'linkage',rotation,rotationAngle:angle=>angle,range:[-180,180],coupledLoops:driven.length,
+  solve(angle){
+   const transforms=new Map()
+   for(const d of driven){
+    const solved=d.solve(angle);if(!solved)return null
+    for(const [id,t] of solved){
+     if(bases.has(id))return null
+     const previous=transforms.get(id)
+     if(previous&&(previous.translation.distanceTo(t.translation)>.0001||1-Math.abs(previous.rotation.dot(t.rotation))>1e-8))return null
+     if(!previous)transforms.set(id,t)
+    }
+   }
+   const localAnchors=new Set(anchors)
+   if(!propagateLinkedLoops(loops,transforms,driven.map(d=>d.original),localAnchors))return null
+   extendMoves(graph,transforms,localAnchors)
+   // Do not override another driven body's real rotation by a conflicting
+   // four-bar transform. Check the motion at its actual axis/pivot.
+   const combined=new Map(transforms)
+   for(const [id,s] of rotation.spins){
+    const expected=turnPose(vector(s.start),vector(s.axis),s.angleAt?s.angleAt(angle):s.ratio*angle)
+    const actual=transforms.get(id)
+    if(actual&&(expected.translation.distanceTo(actual.translation)>.02||1-Math.abs(expected.rotation.dot(actual.rotation))>1e-6))return null
+    if(deferred&&bases.has(id)&&(expected.translation.length()>.02||1-Math.abs(expected.rotation.w)>1e-6))return null
+    if(!actual)combined.set(id,expected)
+   }
+   // A deferred rotational candidate is accepted ONLY when the actual
+   // combined gear/linkage pose preserves the full original joint graph.
+   return preservesJoints(graph,deferred?combined:transforms)?transforms:null
+  }
+ }
+}
+
 export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear) {
-  const body = graph.byPart.get(selected)
-  for (const loop of fourBars(graph)) {
+  const body = graph.byPart.get(selected),loops=fourBars(graph)
+  const coupled=coupledLinkageDrive(selected,graph,loops,racks,gears,rotation)
+  if(coupled)return coupled
+  if(rotation?.deferredJoints?.length)return null
+  for (const loop of loops) {
     const rack = racks.find(entry => graph.byPart.get(entry.part) === loop.coupler)
     const mesh = rack && rackMesh(rack, gears)
     const spin = mesh && rotation?.ok && rotation.spins.get(mesh.gear.part)
@@ -231,7 +359,9 @@ export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear
         const target = input(angle)
         const transforms = sample ? solveAt(loop, sample, target) : loop.solve(target)
         if (!transforms || (mesh && Math.abs(mesh.along - rackTravel(transforms)) >= rack.length / 2)) return null
-        extendMoves(graph, transforms, new Set([loop.base, ...(drive ? [...drive.spins.keys()].map(id => graph.byPart.get(id)) : [])]))
+        const anchors=new Set([loop.base,...(drive?[...drive.spins.keys()].map(id=>graph.byPart.get(id)):[])])
+        if(!propagateLinkedLoops(loops,transforms,[loop],anchors))return null
+        extendMoves(graph,transforms,anchors)
         return preservesJoints(graph, transforms) ? transforms : null
       },
     }
