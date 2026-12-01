@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
 import { assemblyBounds, gravity, metersPerLdu, physicsStep, physicsWorld, vectorFrom } from '../mechanics/physics-world.js'
-import { rotationPoses } from './model.js?v=vehicle-reference-4'
+import { rotationPoses } from './model.js?v=vehicle-reference-5'
 import { findSuspension, suspensionValue } from './suspension.js?v=volvo-spur-gears'
-import { carryPose, driveScale, wheelBottom, wheelContact } from './vehicle-drive.js?v=vehicle-reference-4'
+import { carryPose, driveScale, wheelBottom, wheelContact } from './vehicle-drive.js?v=vehicle-reference-5'
 import {fitRollingAdvance} from './rolling-fit.js'
 
 const up = new Vector3(0, 1, 0)

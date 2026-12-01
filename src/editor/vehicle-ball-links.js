@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
+import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {connectionMode} from '../mechanics/axial.js?v=linear-actuator-2'
 const vec=a=>new Vector3().fromArray(a)

@@ -1,8 +1,8 @@
 import {auditBallLinks} from './vehicle-ball-links.js'
 import {Vector3} from 'three'
-import {portsFor,gearRacks} from '../mechanics/catalog.js?v=catch-51149-1'
-import {rotationMotion,rotationPoses} from './model.js?v=vehicle-reference-4'
-import {forwardVector,wheelContact,wheelsIn,turnValue} from './vehicle-drive.js?v=vehicle-reference-4'
+import {portsFor,gearRacks} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {rotationMotion,rotationPoses} from './model.js?v=vehicle-reference-5'
+import {forwardVector,wheelContact,wheelsIn,turnValue} from './vehicle-drive.js?v=vehicle-reference-5'
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const up=new Vector3(0,1,0)
 const vec=a=>new Vector3().fromArray(a)
