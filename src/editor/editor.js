@@ -1396,7 +1396,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       return
     }
     const original = movesExisting ? state.parts.find(part => part.id === moving.id) : null
-    if (original && samePose(original, pose) && !candidate) {
+    if (original && Boolean(original.mirrored)===Boolean(pose.mirrored) && samePose(original, pose) && !candidate) {
       cancelPlacement()
       cancelResize()
       return
@@ -1774,8 +1774,14 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }))
   }
 
+  let snapTargetParts,snapTargetHidden,snapTargetCache
   function snapTargets() {
-    return hidden.size ? state.parts.filter(part => !hidden.has(part.id)) : state.parts
+    if(!hidden.size)return state.parts
+    if(snapTargetParts!==state.parts||snapTargetHidden!==hidden){
+      snapTargetParts=state.parts;snapTargetHidden=hidden
+      snapTargetCache=state.parts.filter(part=>!hidden.has(part.id))
+    }
+    return snapTargetCache
   }
 
   function updateGizmo(cycle = false) {
