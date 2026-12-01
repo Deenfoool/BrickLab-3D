@@ -34,7 +34,7 @@ export function mountMotorPanel(root, { language, read, change, signal }) {
   el('power').addEventListener('input', event => { el('power-value').textContent = event.target.value + '%' }, { signal })
   for(const [name,index] of [['switch-a',0],['switch-b',1]])el(name).addEventListener('change',event=>{const part=read().find(p=>p.id===selected);if(part?.design!==serviceDesign)return;const switches=batterySwitches(part);switches[index]=Number(event.target.value);update({switches})},{signal})
   el('on').addEventListener('change', event => update({ on: event.target.checked }), { signal })
-  el('hub-id').addEventListener('change', event => update({ hubId: event.target.value, port: 0 }), { signal })
+  el('hub-id').addEventListener('change', event => {const hub=read().find(p=>p.id===event.target.value);update({hubId:event.target.value,port:0,...(hub?.design===serviceDesign?{power:100}:{})})}, { signal })
   el('stop').addEventListener('change', event => update({ stop: event.target.value }), { signal })
   el('stop-now').addEventListener('click', () => update({ power: 0 }), { signal })
   return {
@@ -66,8 +66,9 @@ export function mountMotorPanel(root, { language, read, change, signal }) {
       el('hub-id').replaceChildren(...options)
       el('hub-id').value = settings.hubId
       el('port').value = settings.port
-      el('power').value = settings.power
-      el('power-value').textContent = settings.power + '%'
+      el('power').min=supplyDesign===serviceDesign?'0':'-100'
+      el('power').value = supplyDesign===serviceDesign?Math.abs(settings.power):settings.power
+      el('power-value').textContent = (supplyDesign===serviceDesign?supply.power:settings.power) + '%'
       el('stop').value = settings.stop
       const reasons = ru ? { port: 'Порт занят несколькими моторами.', cable: 'Подключи кабель к хабу.', off: 'Хаб выключен.', battery: 'Батареи разряжены.' }
         : { port: 'Multiple motors occupy this port.', cable: 'Connect the cable to a hub.', off: 'Hub is off.', battery: 'Battery is empty.' }
