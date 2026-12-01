@@ -42,16 +42,16 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  const el=n=>dialog.querySelector('[data-'+n+']')
  document.body.append(dialog);dialog.showModal()
  const local=new AbortController(),on=(node,event,fn)=>node.addEventListener(event,fn,{signal:local.signal})
- let renderer,controls,observer,workbench,world,cam
+ let renderer,controls,observer,workbench,world,cam,resolveAnimation
  const objects=new Map(),slots=[],guides=[],animated=new THREE.Group()
- const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
+ const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);resolveAnimation?.();observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
  signal?.addEventListener('abort',close,{once:true});on(dialog,'cancel',e=>{e.preventDefault();close()});on(el('cancel'),'click',close)
  if(signal?.aborted){close();return}
  try{
  const components=await loadServiceComponents(catalogPart)
  if(closed){for(const c of components)for(const g of c.model.meshes)g.dispose();return}
  world=new THREE.Scene();world.background=new THREE.Color('#161b22')
- cam=new THREE.PerspectiveCamera(42,1,1,4000);cam.position.set(310,330,390)
+ cam=new THREE.PerspectiveCamera(42,1,1,4000);cam.position.set(350,390,490)
  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.6,window.devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace
  const host=el('viewport');host.append(renderer.domElement)
  controls=new OrbitControls(cam,renderer.domElement);controls.target.set(40,40,0);controls.mouseButtons={LEFT:null,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};controls.minDistance=95;controls.maxDistance=1400;controls.update()
@@ -70,14 +70,15 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  const tray=objects.get('tray-0'),lid=objects.get('lid-0'),trayBase=tray.position.clone(),lidBase=lid.position.clone()
  const trayBox=tray.userData.service.model.bounds
  // AA dimensions in LDU; the simplified LDraw holder has two banks of
- // three along X. Expose both sides with an explicit tray flip control.
+ // three cells across X, with their long axes along Z. Expose both sides with an explicit tray flip control.
  const bankY=[trayBox.max.y-18,trayBox.min.y+18],midZ=(trayBox.min.z+trayBox.max.z)/2,midX=(trayBox.min.x+trayBox.max.x)/2
- const trayOut=trayBase.clone().add(V(185,Math.max(0, -trayBox.min.y-trayBase.y+8),0))
+ const trayOut=trayBase.clone().add(V(185,Math.max(0, -trayBox.min.y-trayBase.y+8-root.position.y),0))
  const batteries=[],slotMat=new THREE.MeshBasicMaterial({color:0x62b58c,transparent:true,opacity:.18,depthWrite:false})
  for(let i=0;i<6;i++){
-  const p=V(midX,bankY[Math.floor(i/3)],midZ+(i%3-1)*38)
-  const battery=cellMesh();battery.position.copy(p);battery.rotation.y=i%2?Math.PI:0;battery.userData.pick='cell-'+i;tray.add(battery);batteries.push(battery)
-  const slot=mesh(new THREE.BoxGeometry(130,35,35),slotMat.clone());slot.position.copy(p);slot.userData.pick='slot-'+i;tray.add(slot);slots.push(slot)
+  const pitch=Math.min(38,(trayBox.max.x-trayBox.min.x-35)/2)
+  const p=V(midX+(i%3-1)*pitch,bankY[Math.floor(i/3)],midZ)
+  const battery=cellMesh();battery.position.copy(p);battery.rotation.y=i%2?Math.PI/2:-Math.PI/2;battery.userData.pick='cell-'+i;tray.add(battery);batteries.push(battery)
+  const slot=mesh(new THREE.BoxGeometry(35,35,130),slotMat.clone());slot.position.copy(p);slot.userData.pick='slot-'+i;tray.add(slot);slots.push(slot)
  }
  for(let i=0;i<4;i++){const o=objects.get('screw-'+i),g=mesh(new THREE.CylinderGeometry(7,7,2,24),new THREE.MeshBasicMaterial({color:0x77ca9d,transparent:true,opacity:.55}));g.position.copy(o.position).add(V(0,3,0));g.userData.pick='hole-'+i;root.add(g);guides.push(g)}
  const screwdriver=screwdriverMesh();screwdriver.visible=false;animated.add(screwdriver)
@@ -103,7 +104,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
   return null
  }
  function sound(f=180){try{soundContext??=new AudioContext();if(soundContext.state==='suspended')soundContext.resume();const o=soundContext.createOscillator(),g=soundContext.createGain(),now=soundContext.currentTime;o.type='triangle';o.frequency.setValueAtTime(f,now);o.frequency.exponentialRampToValueAtTime(f*.55,now+.09);g.gain.setValueAtTime(.035,now);g.gain.exponentialRampToValueAtTime(.0001,now+.1);o.connect(g);g.connect(soundContext.destination);o.start();o.stop(now+.11)}catch{}}
- function tween(duration,fn){return new Promise(resolve=>{let start;function tick(t){if(closed){resolve();return}start??=t;const k=Math.min(1,(t-start)/duration);fn(ease(k),k);draw();if(k<1)frame=requestAnimationFrame(tick);else resolve()}frame=requestAnimationFrame(tick)})}
+ function tween(duration,fn){return new Promise(resolve=>{if(closed){resolve();return}resolveAnimation=resolve;let start;function tick(t){if(closed){resolve();return}start??=t;const k=Math.min(1,(t-start)/duration);fn(ease(k),k);draw();if(k<1)frame=requestAnimationFrame(tick);else {resolveAnimation=null;resolve()}}frame=requestAnimationFrame(tick)})}
  const pos=(o,p,duration=380)=>{const a=o.position.clone();return tween(duration,t=>o.position.copy(a).lerp(p,t))}
  function message(a,b){el('message').textContent=tr(a,b)}
  function inventoryButton(type,index,label,available=true){
