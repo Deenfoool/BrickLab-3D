@@ -47,5 +47,49 @@ class Events(unittest.TestCase):
         with patch.object(events,"db",side_effect=db),patch.object(events,"deliver"),patch.object(events.time,"sleep"):
             self.assertEqual(events.run({"disabled":set()}),0)
         self.assertTrue(any("SET sent_at=now(),last_error=NULL" in q for q in calls))
+
+    def test_public_allowlist_and_routing(self):
+        routing=events.validate_public_config({"chat_id":-1001234567890,"builds_topic":3,"season_topic":5,"devlog_topic":7})
+        with self.assertRaises(RuntimeError):
+            events.validate_public_config({**routing,"season_topic":3})
+        with self.assertRaises(RuntimeError):
+            events.public_message("registration",{"email":"private@example.invalid"},routing)
+        method,p=events.public_message("build",{"buildId":uid,"profileId":uid,"images":1,"title":"Test","author":"Builder","description":"email private@example.invalid"},routing)
+        self.assertEqual(method,"sendPhoto")
+        self.assertEqual(p["message_thread_id"],3)
+        self.assertIn("/image/0",p["photo"])
+        self.assertNotIn("private@",str(p))
+        method,p=events.public_message("entry",{"entryId":uid,"cover":True,"title":"Test","author":"Builder"},routing)
+        self.assertEqual(p["message_thread_id"],5)
+        self.assertIn("/entries/"+uid+"/cover",p["photo"])
+        self.assertNotIn("/#account/admin/",str(p))
+        method,p=events.public_message("release",{"title":"Test","description":"Notes"},routing)
+        self.assertEqual(p["message_thread_id"],7)
+
+    def test_public_photo_fallback_only_for_definite_rejection(self):
+        routing={"chat_id":-1001234567890,"builds_topic":3,"season_topic":5,"devlog_topic":7}
+        data={"buildId":uid,"images":1}
+        with patch.object(events,"public_api",side_effect=[events.DeliveryError("http_400"),42]) as api:
+            self.assertEqual(events.public_deliver({},routing,"build",data),42)
+            self.assertEqual([x.args[2] for x in api.call_args_list],["sendPhoto","sendMessage"])
+        with patch.object(events,"public_api",side_effect=events.DeliveryError("network_or_response")) as api:
+            with self.assertRaises(events.DeliveryError):
+                events.public_deliver({},routing,"build",data)
+            api.assert_called_once()
+
+    def test_public_ambiguous_delivery_never_requeues(self):
+        queries=[]
+        routing={"chat_id":-1001234567890,"builds_topic":3,"season_topic":5,"devlog_topic":7}
+        def query(sql):
+            queries.append(sql)
+            if "SELECT json_build_object('id'" in sql: return json.dumps({"id":7,"kind":"build","attempts":0})
+            if "SELECT coalesce(bricklab.community_telegram_payload" in sql: return json.dumps({"buildId":uid})
+            return ""
+        with patch.object(events,"db",side_effect=query),patch.object(events,"public_deliver",side_effect=events.DeliveryError("network_or_response")):
+            self.assertEqual(events.run_public({},routing),1)
+        self.assertTrue(any("SET state='sending'" in q for q in queries))
+        self.assertTrue(any("SET state='uncertain',last_error='network_or_response'" in q for q in queries))
+        self.assertFalse(any("SET state='pending'" in q for q in queries))
+
 if __name__=="__main__":
     unittest.main()

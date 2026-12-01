@@ -23,3 +23,30 @@ Re-run the installer after worker changes to update the installed copy.
 Signed-in users may explicitly send a short summary from the existing report dialog. Only selected section and up to 1500 characters of description are stored in the private admin panel; limit 3/day, no console or images are uploaded. Full ZIP and manual email/Telegram remain available for everyone. Review privacy disclosures before accepting reports; Telegram receives only the report ID link. The system does not detect whether a user actually sent a manual email or Telegram message.
 ## Payments
 There is no real-payment mode in this release. Test payment success and verified mismatches are clearly labeled; invalid signatures are not forwarded. Real revenue, refunds, failed checkout and fiscal receipts require implementing their own live event sources first.
+
+## Public forum integration (Season 01)
+
+Public and administrative notifications use separate queues, processes, locks and destination configuration. The public timer is inert until the root-only /etc/bricklab-backup/community-telegram.json is configured. The existing private chat and token are not changed. The public worker rechecks author visibility, consent and entry status before sending. Telegram may retain copies after a publication is withdrawn. A timeout or crash after a send is marked uncertain for manual review; it is not retried blindly. Explicit rate limits are retried. Definite photo rejection uses a text/cover-link fallback. Never replay an uncertain item without checking the actual topic.
+
+After the exact release passes isolated tests and is deployed, reinstall the Events service and refresh the Control Center with the existing approved installer, preserving its action settings. Send /topicid (or /topicid@BOT_USERNAME) as the configured owner in each of the three named topics: builds, season and DEV VLOG. The bot returns IDs in the owner's private chat only; commands for administration remain private. If the owner posts anonymously, disable anonymous posting for this command.
+
+Stop the public timer and service while setting routing. As root, run:
+
+```sh
+systemctl stop bricklab-community-telegram.timer bricklab-community-telegram.service
+/usr/local/sbin/bricklab-events --configure-public CHAT_ID BUILDS_TOPIC SEASON_TOPIC DEVLOG_TOPIC
+/usr/local/sbin/bricklab-events --test-public
+systemctl enable --now bricklab-community-telegram.timer
+/usr/local/sbin/bricklab-events --public-status
+journalctl -u bricklab-community-telegram.service -n 50 --no-pager
+````
+
+Replace the four placeholders with numeric IDs. Configuration verifies the public @br1icklab forum; the test sends a quiet test message to each configured topic. Check the actual destinations before enabling the timer. Do not copy the existing administrative chat ID into this file. No bot token is required in chat or on the command line. The release script queues DEV VLOG only after production smoke checks; the first deployment of this integration needs the updated runner. Historic builds are not bulk-posted. Authors can opt in when publishing or editing a build; contest Telegram consent is separate from required public website consent.
+
+## Kurilka caretaker
+
+The existing Control Center polling loop also hosts the rule-based Zavhoz, with no second getUpdates consumer, LLM or API key. The only permitted chat is BRICKLAB 3D (-1005795239924). After deploying and reinstalling the Control Center with existing action settings, the configured private owner sends /kurilka_on (or /kurilka_on@BOT_USERNAME) inside the actual Kurilka topic. The bot stores that topic in its existing private StateDirectory, rejects General and the three known publication topics, and sends confirmation privately. Use /kurilka_status and /kurilka_off in the owner's private bot chat. Other users cannot configure it. No administrative commands or callbacks are enabled in groups.
+
+Members can use /zavhoz, /tea, /joke, /idea, /dice, /rules, /season, /site, /bug, /help, reply to the bot or address it as Завхоз when Telegram delivers the message. Privacy Mode limits which ordinary messages the bot sees; to receive regular chat messages the bot needs group admin status or disabled privacy mode (re-add required). Prefer least privilege; no deletion, mute, kick, promotion or ban is performed by this module. It gives advisory reminders for obvious invite links or burst flooding, at most one per ten minutes. It stores counters/timestamps only, not text or chat history. Automatic prompts are quiet, 09:00-21:00 Moscow time, at least six hours apart, no more than twice per day and only after at least 90 minutes of observed inactivity. No catch-up flood on restarts; attempts are recorded before sending. Disable the caretaker independently without affecting publication timers or private operator functions.
+
+The caretaker ignores forum messages older than five minutes after downtime. Owners are not subject to advisory flood reminders. Rate limiting and observed activity are scoped to this one lounge; public reply failures do not stop the operator polling loop.

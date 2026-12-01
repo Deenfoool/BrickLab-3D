@@ -398,7 +398,7 @@ def handle_action(data, cb, msg, owner, call):
                              "text": ACTIONS[action][0] + "\n" + RESULTS[result],
                              "reply_markup": {"inline_keyboard": [[{"text": "⬅ Меню", "callback_data": "cc:home"}]]}})
 
-def handle(update, owner, call):
+def handle(update, owner, call, kurilka=None):
     if "callback_query" in update:
         cb = update["callback_query"]
         msg = cb.get("message", {})
@@ -434,6 +434,24 @@ def handle(update, owner, call):
             # Identical refresh commonly returns 400; do not flood chat with duplicates.
         return
     msg = update.get("message", {})
+    # Read-only forum topic discovery, restricted to the configured owner.
+    # Return the identifiers privately; never enable admin commands in groups.
+    chat=msg.get("chat",{}); sender=msg.get("from",{})
+    command=msg.get("text","")
+    if (chat.get("type")=="supergroup" and sender.get("id")==owner and msg.get("is_topic_message") is True
+        and type(chat.get("id")) is int and chat["id"]<0 and type(msg.get("message_thread_id")) is int
+        and msg["message_thread_id"]>1 and isinstance(command,str) and re.fullmatch(r"/topicid(?:@[A-Za-z0-9_]+)?",command)):
+        call("sendMessage",{"chat_id":owner,"text":"BrickLab 3D: идентификатор темы\nchat_id: "+str(chat["id"])+"\nmessage_thread_id: "+str(msg["message_thread_id"]),"protect_content":True})
+        return
+    if kurilka is not None:
+        try:
+            if kurilka.handle(msg,call):
+                return
+        except (ApiError,OSError) as exc:
+            # A public reply failure must not block private operator commands or
+            # cause the same Telegram update to be replayed.
+            print("Kurilka interaction failed: "+type(exc).__name__,flush=True)
+            return
     if not authorized(msg, msg.get("from", {}), owner):
         chat=msg.get("chat",{})
         sender=msg.get("from",{})
@@ -544,13 +562,28 @@ def main():
         offset = 0
     def call(method, payload, timeout=15):
         return api(token, method, payload, timeout)
+    from bricklab_kurilka import Kurilka
+    kurilka=Kurilka(state.parent/"kurilka.json",owner,int(token.split(":",1)[0]))
+    identity_retry=0
     while True:
         try:
+            if not kurilka.username and time.monotonic()>=identity_retry:
+                identity_retry=time.monotonic()+300
+                try:
+                    identity=call("getMe",{})
+                    if identity.get("id")==kurilka.bot_id:
+                        kurilka.username=identity.get("username","")
+                except ApiError:
+                    pass
             check_alerts(owner, call)
+            try:
+                kurilka.tick(call)
+            except (ApiError,OSError) as exc:
+                print("Kurilka scheduled message failed: "+type(exc).__name__,flush=True)
             updates = call("getUpdates", {"offset": offset, "timeout": 25,
                            "allowed_updates": ["message", "callback_query"]}, 35)
             for update in updates:
-                handle(update, owner, call)
+                handle(update, owner, call, kurilka=kurilka)
                 offset = int(update["update_id"]) + 1
                 tmp = state.with_suffix(".tmp")
                 tmp.write_text(str(offset))

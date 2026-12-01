@@ -75,6 +75,7 @@ docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /te
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local node --check scripts/hub.js
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_events_test.py
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_control_test.py
+docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_kurilka_test.py
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_control_actions_test.py
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_control_automation_test.py
 docker run --rm --network none --memory=256m --cpus=1 -v "$TMP:/tests:ro" -w /tests bricklab-test-runner:local python3 -B tests/telegram_control_recovery_test.py
@@ -186,6 +187,8 @@ grep -F -- "$EXPECTED_CSS" "$TMP/release-smoke.html" >/dev/null
 echo "=== SMOKE: COMMUNITY API ==="
 curl -fsS --retry 5 --retry-delay 2 --max-time 20 'https://bricklab-3d.ru/api/community/builds?sort=popular&week=1' >/dev/null
 trap - ERR
+# Public DEV VLOG notices are queued only after the exact release passes smoke checks.
+python3 scripts/bricklab-events.py --queue-release "$OLD" "$TARGET" || echo "WARNING: public release notification was not queued" >&2
 if [[ -f /usr/local/lib/bricklab-control/bricklab-control-upkeep.py ]]; then
     python3 /usr/local/lib/bricklab-control/bricklab-control-upkeep.py record "bricklab-cloud-bricklab:rollback-${OLD:0:7}" "$IMAGE" || echo "WARNING: rollback timestamp not recorded" >&2
 fi

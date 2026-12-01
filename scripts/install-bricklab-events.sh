@@ -31,10 +31,38 @@ Unit=bricklab-events.service
 [Install]
 WantedBy=timers.target
 UNIT
+cat >/etc/systemd/system/bricklab-community-telegram.service <<'UNIT'
+[Unit]
+Description=BrickLab public community Telegram events
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/sbin/bricklab-events --public
+TimeoutStartSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+UNIT
+cat >/etc/systemd/system/bricklab-community-telegram.timer <<'UNIT'
+[Unit]
+Description=Deliver public community events every minute
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=bricklab-community-telegram.service
+[Install]
+WantedBy=timers.target
+UNIT
 # Verify the database migration, credentials and connectivity before enabling the new timer.
 /usr/bin/python3 /usr/local/sbin/bricklab-events --status
 # Existing monitoring timer remains unchanged.
  /usr/bin/python3 /usr/local/sbin/bricklab-events --test
 systemctl daemon-reload
 systemctl enable --now bricklab-events.timer
+# Public worker is inert until its separate root-only routing file exists.
+/usr/bin/python3 /usr/local/sbin/bricklab-events --public-status
+systemctl enable --now bricklab-community-telegram.timer
 systemctl list-timers bricklab-events.timer --no-pager
