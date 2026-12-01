@@ -15,7 +15,7 @@ import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=stage2-differential-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=stage2-crown-2'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=stage2-differential-1'
@@ -31,7 +31,7 @@ import {mountDriveEstimate} from './drive-estimate-panel.js?v=feedback-2'
 import {engineeringReport,downloadEngineeringReport} from './engineering-report.js'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
-import { driveTitle, mountDrivePanel } from './drive-panel.js?v=stage2-differential-1'
+import { driveTitle, mountDrivePanel } from './drive-panel.js?v=stage2-crown-2'
 import { mountBeltPanel } from './belt-panel.js?v=belt-drive'
 import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
@@ -612,7 +612,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
        start.disabled=heading.disabled=repair.disabled=true
        try{
         const {prepareVehicleConnections}=await import('./vehicle-prepare.js?v=stage2-differential-1')
-        const {auditVehicle}=await import('./vehicle-preflight.js?v=stage2-differential-1')
+        const {auditVehicle}=await import('./vehicle-preflight.js?v=stage2-crown-2')
         if(!valid())return
         const result=await prepareVehicleConnections(before.parts,before.links,{repair:repair.checked,belts:before.belts,hidden:hiddenBefore,fixed:precisionFixedParts(),signal:aborter.signal,progress:p=>{
          status.textContent=p.phase==='wheel'||p.phase==='keyed'||p.phase==='ball'||p.phase==='piston'?tr('Исправлено посадок: ','Seats corrected: ')+p.repairs:tr('Проверено пар: ','Pairs checked: ')+p.tested+' · '+tr('Связей: ','Links: ')+p.added
