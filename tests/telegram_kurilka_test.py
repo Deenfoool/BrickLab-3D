@@ -82,6 +82,21 @@ class Tests(unittest.TestCase):
         restored.tick(self.call);self.assertEqual(len(self.calls),1)
         self.now+=5400
         restored.tick(self.call);self.assertEqual(len(self.calls),2)
+    def test_stale_updates_and_recent_activity(self):
+        self.enable()
+        stale=self.msg("/tea",43,mid=2);stale["date"]=self.now-301
+        self.bot.handle(stale,self.call)
+        self.assertEqual(self.calls,[])
+        self.now+=21600
+        self.bot.handle(self.msg("работаем",43,mid=3),self.call)
+        self.now+=240
+        self.bot.handle(self.msg("ещё работаем",43,mid=4),self.call)
+        self.now+=5160
+        self.bot.tick(self.call)
+        self.assertEqual(self.calls,[])
+        self.now+=240
+        self.bot.tick(self.call)
+        self.assertEqual(len(self.calls),1)
     def test_warning_never_deletes_or_bans(self):
         self.enable()
         self.bot.handle(self.msg("https://t.me/+testInvite",43,mid=2),self.call)

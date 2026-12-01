@@ -564,9 +564,11 @@ def main():
         return api(token, method, payload, timeout)
     from bricklab_kurilka import Kurilka
     kurilka=Kurilka(state.parent/"kurilka.json",owner,int(token.split(":",1)[0]))
+    identity_retry=0
     while True:
         try:
-            if not kurilka.username:
+            if not kurilka.username and time.monotonic()>=identity_retry:
+                identity_retry=time.monotonic()+300
                 try:
                     identity=call("getMe",{})
                     if identity.get("id")==kurilka.bot_id:

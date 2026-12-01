@@ -72,7 +72,7 @@ PROMPTS = [
     "⚙️ Что важнее для хорошей модели: внешний вид, надёжность или простота конструкции?",
 ]
 COMMANDS = {"zavhoz","tea","joke","idea","dice","rules","season","site","bug","help"}
-OWNER_COMMANDS = {"kurilka_on","kurilka_off","kurilka_status","kurilka_post"}
+OWNER_COMMANDS = {"kurilka_on","kurilka_off","kurilka_status"}
 # Advisory only. Regular hyperlinks, disagreement and ordinary profanity are not violations.
 INVITE = re.compile(r"(?:https?://)?(?:t\.me|telegram\.me)/(?:\+[\w-]+|joinchat/[\w-]+)",re.I)
 ADDRESS = re.compile(r"(?<!\w)завхоз(?:ыч|а|у|ом|е)?(?!\w)",re.I)
@@ -136,6 +136,7 @@ class Kurilka:
         self.last_response={}
         self.last_any=0
         self.last_warning=0
+        self.observed_activity=0
         try:
             state=json.loads(self.path.read_text())
             if (isinstance(state,dict) and type(state.get("topic")) is int and
@@ -145,6 +146,7 @@ class Kurilka:
                     ("last_activity","last_post","last_reply","day_count","rotation")) and
                 isinstance(state.get("day"),str)):
                 self.state=state
+                self.observed_activity=state["last_activity"]
         except (OSError,ValueError,TypeError):
             pass
 
@@ -179,6 +181,9 @@ class Kurilka:
         topic=forum_topic(msg)
         now=int(self.clock())
         private_owner=uid==self.owner and chat.get("type")=="private" and chat.get("id")==self.owner
+        # Never answer a backlog of old forum updates after downtime.
+        if topic is not None and type(msg.get("date")) is int and now-msg["date"]>300:
+            return True
         if action in OWNER_COMMANDS:
             if uid!=self.owner: return bool(topic)
             if action=="kurilka_on" and topic is not None:
@@ -187,6 +192,8 @@ class Kurilka:
                     return True
                 self.state={"enabled":True,"topic":topic,"last_activity":now,"last_post":now,
                             "last_reply":0,"day":"","day_count":0,"rotation":self.rng.randrange(len(PROMPTS))}
+                self.observed_activity=now
+                self.recent.clear();self.last_response.clear()
                 self.save()
                 self.private(call,"🧹 Завхоз включён в теме "+str(topic)+". Проверь, что это Курилка.")
                 self.send(call,"🧹 Так, народ, я Завхоз BrickLab. Чай здесь, метла у двери. /zavhoz - познакомиться.",quiet=True)
@@ -200,8 +207,6 @@ class Kurilka:
                     self.private(call,"Завхоз: "+("включён" if self.state.get("enabled") else "выключен")+
                                  "\nТема: "+str(self.state.get("topic","не назначена"))+
                                  "\nАвтосообщений за сохранённый день: "+str(self.state.get("day_count",0)))
-                elif action=="kurilka_post":
-                    self.private(call,"Ручные публичные сообщения отправляй в самой Курилке. Автосообщения ограничены расписанием.")
                 else:
                     self.private(call,"Для включения отправь /kurilka_on прямо в теме Курилка.")
                 return True
@@ -209,6 +214,7 @@ class Kurilka:
         if not self.state.get("enabled") or topic!=self.state.get("topic"):
             return False
         # The bot stores only aggregate timing/counters, not conversation text.
+        self.observed_activity=now
         if now-self.state["last_activity"]>=300:
             self.state["last_activity"]=now;self.save()
         # In-memory timestamps only; bounded and discarded on restart.
@@ -222,7 +228,7 @@ class Kurilka:
                     (ADDRESS.search(text) or
                      (self.username and re.search(r"(?<!\w)@"+re.escape(self.username)+r"(?!\w)",text,re.I)) or
                      msg.get("reply_to_message",{}).get("from",{}).get("id")==self.bot_id)))
-        warning=(len(recent)>=6 or INVITE.search(text)) and now-self.last_warning>=600
+        warning=uid!=self.owner and (len(recent)>=6 or INVITE.search(text)) and now-self.last_warning>=600
         if not addressed and not warning: return True
         mid=msg.get("message_id")
         if type(mid) is not int or mid<=self.state["last_reply"]: return True
@@ -247,7 +253,7 @@ class Kurilka:
         now=int(self.clock())
         dt=datetime.datetime.fromtimestamp(now,MSK)
         if not 9<=dt.hour<21: return
-        if now-self.state["last_activity"]<5400 or now-self.state["last_post"]<21600: return
+        if now-max(self.observed_activity,self.state["last_activity"])<5400 or now-self.state["last_post"]<21600: return
         day=dt.date().isoformat()
         count=self.state["day_count"] if self.state["day"]==day else 0
         if count>=2:return
