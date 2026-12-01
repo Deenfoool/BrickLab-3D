@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module'
 import buggy from '../examples/dune-buggy.json' with {type:'json'}
 const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url).href
 registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
-const {Vector3}=await import('three')
+const {Quaternion,Vector3}=await import('three')
 const {jointBodies,linkageDrive}=await import('../src/mechanics/linkage.js')
 const {recoverVehicleConnections}=await import('../src/editor/vehicle-recovery.js')
 const {groupVehicleAxles}=await import('../src/editor/vehicle-preflight.js')
