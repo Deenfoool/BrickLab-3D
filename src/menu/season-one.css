@@ -4,6 +4,7 @@
 .season-nav-link:hover,.season-nav-link:focus-visible{border-color:#f0c767!important;box-shadow:0 0 18px #d5a84850}
 .season-nav-link::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff5ce20 50%,transparent 70%);transform:translateX(-130%);animation:season-sweep 7s ease-in-out infinite;pointer-events:none}
 @keyframes season-sweep{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+.brand-disclosure .shell-popover{max-height:min(72vh,640px);overflow-y:auto;overscroll-behavior:contain}
 .brand-disclosure .season-doc-heading{border-top:1px solid var(--line);margin:4px 8px 0;padding-top:8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .season-home-promo{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border:1px solid #9c7439;border-radius:14px;background:linear-gradient(100deg,#262018,#17191e);color:#f6e5c4;padding:18px 22px;margin:16px 0}
 .season-home-promo[hidden],.season-home-quick[hidden]{display:none}
