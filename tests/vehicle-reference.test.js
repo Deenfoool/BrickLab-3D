@@ -205,3 +205,38 @@ test('actual Arocs 20T and 12T bevel gear coordinates are compatible',async()=>{
  assert.equal(portsFor('32198b').find(p=>p.role==='gear').sections[0].teeth,20)
  assert.equal(evaluateGearMesh(gears[0],{...gears[1],center:[1000,0,0]}).ok,false)
 })
+
+test('measured Arocs lever seats restore exact keys without moving the shaft',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {createAssembly}=await import('../src/editor/model.js')
+ const parts=[
+ {id:'shaft',design:'44294',position:[-2e-05,163.4161,200.99935],rotation:[0,5.5e-06,1,0]},
+ {id:'left',design:'33299a',position:[-20.00006,163.416,200.74925],rotation:[-3.54e-06,4.24e-06,.70710643,.70710713]},
+ {id:'right',design:'33299a',position:[19.99999,163.4159,200.74935],rotation:[3.18e-06,3.89e-06,.70710713,-.70710643]}]
+ const before=JSON.stringify(parts)
+ const result=await alignImportedKeyedParts(parts,[],{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,2)
+ assert.equal(result.links.length,2)
+ assert.equal(JSON.stringify(parts),before)
+ assert.deepEqual(result.parts[0],parts[0])
+ assert.ok(result.repairs.every(r=>Math.abs(r.translationLdu-.25)<.001))
+ assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+ const locked=await alignImportedKeyedParts(parts,[],{fixed:new Set(['left']),yieldTask:async()=>{}})
+ assert.equal(locked.repairs.length,1)
+ const repeated=await alignImportedKeyedParts(result.parts,result.links,{yieldTask:async()=>{}})
+ assert.equal(repeated.repairs.length,0)
+})
+test('keyed alignment refuses an occupied shaft and preserves its original link',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'44294',position:[-2e-05,163.4161,200.99935],rotation:[0,5.5e-06,1,0]}
+ const lever={id:'lever',design:'33299a',position:[-20.00006,163.416,200.74925],rotation:[-3.54e-06,4.24e-06,.70710643,.70710713]}
+ const initial=await alignImportedKeyedParts([shaft,lever],[],{yieldTask:async()=>{}})
+ assert.equal(initial.repairs.length,1)
+ const duplicate={...lever,id:'duplicate'}
+ const result=await alignImportedKeyedParts([...initial.parts,duplicate],initial.links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,0)
+ assert.equal(result.links.length,1)
+ assert.equal(result.skipped[0].reason,'shaft-occupied')
+ assert.deepEqual(result.parts.at(-1),duplicate)
+})

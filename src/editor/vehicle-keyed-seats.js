@@ -1,0 +1,79 @@
+import {Vector3} from 'three'
+import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {connectionMode,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
+import {worldPort} from './placement.js?v=catch-51149-1'
+import {createAssembly,connectPlaced} from './model.js?v=vehicle-reference-5'
+
+// Confirmed source-datum errors on these catalog families. Do not repair
+// arbitrary imported parts, unknown geometry or already connected bodies.
+const supported=new Set(['33299a','33299b','32198a','32198b'])
+const capture=.6
+const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
+const cancel=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
+
+export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),signal,yieldTask=pause,progress=()=>{}}={}){
+ cancel(signal)
+ if(parts.length>6000)throw Error('keyed_repair_part_limit')
+ const baseline=createAssembly(parts,links,{belts})
+ const baselineKeys=new Set(baseline.connections.map(key))
+ if(baselineKeys.size!==links.length||links.some(l=>!baselineKeys.has(key(l)))||baseline.belts.length!==belts.length)throw Error('invalid_baseline')
+ const protectedIds=new Set([...hidden,...fixed,...links.flatMap(l=>[l.shaft.part,l.socket.part]),...belts.flatMap(b=>[b.a?.part,b.b?.part])])
+ const shafts=parts.flatMap(part=>hidden.has(part.id)?[]:portsFor(part.design).filter(p=>!p.legacy&&p.gender==='M'&&p.role==='axle').map(port=>({part,port,world:worldPort(part,port)})))
+ const targets=parts.filter(p=>supported.has(p.design)&&!protectedIds.has(p.id)&&!p.mirrored)
+ const updated=new Map(),repairs=[],skipped=[],added=[]
+ const limit=128
+ for(const [index,part] of targets.slice(0,limit).entries()){
+  await yieldTask()
+  cancel(signal)
+  progress({done:index,total:Math.min(targets.length,limit),repairs:repairs.length})
+  const candidates=[]
+  for(const female of portsFor(part.design).filter(p=>p.gender==='F'&&p.role==='key'&&!p.legacy)){
+   const f=worldPort(part,female)
+   for(const {part:shaftPart,port:male,world:m} of shafts){
+    if(shaftPart.id===part.id||!connectionMode(male,female))continue
+    const alignment=m.axis.dot(f.axis)
+    if(1-Math.abs(alignment)>1e-8)continue
+    const delta=m.start.clone().sub(f.start),offset=delta.dot(f.axis)
+    delta.addScaledVector(f.axis,-offset)
+    const length=delta.length()
+    if(length<=.01||length>capture)continue
+    const end=offset+Math.sign(alignment)*portLength(male)
+    if(Math.min(portLength(female),Math.max(offset,end))-Math.max(0,Math.min(offset,end))<=.01)continue
+    const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
+    const link={shaft:{part:shaftPart.id,port:male.id},socket:{part:part.id,port:female.id}}
+    const fit=connectPlaced(createAssembly([shaftPart,pose],[]),shaftPart,pose,link)
+    if(fit.ok)candidates.push({delta,link,shaftPart})
+   }
+  }
+  if(!candidates.length){skipped.push({id:part.id,reason:'no_valid_keyed_seat'});continue}
+  // Distinct shafts at the same socket are ambiguous, even if they agree
+  // on the translation. A second independent keyed socket is allowed.
+  if(new Set(candidates.map(c=>c.link.socket.port)).size!==candidates.length||
+     candidates.some(c=>c.delta.distanceTo(candidates[0].delta)>.005)){
+   skipped.push({id:part.id,reason:'ambiguous_keyed_seat'});continue
+  }
+  const delta=candidates.reduce((v,c)=>v.add(c.delta),new Vector3()).divideScalar(candidates.length)
+  const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
+  // Test against all existing occupancy, including previous successful
+  // repairs. A failed trial must not leak its partial links into the result.
+  const next=parts.map(p=>p.id===part.id?pose:updated.get(p.id)??p)
+  const scratch=createAssembly(next,[...links,...added],{belts})
+  const proposed=[];let failure
+  for(const c of candidates){
+   const fit=connectPlaced(scratch,c.shaftPart,pose,c.link)
+   if(fit.ok)proposed.push({...c.link,placement:fit.placement})
+   else{failure=fit.reason;break}
+  }
+  if(proposed.length!==candidates.length){skipped.push({id:part.id,reason:failure??'inconsistent_keyed_seats'});continue}
+  updated.set(part.id,pose);added.push(...proposed)
+  repairs.push({id:part.id,design:part.design,delta:delta.toArray(),translationLdu:delta.length(),links:proposed.length})
+ }
+ cancel(signal)
+ const next=parts.map(p=>updated.get(p.id)??p),nextLinks=[...links,...added]
+ const verified=createAssembly(next,nextLinks,{belts})
+ const verifiedKeys=new Set(verified.connections.map(key))
+ if(verifiedKeys.size!==nextLinks.length||nextLinks.some(l=>!verifiedKeys.has(key(l)))||verified.belts.length!==belts.length)throw Error('keyed_repair_conflict')
+ progress({done:Math.min(targets.length,limit),total:Math.min(targets.length,limit),repairs:repairs.length})
+ return {parts:next,links:nextLinks,repairs,skipped,limited:targets.length>limit}
+}
