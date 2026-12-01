@@ -438,3 +438,19 @@ test('native cardan graph drives both crown gears with continuous angle mapping'
  const next=advanceDriveGroup(plan,turn,{},demands)
  assert.ok(Math.abs(next.turn-turn-step)<1e-6)
 })
+
+test('validated slider crank can follow an external shaft rather than forcing a second input',async()=>{
+ const {engineDrive}=await import('../src/mechanics/engine.js')
+ const p=(id,design,position)=>({id,design,position,rotation:[0,0,0,1]})
+ const parts=new Map([p('crank','2853a',[0,65,0]),p('piston','2851',[0,15,0]),p('rod','2852',[0,55,0]),p('cylinder','2850b',[0,0,0]),p('input','32270',[30,65,0])].map(p=>[p.id,p]))
+ const joint=(a,b,start,motion,axis=[0,0,1])=>({a,b,motion,shaftLine:{start,axis},socketLine:{start,axis}})
+ const joints=[joint('crank','cylinder',[0,65,0],'continuous'),joint('crank','rod',[0,55,0],'continuous'),joint('rod','piston',[0,15,0],'ball',[0,-1,0])]
+ const graph=jointBodies(parts.keys(),joints)
+ const gear=(part,x)=>({part,center:[x,65,0],axis:[0,0,1],teeth:12,radius:15,width:20})
+ const motion=engineDrive('input',parts,graph,[gear('input',30),gear('crank',0)],joints,[],{input:'input',preferred:{start:[30,65,0],axis:[0,0,1]}})
+ assert.ok(motion?.ok)
+ assert.equal(motion.driver,'input')
+ assert.equal(motion.engineCrank,'crank')
+ assert.equal(motion.spins.get('crank').ratio,-1)
+ assert.ok(motion.solve(Math.PI).get('piston').translation.distanceTo(new Vector3(0,20,0))<1e-7)
+})
