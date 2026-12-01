@@ -1,14 +1,14 @@
 // Collision queries use the actual LDraw triangle surfaces, not solid
 // bounding boxes. Cache each design's local BVH; transform only candidate
 // node bounds/triangles during a narrow-phase query.
-import {Box3,Matrix4,Quaternion,Vector3} from 'three'
+import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
 import {gearPoses} from './model.js?v=catch-51149-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {actuatorOffset,actuatorPhase} from '../mechanics/actuators.js'
 
-const EPS=1e-7,contactMargin=.15
+const EPS=1e-7,contactMargin=.15,surfaceTolerance=.001
 const vec=a=>new Vector3().fromArray(a)
 const quat=a=>new Quaternion().fromArray(a).normalize()
 const key=(a,b)=>JSON.stringify([a,b].sort())
@@ -74,7 +74,7 @@ function overlaps(a,b){
 function edgeCross(a,b,triangle,normal){
   const [x,y,z]=triangle
   const da=a.clone().sub(x).dot(normal),db=b.clone().sub(x).dot(normal)
-  if(da*db>=0||Math.min(Math.abs(da),Math.abs(db))<EPS)return null
+  if(da*db>=0||Math.min(Math.abs(da),Math.abs(db))<surfaceTolerance)return null
   const point=a.clone().lerp(b,da/(da-db))
   for(const [u,v] of [[x,y],[y,z],[z,x]]){
     const edge=v.clone().sub(u)
@@ -113,9 +113,23 @@ function rayCount(node,origin,dir,budget){
   }
   return hits
 }
+function onSurface(node,point,budget){
+  if(--budget.left<0)return true
+  if(node.box.distanceToPoint(point)>surfaceTolerance)return false
+  if(!node.triangles)return onSurface(node.left,point,budget)||onSurface(node.right,point,budget)
+  const closest=new Vector3()
+  for(const t of node.triangles){
+    if(--budget.left<0)return true
+    if(t.box.distanceToPoint(point)>surfaceTolerance)continue
+    new Triangle(...t.vertices).closestPointToPoint(point,closest)
+    if(closest.distanceToSquared(point)<=surfaceTolerance**2)return true
+  }
+  return false
+}
 function interior(node,point,budget){
   if(!node.box.containsPoint(point))return false
   if(['x','y','z'].some(k=>point[k]<=node.box.min[k]+EPS||point[k]>=node.box.max[k]-EPS))return false
+  if(onSurface(node,point,budget))return false
   for(const ray of [new Vector3(1,.371,.217),new Vector3(.173,1,.419)]){
     const hits=rayCount(node,point,ray,budget)
     if(!hits)return false
@@ -305,13 +319,15 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
 // at the last verified pose instead of jumping through the obstacle.
 export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.75,maxSamples=96}={}){
   const start=solve(from)
-  if(!start)return {value:from,poses:[],blocked:true,contact:{kind:'solver',ids:[]}}
+  if(!start)return {value:from,poses:null,blocked:true,contact:{kind:'solver',ids:[]}}
   let value=from,poses=start,samples=0,contact=null
   const sample=x=>{
-    if(++samples>maxSamples)return {kind:'budget',ids:[]}
+    if(samples>=maxSamples)return {kind:'budget',ids:[]}
+    samples++
     const p=solve(x)
     return p?{poses:p}:{kind:'solver',ids:[]}
   }
+  if(![from,to,maxStep,maxTravel,maxSamples].every(Number.isFinite)||maxStep<=0||maxTravel<=0||maxSamples<1)return {value:from,poses:start,blocked:true,contact:{kind:'budget',ids:[]}}
   const direction=Math.sign(to-from)
   if(!direction)return {value,poses,blocked:false,contact:null,samples}
   while(Math.abs(to-value)>1e-8){
