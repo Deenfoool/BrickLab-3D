@@ -1,5 +1,5 @@
 import { measureInsertion } from './assembly.js?v=belt-drive'
-import { evaluateGearMesh } from './gears.js?v=volvo-actuator-xl-1'
+import { evaluateGearMesh } from './gears.js?v=stage2-crown-2'
 import { dot } from './vector.js?v=connector-coverage'
 
 const rigid = motion => motion === 'fixed' || motion === 'locked'
