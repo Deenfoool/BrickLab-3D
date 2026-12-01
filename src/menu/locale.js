@@ -1,6 +1,7 @@
 export const locales = {
   ru: {
     store:'Магазин',
+    seasonTitle:'Первый сезон',seasonRules:'Правила конкурса (проект)',seasonHomeTitle:'Первый сезон · Инженерия без границ',seasonHomeNote:'Готовим бесплатный чемпионат. Планируемый приз — 1 000 ₽.',seasonDetails:'О чемпионате',seasonGuest:'Собрать свою модель',seasonDemo:'Испытать коробку передач',seasonShowcase:'Мобильная витрина',
     hubCloudLatest:'Последняя облачная сборка',hubSignIn:'Войти или зарегистрироваться',hubHeadline:'От идеи до механизма.',hubIntro:'Создавай конструкции, собирай модели и делись своими изобретениями.',hubLearn:'Обучение',hubSearch:'Поиск в BrickLab (Ctrl+K)',
     community:'Сообщество',
     account: 'Мой профиль', cloudPreview: 'Сохранение в облако', refreshCloud: 'Обновить облачные сборки',
@@ -72,6 +73,7 @@ export const locales = {
   },
   en: {
     store:'Store',
+    seasonTitle:'Season 01',seasonRules:'Draft competition rules',seasonHomeTitle:'Season 01 · Engineering Without Limits',seasonHomeNote:'Free championship in preparation. Proposed prize — 1,000 RUB.',seasonDetails:'About the championship',seasonGuest:'Create your own model',seasonDemo:'Try the gearbox',seasonShowcase:'Mobile showcase',
     hubCloudLatest:'Latest cloud build',hubSignIn:'Sign in or register',hubHeadline:'From idea to mechanism.',hubIntro:'Create builds, explore models and share your inventions.',hubLearn:'Learn',hubSearch:'Search BrickLab (Ctrl+K)',
     community:'Community',
     account: 'My profile', cloudPreview: 'Cloud storage', refreshCloud: 'Refresh cloud builds',
