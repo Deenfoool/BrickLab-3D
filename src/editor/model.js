@@ -9,7 +9,7 @@ import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=vehicle-reference-4'
 import { cardanCoupling } from '../mechanics/cardan.js'
 import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js?v=vehicle-reference-5'
-import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=vehicle-reference-5'
+import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=catch-51149-1'
 import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=catch-51149-1'
 import { motorSupply } from '../mechanics/motors.js?v=service-1'
@@ -267,6 +267,7 @@ function carrierMotion(selected,parts,assembly,joints,gears){
  const unit=recognizeDifferentials(parts,assembly.connections).find(r=>r.carrier===selected&&r.status==='recognized')
  if(!unit)return null
  const planet=unit.satellite.gear,internal=new Set([unit.left.gear,unit.right.gear,planet])
+ if(assembly.belts.some(b=>b.a===planet||b.b===planet))return null
  const externalGears=gears.filter(g=>!internal.has(g.part))
  // The satellite is carried by the housing and spins relative to it.
  // Its verified transverse joint is solved explicitly in rotationPoses.
