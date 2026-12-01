@@ -1,8 +1,8 @@
-import {recoverVehicleConnections} from './vehicle-recovery.js'
-import {alignVehicleWheelSeats} from './vehicle-wheel-seats.js'
-import {alignImportedPistons} from './vehicle-piston-seats.js?v=vehicle-stage-2'
-import {alignImportedBallLinks} from './vehicle-ball-links.js?v=vehicle-stage-2'
-import {alignImportedKeyedParts} from './vehicle-keyed-seats.js?v=vehicle-stage-2'
+import {recoverVehicleConnections} from './vehicle-recovery.js?v=stage2-differential-1'
+import {alignVehicleWheelSeats} from './vehicle-wheel-seats.js?v=stage2-differential-1'
+import {alignImportedPistons} from './vehicle-piston-seats.js?v=stage2-differential-1'
+import {alignImportedBallLinks} from './vehicle-ball-links.js?v=stage2-differential-1'
+import {alignImportedKeyedParts} from './vehicle-keyed-seats.js?v=stage2-differential-1'
 
 // First restore exact contacts. This protects already-mounted parts and
 // discovers tyre/rim pairs even when an imported document has no saved links.
