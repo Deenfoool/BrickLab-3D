@@ -18,6 +18,7 @@ import { readPreference, writePreference, resetPreferences } from './preferences
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
+import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
@@ -541,6 +542,7 @@ function render(initial = false) {
   byId('hub-hero').hidden = !home
   byId('season-home-promo').hidden = !home
   byId('season-home-quick').hidden = !home
+  byId('funnel-home-wrap').hidden=!home
   for(const link of document.querySelectorAll('[data-season-link]'))link.href=link.dataset.seasonLink+(language==='en'?'/en':'')
   byId('home-title').hidden = true
   byId('hub-tutorial').hidden = !home
@@ -715,11 +717,12 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=collision-1')
+    const { mountEditor } = await import('../editor/editor.js?v=engineering-analytics-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
       document: project.document, projectId: project.id, language, signal: controller.signal,
+      reportFunnel:event=>{if(!controller.signal.aborted)void recordFunnel(event)},
       collaboration:collaborationJoins.get(project.id),
       onJoinCollaboration:(document,session)=>addProject(document,null,null,session),
       download: downloadProject,
@@ -745,7 +748,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
       },
     })
     collaborationJoins.delete(project.id)
-    if (!controller.signal.aborted) await transition?.finish()
+    if (!controller.signal.aborted){await transition?.finish();if(!controller.signal.aborted)void recordFunnel('editor')}
   } catch (error) {
     if (controller.signal.aborted) return
     console.error(error)
@@ -801,6 +804,8 @@ function setLanguage(value) {
     storageWarning = true
   }
   render()
+  void mountFunnelConsent(byId('funnel-home'),()=>language)
+  void mountFunnelConsent(byId('funnel-settings'),()=>language)
 }
 
 query.addEventListener('input', renderList)
@@ -948,6 +953,9 @@ window.addEventListener('storage', event => {
     render()
   }
 })
+void initFunnel()
+void mountFunnelConsent(byId('funnel-home'),()=>language)
+void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
  if(currentPage()!=='home'||!['','#home','#'].includes(location.hash))return
