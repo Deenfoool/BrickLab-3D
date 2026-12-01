@@ -14,6 +14,7 @@ const labels = {
     physical: 'Физика',
     kinematic: 'Кинематика',
     grounded: 'Колёс на опоре',
+    differentialTorque:'Момент полуосей (расч.)',torqueUnit:'Н·м',
     outOfBounds: 'Машина покинула полигон. Нажми «На старт».',
     suspension: 'Амортизаторов',
     trackError: 'Полигон не загрузился. Повтори попытку или выбери ровную площадку.',
@@ -64,6 +65,7 @@ const labels = {
     physical: 'Physics',
     kinematic: 'Kinematics',
     grounded: 'Wheels in contact',
+    differentialTorque:'Estimated output torque',torqueUnit:'N·m',
     outOfBounds: 'The vehicle left the playground. Reset the run to return.',
     suspension: 'Shock absorbers',
     trackError: 'Could not load the playground. Try again or select the flat test pad.',
@@ -252,7 +254,7 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
       ' ' + t.speed + ' · ' + t.radius + ' ' + currentRadius
     el('mechanics').hidden = !physicsRun
     if (physicsRun) el('mechanics').textContent = t.grounded + ' ' + result.grounded + '/' + vehicle.initial.length +
-      ' · ' + t.suspension + ' ' + result.suspension.length
+      ' · ' + t.suspension + ' ' + result.suspension.length + (result.differentialTorques?.length?' · '+t.differentialTorque+': '+result.differentialTorques.map(a=>a.left.toFixed(3)+' / '+a.right.toFixed(3)).join(' · ')+' '+t.torqueUnit:'')
     if (!result.outOfBounds && (physicsRun || values.size || state.speed || state.steering)) schedule()
     else previous = undefined
   }
