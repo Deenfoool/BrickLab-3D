@@ -1,4 +1,4 @@
-import {mkdir,writeFile,readFile} from 'node:fs/promises'
+import {mkdir,writeFile} from 'node:fs/promises'
 import {resolve,dirname,join,sep} from 'node:path'
 import {createHash} from 'node:crypto'
 const root=resolve(process.argv[2]??'assets/workbench')
@@ -36,7 +36,7 @@ async function model(id,quality){
  const dir=join(root,id),main=await download(entry.url,entry)
  const doc=JSON.parse(main)
  if(doc.asset?.version!=='2.0'||!doc.meshes?.length)throw Error('Invalid glTF: '+id)
- const dependencies=new Set([...doc.buffers??[],...doc.images??[]].map(o=>o.uri).filter(uri=>uri&&!uri.startsWith('data:')))
+ const dependencies=new Set([...(doc.buffers??[]),...(doc.images??[])].map(o=>o.uri).filter(uri=>uri&&!uri.startsWith('data:')))
  for(const uri of dependencies){
   const decoded=decodeURIComponent(uri)
   const info=entry.include?.[uri]??entry.include?.[decoded]
