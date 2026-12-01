@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import {roomOption} from './workbench-options.js?v=gallery-1'
 
 // Procedural oak surface: no network image, license or download dependency.
-export function createWorkbench({onBackgroundReady=()=>{},width=1800,depth=1800}={}){
+export function createWorkbench({environment='table',onBackgroundReady=()=>{},width=1800,depth=1800}={}){
+ const option=roomOption(environment)
+ if(!option)throw new RangeError('Unknown room environment: '+environment)
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024
  const ctx=canvas.getContext('2d')
  let seed=3819
@@ -29,7 +32,7 @@ export function createWorkbench({onBackgroundReady=()=>{},width=1800,depth=1800}
  const fallback=new THREE.Color('#d7d1c5')
  let panorama=null,disposed=false
  const pending=new THREE.TextureLoader().load(
-  new URL('../../assets/environments/kiara-interior.jpg',import.meta.url).href,
+  new URL('../../assets/environments/'+option.file,import.meta.url).href,
   loaded=>{
    if(disposed){loaded.dispose();return}
    loaded.colorSpace=THREE.SRGBColorSpace
@@ -39,7 +42,7 @@ export function createWorkbench({onBackgroundReady=()=>{},width=1800,depth=1800}
    onBackgroundReady()
   },
   undefined,
-  ()=>{if(!disposed)console.warn('BrickLab room panorama unavailable; using neutral background')}
+  ()=>{if(!disposed)console.warn('BrickLab room panorama unavailable: '+option.id+'; using neutral background')}
  )
  return {group,get sky(){return panorama??fallback},fog:null,dispose(){
   disposed=true;geometry.dispose();material.dispose();texture.dispose();pending.dispose()
