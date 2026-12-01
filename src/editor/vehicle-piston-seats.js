@@ -25,7 +25,16 @@ export async function alignImportedPistons(parts,links,{belts=[],hidden=new Set(
  const guides=visible.filter(p=>['2850a','2850b'].includes(p.design))
  const candidates=[],skipped=[],repairs=[],updated=new Map(),added=[]
  const targets=visible.filter(p=>p.design==='2851'&&!protectedIds.has(p.id))
- for(const piston of targets.slice(0,128)){
+ if(targets.length>128)return {parts,links,repairs,skipped:targets.map(p=>({id:p.id,reason:'piston_repair_limit'})),limited:true}
+ // Count every visible piston near a rod, even a locked or ambiguous one.
+ const claims=new Map()
+ for(const piston of visible.filter(p=>p.design==='2851')){
+  const socket=portsFor(piston.design).find(p=>!p.legacy&&p.gender==='F'&&p.role==='ball-socket')
+  if(!socket)continue
+  const center=worldPort(piston,socket).start
+  for(const rod of rods)if(rod.center.distanceTo(center)<=1)claims.set(rod.part.id,(claims.get(rod.part.id)??0)+1)
+ }
+ for(const piston of targets){
   await yieldTask();abort(signal)
   const sockets=portsFor(piston.design).filter(p=>!p.legacy&&p.gender==='F'&&p.role==='ball-socket')
   if(sockets.length!==1){skipped.push({id:piston.id,reason:'unknown_wrist'});continue}
@@ -44,7 +53,7 @@ export async function alignImportedPistons(parts,links,{belts=[],hidden=new Set(
  for(const [i,c] of candidates.entries()){
   await yieldTask();abort(signal)
   progress({done:i,total:candidates.length,repairs:repairs.length})
-  if(candidates.some(other=>other!==c&&(other.rod.part.id===c.rod.part.id||other.guide.id===c.guide.id))){
+  if(claims.get(c.rod.part.id)!==1||candidates.some(other=>other!==c&&(other.rod.part.id===c.rod.part.id||other.guide.id===c.guide.id))){
    skipped.push({id:c.piston.id,reason:'competing_piston_claim'});continue
   }
   const next=parts.map(p=>p.id===c.piston.id?c.pose:updated.get(p.id)??p)
