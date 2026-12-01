@@ -7,9 +7,9 @@ import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=precision-final-1'
+import { mountWorkspace } from './workspace.js?v=service-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
-import { mountMotorPanel } from './motor-panel.js'
+import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
 import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=collision-1'
 import { commitActuatorPose } from '../mechanics/actuators.js'
@@ -19,9 +19,9 @@ import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, co
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
-import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=volvo-actuator-xl-1'
+import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=service-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=volvo-actuator-xl-1'
+import { createScene } from './scene.js?v=service-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=live-polish-1'
@@ -37,7 +37,7 @@ import { upgradeInlineEngineFan } from './inline-engine.js'
 import { beltTravel, promoteLegacyBelts } from '../mechanics/belts.js?v=belt-drive'
 import { componentBundle, expandComponents } from './components.js?v=belt-drive'
 import { editorLabels } from './labels.js?v=precision-auto-1'
-import { readPreference, writePreference } from '../menu/preferences.js?v=collision-1'
+import { readPreference, writePreference } from '../menu/preferences.js?v=service-1'
 import { mountTutorial, showEditorTip } from './tutorial.js?v=academy-1'
 
 const X = new Vector3(1, 0, 0)
@@ -184,6 +184,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
                 <small>${t.side}</small>
               </div>
               <button type="button" data-el="stopRunningMotor" hidden>${language === 'ru' ? 'Остановить мотор' : 'Stop motor'}</button>
+              <button type="button" data-el="servicePart" hidden>${language==='ru'?'Обслуживание детали':'Service part'}</button>
               <section data-el="motorPanel" class="editor-motor-panel" hidden></section>
               <section data-el="collisionPanel" class="editor-collision-panel" hidden>
                 <button data-el="collisionToggle" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 14h7v7h-7zM14 3l7 7M21 3l-7 7M3 14l7 7M10 14l-7 7"/></svg><span>${language==='ru'?'Физические коллизии':'Physical collisions'}</span><small data-el="collisionState"></small></button>
@@ -1172,6 +1173,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
     el('clutchTest').textContent = clutchTest ? t.stop : t.clutchTest
     el('clutchStatus').hidden = !clutchTest?.simulation
     el('clutchStatus').textContent = clutchTest?.simulation ? t.clutchTesting : ''
+    el('servicePart').hidden=part?.design!=='85825'||!building||hidden.has(part.id)
+    el('servicePart').disabled=!editing()||locked(part?.id)||additional.size>0
     motorPanel.render(part, state.parts)
     el('stopRunningMotor').hidden = !runningMotor || selected === runningMotor.id
     if (runningMotor && transmission?.kind === 'motor') {el('play').hidden = !collisionEnabled;if(collisionEnabled)el('play').textContent=t.stop}
@@ -1905,6 +1908,21 @@ export async function mountEditor(root, { document, projectId, language, save, d
   on(el('shallower'), 'click', () => changeDepth(-2))
   on(el('deeper'), 'click', () => changeDepth(2))
   on(el('motionSpeed'),'input',e=>{motionSpeed=Number(e.target.value);el('speedValue').textContent=motionSpeed.toFixed(1)+'×'})
+  on(el('servicePart'),'click',async()=>{
+    const part=selectedPart()
+    if(part?.design!=='85825'||!editing()||locked(part.id)||additional.size)return
+    stopAnimation();releaseMotor()
+    const original=state
+    try{
+      const {openBatteryService}=await import('./battery-service-ui.js?v=service-1')
+      if(signal.aborted||state!==original)return
+      await openBatteryService({part,catalogPart:parts[part.design],language,signal,environment:scene.environment,
+        onFinish:electric=>{
+          if(signal.aborted||state!==original||locked(part.id))return
+          commit({...state,parts:state.parts.map(p=>p.id===part.id?{...p,electric}:p)})
+        }})
+    }catch(error){setMessage(tr('Не удалось открыть обслуживание: ','Could not open service: ')+error.message,true);render()}
+  })
   on(el('collisionToggle'),'click',()=>{
     stopAnimation();releaseMotor();collisionEnabled=!collisionEnabled
     writePreference('kinematicCollisions',collisionEnabled?'on':'off')
