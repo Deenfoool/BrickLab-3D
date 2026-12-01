@@ -19,6 +19,7 @@ import { createRebrickableHandler } from './rebrickable.js'
 import { createCspReportHandler } from './csp-report.js'
 import {createAccountSecurityHandler} from './account-security.js'
 import {createSeasonRehearsalHandler} from './season-rehearsal.js'
+import {createTimelapseHandler} from './timelapse-access.js'
 import {createEngineeringHandler} from './engineering-league.js'
 import {createFunnelHandler,funnelConfig} from './funnel.js'
 import {createReferralHandler} from './referrals.js'
@@ -33,7 +34,7 @@ import { createCommunityHandler } from './community.js'
 const host = process.env.HOST || '0.0.0.0'
 const port = Number(process.env.PORT || 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer from 1 to 65535')
-let referrals, funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
+let timelapse, referrals, funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
 if (process.env.PGPASSWORD) {
   const { connectAuthStore } = await import('./db/auth-store.js')
   store = connectAuthStore()
@@ -57,6 +58,7 @@ if (process.env.PGPASSWORD) {
     const fullCatalog=!!legal&&process.env.BRICKLAB_COMMERCE_FULL_CATALOG_OFFER_VERSION===legal.version
     payments=createPaymentsHandler({store,origin,config:paymentConfig(),legal,fullCatalog,commerceMode,liveCheckoutScope,liveCheckoutReady,liveYookassa,instructionPolicy,instructionRelease,yookassa:testYookassa,regions:createInstructionRegions(fileURLToPath(new URL('../catalog/sets/',import.meta.url)))})
     seasonRehearsal=createSeasonRehearsalHandler({store,origin})
+    timelapse=createTimelapseHandler({store,origin})
     engineering=createEngineeringHandler({store,origin})
     funnel=createFunnelHandler({store,origin,enabled:funnelConfig()})
     referrals=createReferralHandler({store,origin})
@@ -85,7 +87,7 @@ const instructionFetch = createInstructionFetch({ proxy: process.env.BRICKLAB_IN
 const root = fileURLToPath(new URL('../', import.meta.url))
 const discovery=createDiscovery({root,store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
 const seasonPages=createSeasonPages({store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
-const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, engineering, funnel, referrals, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, approvedLegal:legal,
+const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, approvedLegal:legal,
   instructions: createInstructionsHandler({ fetcher: instructionFetch }),
   rebrickable:createRebrickableHandler({apiKey:process.env.BRICKLAB_REBRICKABLE_API_KEY || ''}), cspReport:createCspReportHandler() })
 server.on('error', async error => {
