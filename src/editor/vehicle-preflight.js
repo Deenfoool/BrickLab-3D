@@ -39,7 +39,7 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
  const mountedRims=new Set(wheels.map(w=>w.rim))
  const tyreIds=new Set(wheels.map(w=>w.id))
  const unmatched=parts.filter(p=>{const ports=portsFor(p.design);return (ports.some(x=>x.role==='rim-seat')&&!mountedRims.has(p.id))||(ports.some(x=>x.role==='tyre-seat')&&!tyreIds.has(p.id))}).map(p=>({id:p.id,design:p.design,position:p.position}))
- const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,rolling:[],candidates:[],checked:0,totalCandidates:0,limited:false}
+ const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,rolling:[],candidates:[],checked:0,totalCandidates:0,solverErrors:[],limited:false}
  if(!contacts.length)return report
  const connected=new Set(links.flatMap(l=>[l.shaft.part,l.socket.part]))
  const front=Math.max(...contacts.map(c=>c.position.dot(forward))),rear=Math.min(...contacts.map(c=>c.position.dot(forward))),span=Math.max(1,front-rear)
@@ -59,7 +59,7 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
   if(seen.has(wheel.id))continue
   if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
   let motion
-  try{motion=rotationMotion(wheel.rim,parts,assembly)}catch{}
+  try{motion=rotationMotion(wheel.rim,parts,assembly)}catch(error){report.solverErrors.push({id:wheel.rim,phase:'rolling',reason:String(error.message??error).slice(0,200)})}
   const ids=contacts.filter(c=>{const spin=motion?.ok&&motion.spins?.get(c.wheel.id);return spin&&Math.abs(vec(spin.axis).dot(c.axis))>.99}).map(c=>c.wheel.id)
   ids.forEach(id=>seen.add(id));seen.add(wheel.id)
   report.rolling.push({source:wheel.rim,wheels:ids,reason:motion?.ok?null:motion?.reason??'no-motion',movingParts:motion?.ok?motion.spins?.size??0:0})
@@ -68,7 +68,7 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
  for(const {p} of candidates.slice(0,maxCandidates)){
   if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
   let result=[]
-  try{result=response(rotationMotion(p.id,parts,assembly),parts,contacts,forward)}catch{}
+  try{result=response(rotationMotion(p.id,parts,assembly),parts,contacts,forward)}catch(error){report.solverErrors.push({id:p.id,phase:'steering',reason:String(error.message??error).slice(0,200)})}
   if(result.length){
    // A valid source must turn both ways, and all responding wheels must
    // steer in a common direction on the same input (no counter-steer guess).

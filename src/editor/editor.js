@@ -598,7 +598,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
     choiceDialog(tr('Подготовка автомобиля','Vehicle preflight'),({dialog,body,status,button})=>{
       const d=root.ownerDocument,aborter=new AbortController(),valid=()=>!aborter.signal.aborted&&!signal.aborted&&dialog.open&&state===before&&hidden===hiddenBefore
       dialog.addEventListener('close',()=>aborter.abort(),{once:true})
-      signal.addEventListener('abort',()=>aborter.abort(),{once:true})
+      const onAbort=()=>aborter.abort()
+      signal.addEventListener('abort',onAbort,{once:true})
+      dialog.addEventListener('close',()=>signal.removeEventListener('abort',onAbort),{once:true})
       const note=d.createElement('p');note.textContent=tr('Восстанавливаем только проверенные контакты, не перемещая детали. Затем ищем реальное движение колёс и руля. Неподдерживаемые узлы остаются в отчёте.','Recover only validated contacts without moving parts. Then inspect real wheel and steering motion. Unsupported mechanisms remain in the report.')
       body.append(note)
       const label=d.createElement('label'),heading=d.createElement('input');heading.type='number';heading.min='-180';heading.max='180';heading.step='1';heading.value=String(driveConfig?.heading??0)
@@ -619,7 +621,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         if(!valid())return
         report.recovery={added:result.added,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,geometryMissing:hiddenParts.map(p=>p.design)}
         status.textContent=tr('Новых связей: ','New links: ')+result.added+' · '+tr('Колёс: ','Wheels: ')+report.wheels.length+' · '+tr('Мостов: ','Axles: ')+report.axles.length
-        const summary=d.createElement('p');summary.textContent=tr('Свободное вращение подтверждено у ','Rolling verified for ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
+        const summary=d.createElement('p');summary.textContent=tr('Распознано вращение колёс: ','Wheel rotation recognized: ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
         const select=d.createElement('select');select.append(new Option(tr('Не менять назначение руля','Keep current steering assignment'),''))
         for(const candidate of report.candidates.slice(0,12))select.append(new Option(candidate.design+' · '+candidate.id+' · '+candidate.wheels.length+' '+tr('колёс','wheels')+' / '+candidate.axles+' '+tr('мостов','axles'),candidate.id))
         body.append(select)

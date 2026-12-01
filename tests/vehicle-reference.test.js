@@ -45,3 +45,16 @@ test('two four-bar loops driven by the same rotation solve together',()=>{
  assert.notEqual(result.get('c0').rotation.y,result.get('c1').rotation.y)
  assert.equal(result.has('base'),false)
 })
+
+test('Arocs wheel and tyre seat profile accepts an aligned pair and rejects a displaced source tyre',async()=>{
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const rim={id:'rim',design:'86652',position:[0,0,0],rotation:[0,0,0,1]}
+ const tyre={id:'tyre',design:'32019',position:[0,0,0],rotation:[0,0,0,1]}
+ const a=createAssembly([rim,tyre],[])
+ const links=connectAligned(a,[rim],[tyre])
+ assert.equal(links.length,1)
+ assert.equal(links[0].placement.offset,2.5)
+ const displaced={...tyre,position:[0,.5,0]}
+ const b=createAssembly([rim,displaced],[])
+ assert.equal(connectAligned(b,[rim],[displaced]).length,0)
+})

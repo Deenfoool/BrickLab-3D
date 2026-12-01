@@ -16,11 +16,13 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  if(keys.size!==links.length||links.some(l=>!keys.has(key(l)))||assembly.belts.length!==belts.length)throw Error('invalid_baseline')
  const visible=parts.filter(p=>!hidden.has(p.id))
  const entries=visible.map((part,index)=>({part,index,box:connectorEnvelope(part).clone().expandByScalar(.015)})).filter(e=>!e.box.isEmpty())
- entries.sort((a,b)=>a.box.min.x-b.box.min.x||a.index-b.index)
+ const ranges=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const {box} of entries){const mid=(box.min.getComponent(axis)+box.max.getComponent(axis))/2;lo=Math.min(lo,mid);hi=Math.max(hi,mid)}return hi-lo})
+ const sweep=ranges.indexOf(Math.max(...ranges))
+ entries.sort((a,b)=>a.box.min.getComponent(sweep)-b.box.min.getComponent(sweep)||a.index-b.index)
  const added=[];let tested=0,lastYield=performance.now()
  for(let i=0;i<entries.length;i++){
   const a=entries[i]
-  for(let j=i+1;j<entries.length&&entries[j].box.min.x<=a.box.max.x;j++){
+  for(let j=i+1;j<entries.length&&entries[j].box.min.getComponent(sweep)<=a.box.max.getComponent(sweep);j++){
    const b=entries[j]
    if(!a.box.intersectsBox(b.box))continue
    if(++tested>maxPairs)throw Error('vehicle_pair_limit')
@@ -31,6 +33,7 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
   }
   if(performance.now()-lastYield>=16){progress({done:i+1,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
  }
+ abort(signal)
  const result=[...links,...added],validated=createAssembly(parts,result,{belts})
  const finalKeys=new Set(validated.connections.map(key))
  if(finalKeys.size!==result.length||result.some(l=>!finalKeys.has(key(l)))||validated.belts.length!==belts.length)throw Error('recovery_validation_failed')
