@@ -104,7 +104,9 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  }
  function resize(){
   if(!renderer||closed||recorder)return
-  const [a,b]=scenario.aspect.split(':').map(Number),short=scenario.resolution
+  const [a,b]=scenario.aspect.split(':').map(Number),requested=scenario.resolution
+  const max=renderer.capabilities.maxTextureSize,short=Math.min(requested,Math.floor(max*Math.min(a,b)/Math.max(a,b)))
+  if(short<requested)status.textContent=tr('Разрешение ограничено GPU: ','Resolution limited by GPU: ')+short
   output.width=Math.round(short*a/Math.min(a,b));output.height=Math.round(short*b/Math.min(a,b))
   renderer.setSize(output.width,output.height,false);camera.aspect=output.width/output.height;camera.updateProjectionMatrix();fitPreview();renderCurrent()
  }
