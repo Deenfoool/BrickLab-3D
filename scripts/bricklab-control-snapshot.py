@@ -230,6 +230,7 @@ def collect():
            (SELECT category, count(*) AS count FROM bricklab.public_builds GROUP BY category ORDER BY count DESC LIMIT 8) x)
         );""")
     data["traffic"] = traffic_snapshot()
+    data["funnel"] = query("""SELECT json_build_object('visit',count(*) FILTER(WHERE flags&1<>0),'editor',count(*) FILTER(WHERE flags&2<>0),'part',count(*) FILTER(WHERE flags&4<>0),'mechanism',count(*) FILTER(WHERE flags&8<>0),'registration',count(*) FILTER(WHERE flags&16<>0),'save',count(*) FILTER(WHERE flags&32<>0),'entry',count(*) FILTER(WHERE flags&64<>0)) FROM bricklab.funnel_sessions WHERE created_at>=now()-interval '7 days';""")
     data["admin"] = query("""SELECT json_build_object(
         'users', (SELECT coalesce(json_agg(x),'[]'::json) FROM
           (SELECT id, created_at::date AS day, email_verified_at IS NOT NULL AS verified, blocked_at IS NOT NULL AS blocked
