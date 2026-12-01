@@ -10,7 +10,7 @@ const round=n=>Math.round(n*1e6)/1e6
 // Diagnostic only. Two rigid sockets cannot simultaneously be seated if
 // their supporting ball centers are not the same distance apart. Do not
 // relax the spherical joint tolerance to hide errors in the imported pose.
-export function auditBallLinks(parts,connections,{searchRadius=3}={}){
+export function auditBallLinks(parts,connections,{searchRadius=3,includeAllCandidates=false}={}){
  const byId=new Map(parts.map(p=>[p.id,p])),occupied=new Map()
  for(const l of connections){
   const male=portsFor(byId.get(l.shaft.part)?.design??'').find(p=>p.id===l.shaft.port)
@@ -34,7 +34,7 @@ export function auditBallLinks(parts,connections,{searchRadius=3}={}){
     if(!linked&&distance>searchRadius)return []
     return [{part:ball.part.id,design:ball.part.design,port:ball.port.id,center:ball.center.toArray(),residualLdu:round(distance),linked:Boolean(linked)}]
    }).sort((a,b)=>a.residualLdu-b.residualLdu)
-   return {port:port.id,center:center.toArray(),candidates:options.slice(0,4),candidateCount:options.length}
+   return {port:port.id,center:center.toArray(),candidates:includeAllCandidates?options:options.slice(0,4),candidateCount:options.length}
   })
   const nominal=vec(sockets[0].start).distanceTo(vec(sockets[1].start))
   const [a,b]=ends.map(e=>e.candidateCount===1?e.candidates[0]:null)
@@ -63,11 +63,12 @@ export async function alignImportedBallLinks(parts,links,{belts=[],hidden=new Se
  if(!valid(createAssembly(parts,links,{belts}),links))throw Error('invalid_baseline')
  const protectedIds=new Set([...hidden,...fixed,...links.flatMap(l=>[l.shaft.part,l.socket.part]),...belts.flatMap(b=>[b.a?.part,b.b?.part])])
  const byId=new Map(parts.map(p=>[p.id,p])),updated=new Map(),added=[],repairs=[],skipped=[]
- const reports=auditBallLinks(parts.filter(p=>!hidden.has(p.id)),links,{searchRadius:1})
+ const reports=auditBallLinks(parts.filter(p=>!hidden.has(p.id)),links,{searchRadius:1,includeAllCandidates:true})
  const targets=reports.filter(r=>!protectedIds.has(r.part)&&!byId.get(r.part).mirrored)
+ const movingIds=new Set(targets.map(r=>r.part))
  // Do not let iteration order decide between two links claiming one ball.
  const claims=new Map()
- for(const r of targets)for(const e of r.ends)for(const c of e.candidates){
+ for(const r of reports)for(const e of r.ends)for(const c of e.candidates){
   const k=endpointKey(c.part,c.port)
   claims.set(k,(claims.get(k)??0)+1)
  }
@@ -76,9 +77,9 @@ export async function alignImportedBallLinks(parts,links,{belts=[],hidden=new Se
   progress({done:i,total:Math.min(targets.length,128),repairs:repairs.length})
   if(r.status!=='pose_mismatch'&&r.status!=='exact_candidate'){skipped.push({id:r.part,reason:r.status});continue}
   const [a,b]=r.ends.map(e=>e.candidates[0])
-  if(!a||!b||[a,b].some(c=>claims.get(endpointKey(c.part,c.port))!==1)){skipped.push({id:r.part,reason:'competing_ball_claim'});continue}
+  if(!a||!b||[a,b].some(c=>claims.get(endpointKey(c.part,c.port))!==1||movingIds.has(c.part))){skipped.push({id:r.part,reason:'competing_ball_claim'});continue}
   const part=byId.get(r.part),from=r.ends.map(e=>vec(e.center)),to=[vec(a.center),vec(b.center)]
-  if(Math.abs(from[0].distanceTo(from[1])-to[0].distanceTo(to[1]))>.01){skipped.push({id:r.part,reason:'length_mismatch'});continue}
+  if(from[0].distanceTo(from[1])<.01||to[0].distanceTo(to[1])<.01||Math.abs(from[0].distanceTo(from[1])-to[0].distanceTo(to[1]))>.01){skipped.push({id:r.part,reason:'length_mismatch'});continue}
   const q=new Quaternion().setFromUnitVectors(from[1].clone().sub(from[0]).normalize(),to[1].clone().sub(to[0]).normalize())
   const mid=from[0].clone().add(from[1]).multiplyScalar(.5),dest=to[0].clone().add(to[1]).multiplyScalar(.5)
   const position=vec(part.position).sub(mid).applyQuaternion(q).add(dest)
