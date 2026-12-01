@@ -26,7 +26,8 @@ CREATE TABLE bricklab.referral_claims (
  reward_days integer CHECK(reward_days BETWEEN 1 AND 30),
  CHECK(inviter_id<>invited_id)
 );
-REVOKE ALL ON bricklab.referral_program,bricklab.referral_codes,bricklab.referral_claims FROM PUBLIC,bricklab_app;
+CREATE TABLE bricklab.referral_rewards (claim_id uuid PRIMARY KEY,inviter_id uuid NOT NULL REFERENCES bricklab.users(id) ON DELETE CASCADE,days integer NOT NULL CHECK(days BETWEEN 1 AND 30),issued_at timestamptz NOT NULL DEFAULT clock_timestamp());
+REVOKE ALL ON bricklab.referral_program,bricklab.referral_codes,bricklab.referral_claims,bricklab.referral_rewards FROM PUBLIC,bricklab_app;
 CREATE FUNCTION bricklab.referral_status() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
  SELECT coalesce((SELECT jsonb_build_object('enabled',enabled,'rulesVersion',rules_version,'rulesText',rules_text,'rewardDays',reward_days,'monthlyCap',monthly_cap,'minimumParts',minimum_parts) FROM bricklab.referral_program WHERE singleton AND enabled),jsonb_build_object('enabled',false))
@@ -39,7 +40,7 @@ BEGIN
  'claim',(SELECT jsonb_build_object('state',state,'note',note,'createdAt',created_at) FROM bricklab.referral_claims WHERE invited_id=actor),
  'pending',(SELECT count(*) FROM bricklab.referral_claims WHERE inviter_id=actor AND state='pending'),
  'approved',(SELECT count(*) FROM bricklab.referral_claims WHERE inviter_id=actor AND state='approved'),
- 'earnedDays',(SELECT coalesce(sum(reward_days),0) FROM bricklab.referral_claims WHERE inviter_id=actor AND state='approved')) INTO result;
+ 'earnedDays',(SELECT coalesce(sum(days),0) FROM bricklab.referral_rewards WHERE inviter_id=actor)) INTO result;
  RETURN result;
 END $$;
 CREATE FUNCTION bricklab.referral_create_code() RETURNS text
@@ -100,13 +101,14 @@ BEGIN
   IF claim.rules_version IS DISTINCT FROM program.rules_version OR NOT bricklab.referral_qualifies(claim.invited_id,program.minimum_parts)
   OR NOT EXISTS(SELECT 1 FROM bricklab.users WHERE id=claim.inviter_id AND blocked_at IS NULL AND email_verified_at IS NOT NULL)
   OR EXISTS(SELECT 1 FROM bricklab.admin_accounts WHERE user_id IN (claim.inviter_id,claim.invited_id))
-  OR (SELECT count(*) FROM bricklab.referral_claims WHERE inviter_id=claim.inviter_id AND state='approved' AND reviewed_at>=date_trunc('month',now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow')>=program.monthly_cap
+  OR (SELECT count(*) FROM bricklab.referral_rewards WHERE inviter_id=claim.inviter_id AND issued_at>=(date_trunc('month',now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow'))>=program.monthly_cap
   THEN RAISE EXCEPTION 'claim not eligible or monthly limit' USING ERRCODE='55000'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(claim.inviter_id::text,312042));
   SELECT greatest(now(),coalesce((SELECT max(g.expires_at) FROM bricklab.commerce_grants g JOIN bricklab.commerce_orders o ON o.id=g.order_id AND o.user_id=g.user_id WHERE g.user_id=claim.inviter_id AND g.kind='subscription' AND g.revoked_at IS NULL AND o.environment='live' AND o.status='succeeded'),now()),coalesce((SELECT max(expires_at) FROM bricklab.hub_promo_grants WHERE user_id=claim.inviter_id),now())) INTO starts;
   promo_code:='RF-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,26));
   INSERT INTO bricklab.hub_promos(code,days,max_uses,expires_at,created_by,disabled) VALUES(promo_code,program.reward_days,1,now(),actor,true);
   INSERT INTO bricklab.hub_promo_grants(code,user_id,granted_at,expires_at) VALUES(promo_code,claim.inviter_id,starts,starts+make_interval(days=>program.reward_days));
+  INSERT INTO bricklab.referral_rewards(claim_id,inviter_id,days) VALUES(claim.id,claim.inviter_id,program.reward_days);
  END IF;
  UPDATE bricklab.referral_claims SET state=CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,reviewed_at=clock_timestamp(),reviewed_by=actor,note=trim(p_note),reward_days=CASE WHEN p_approve THEN program.reward_days END WHERE id=p_id;
 END $$;
