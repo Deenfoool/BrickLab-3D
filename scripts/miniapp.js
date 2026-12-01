@@ -58,6 +58,17 @@ async function load(){
     tiles('server',[['API',v.api],['HTTPS',v.https],['CPU',v.cpu],['RAM',v.ram],['Диск',v.disk],['PostgreSQL',o.sql]]);
     tiles('stats',[['Аккаунты',s.users],['Новые 24 ч',s.new_users],['Сборки',s.builds],['Профили',s.profiles],['Реакции',a.likes],['Скачивания',a.downloads]]);
     chart(Array.isArray(a.days)?a.days:[]);
+    const tr=d.traffic??{},sr=tr.sources??{},rt=tr.routes??{};
+    const val=x=>tr.available&&Number.isSafeInteger(x)&&x>=0?x:null;
+    const knownCount=x=>tr.available?val(x??0):null;
+    tiles('traffic-tiles',[['Запросы страниц',val(tr.page_requests)],['Threads',knownCount(sr.threads)],['TikTok',knownCount(sr.tiktok)],['YouTube',knownCount(sr.youtube)],['Страницы сезона',knownCount(rt.season)],['Ошибки страниц 5xx',val(tr.page_errors)]]);
+    document.getElementById('traffic-note').textContent=!tr.available?'Журнал недоступен.':(tr.scope==='bricklab'?'Отдельный журнал BrickLab.':'Общий журнал Nginx — несколько доменов, цифры предварительные.')+(tr.partial?' Часть журнала не обработана.':'')+' Запросы, не уникальные люди; известные боты исключены приближённо. SPA-переходы не видны.';
+    const breakdown=document.getElementById('traffic-breakdown');breakdown.replaceChildren();
+    if(tr.available){
+      const sourceLabels={threads:'Threads',tiktok:'TikTok',youtube:'YouTube',reddit:'Reddit',eurobricks:'Eurobricks',telegram:'Telegram',vk:'ВК',facebook:'Facebook',instagram:'Instagram',google:'Google',yandex:'Яндекс',chatgpt:'ChatGPT',internal:'Внутренние',other:'Другие',direct_unknown:'Прямые / неизвестно'};
+      for(const [key,label] of Object.entries(sourceLabels)){const n=knownCount(sr[key]);if(n){const p=document.createElement('p');p.textContent=label+': '+n;breakdown.append(p)}}
+      for(const item of Array.isArray(tr.days)?tr.days.slice(-7):[]){if(/^\d{4}-\d{2}-\d{2}$/.test(item.day??'')&&Number.isSafeInteger(item.pages)){const p=document.createElement('p');p.textContent=item.day+' · запросы '+item.pages+' · 5xx '+(item.errors??0);breakdown.append(p)}}
+    }
     tiles('ops',[['Контейнер',o.bricklab],['События в очереди',e.pending],['Повторные отправки',e.retrying],['Бэкап БД',b.db],['Бэкап конфигурации',b.config],['Версия',d.release?.commit]]);
     const u=d.upkeep??{}, c=u.cleanup??{};
     tiles('upkeep-tiles',[['Политика очистки',u.cleanup_enabled===true?'Автоматически':u.cleanup_enabled===false?'Предварительный анализ':null],['Диск (макс.)',u.disks?Math.max(...Object.values(u.disks).map(x=>x.used_percent))+'%':null],['Rollback-образы',c.rollback_count],['К удалению',(c.candidates??[]).join(', ')||'—'],['Последняя очистка',c.status],['Измерений за 7 дней',u.samples],['Последний отчёт',u.weekly_sent_at?new Date(u.weekly_sent_at*1000).toLocaleString():null]]);
