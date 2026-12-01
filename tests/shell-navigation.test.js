@@ -2,10 +2,12 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
-test('footer consolidates all legal links while project links move to the header',()=>{
+test('brand menu consolidates legal documents and the season is pinned in the navigation',()=>{
  const html=read('index.html'),footer=html.match(/<footer class="shell-footer">[\s\S]*?<\/footer>/)[0],brand=html.match(/<details class="shell-disclosure brand-disclosure"[\s\S]*?<\/details>/)[0]
- assert.match(footer,/id="legal-navigation"/)
- for(const path of ['requisites','offer','privacy','refund'])assert.match(footer,new RegExp('href="/'+path+'"'))
+ assert.doesNotMatch(footer,/id="legal-navigation"/)
+ for(const path of ['requisites','offer','privacy','refund','championships/season-01/rules'])assert.match(brand,new RegExp('href="/'+path+'"'))
+ assert.match(html,/class="season-nav-link"/)
+ assert.match(html,/id="season-home-quick"/)
  assert.match(brand,/github\.com\/Deenfoool\/BrickLab-3D/)
  assert.match(brand,/deenfoool\.github\.io\/portfolio/)
  assert.match(brand,/data-open-history/)
