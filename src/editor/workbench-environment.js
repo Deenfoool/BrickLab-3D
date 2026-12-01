@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 // Procedural oak surface: no network image, license or download dependency.
-export function createWorkbench(){
+export function createWorkbench({onBackgroundReady=()=>{},width=1800,depth=1800}={}){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=1024
  const ctx=canvas.getContext('2d')
  let seed=3819
@@ -21,10 +21,27 @@ export function createWorkbench(){
  }
  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace
  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(3,3);texture.anisotropy=4
- const group=new THREE.Group(),geometry=new THREE.BoxGeometry(1800,35,1800)
+ const group=new THREE.Group(),geometry=new THREE.BoxGeometry(width,35,depth)
  const material=new THREE.MeshStandardMaterial({map:texture,roughness:.78,metalness:0})
  const table=new THREE.Mesh(geometry,material);table.position.y=-17.6;table.receiveShadow=true;group.add(table)
- // Soft domestic palette rather than an image that obscures the model.
- const sky=new THREE.Color('#d7d1c5'),fog=new THREE.FogExp2(sky,.0008)
- return {group,sky,fog,dispose(){geometry.dispose();material.dispose();texture.dispose()}}
+ // Real CC0 equirectangular room panorama, served from the same origin.
+ // The neutral background stays usable while loading or if the asset is unavailable.
+ const fallback=new THREE.Color('#d7d1c5')
+ let panorama=null,disposed=false
+ const pending=new THREE.TextureLoader().load(
+  new URL('../../assets/environments/kiara-interior.jpg',import.meta.url).href,
+  loaded=>{
+   if(disposed){loaded.dispose();return}
+   loaded.colorSpace=THREE.SRGBColorSpace
+   loaded.mapping=THREE.EquirectangularReflectionMapping
+   loaded.needsUpdate=true
+   panorama=loaded
+   onBackgroundReady()
+  },
+  undefined,
+  ()=>{if(!disposed)console.warn('BrickLab room panorama unavailable; using neutral background')}
+ )
+ return {group,get sky(){return panorama??fallback},fog:null,dispose(){
+  disposed=true;geometry.dispose();material.dispose();texture.dispose();pending.dispose()
+ }}
 }

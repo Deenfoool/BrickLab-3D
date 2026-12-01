@@ -9,7 +9,7 @@ import { isRodPort } from '../mechanics/actuators.js'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
 import { readPreference } from '../menu/preferences.js?v=service-1'
-import {createWorkbench} from './workbench-environment.js?v=service-1'
+import {createWorkbench} from './workbench-environment.js?v=room-1'
 
 const unitScale = [1, 1, 1]
 const axesUp = new THREE.Vector3(0, 1, 0)
@@ -18,10 +18,9 @@ export function createScene(host, models) {
   const world = new THREE.Scene()
   const editorSky = new THREE.Color('#16191f')
   const trackSky = new THREE.Color('#b8d2e7')
-  const editorFog = new THREE.FogExp2(editorSky, .0017)
   const trackFog = new THREE.FogExp2(trackSky, .000023)
   world.background = editorSky
-  world.fog = editorFog
+  world.fog = null
   const perspectiveCamera = new THREE.PerspectiveCamera(42, 1, 1, 14000)
   const orthographicCamera = new THREE.OrthographicCamera(-1,1,1,-1,1,14000)
   let camera=perspectiveCamera,orthoHalf=100,aspect=1
@@ -76,10 +75,10 @@ export function createScene(host, models) {
   }
   function setEnvironment(value){
     environment=value==='table'?'table':'studio'
-    if(environment==='table'&&!workbench){workbench=createWorkbench();world.add(workbench.group)}
+    if(environment==='table'&&!workbench){workbench=createWorkbench({onBackgroundReady:()=>{if(environment==='table'&&!driveMap){world.background=workbench.sky;invalidate()}}});world.add(workbench.group)}
     if(workbench)workbench.group.visible=environment==='table'&&!driveMap
     world.background=driveMap?trackSky:environment==='table'?workbench.sky:editorSky
-    world.fog=driveMap?trackFog:environment==='table'?workbench.fog:editorFog
+    world.fog=driveMap?trackFog:null
     floor.visible=!driveMap&&showGrid&&environment==='studio'
     invalidate()
   }
@@ -175,7 +174,7 @@ export function createScene(host, models) {
     const size = bounds.isEmpty() ? 0 : bounds.getSize(new THREE.Vector3()).length()
     const distance = Math.max(175, size * 1.65 / Math.min(1, camera.aspect))
     controls.target.copy(center)
-    camera.position.copy(center).add(new THREE.Vector3(1, .83, 1.35).normalize().multiplyScalar(distance))
+    camera.position.copy(center).add(new THREE.Vector3(1, environment==='table'?.42:.83, 1.35).normalize().multiplyScalar(distance))
     fitOrthographic();controls.update()
     fitted = viewportMeasured
     invalidate()
