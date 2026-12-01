@@ -313,3 +313,20 @@ test('locked competing tie rod prevents an ambiguous repair',async()=>{
  assert.equal(result.repairs.length,0)
  assert.equal(result.skipped[0].reason,'competing_ball_claim')
 })
+
+test('conflicting wheel repairs are skipped without losing tyre links or moving rims',async()=>{
+ const {alignVehicleWheelSeats}=await import('../src/editor/vehicle-wheel-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'87083',position:[-149.997,56.081,185.814],rotation:[0,0,0,1]}
+ const rim={id:'rim',design:'86652',position:[-149.997,55.581,185.814],rotation:[Math.SQRT1_2,0,Math.SQRT1_2,0]}
+ const other={...rim,id:'other'}
+ const tyre={...rim,id:'tyre',design:'32019'},otherTyre={...other,id:'other-tyre',design:'32019'}
+ const parts=[shaft,rim,other,tyre,otherTyre],a=createAssembly(parts,[])
+ const links=[...connectAligned(a,[rim],[tyre]),...connectAligned(a,[other],[otherTyre])]
+ assert.equal(links.length,2)
+ const result=await alignVehicleWheelSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,0)
+ assert.deepEqual(result.parts,parts)
+ assert.deepEqual(result.links,links)
+ assert.equal(result.skipped.filter(r=>r.reason==='competing_wheel_seat').length,2)
+})
