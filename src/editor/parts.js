@@ -122,7 +122,7 @@ export async function loadServiceComponents(part){
     const index=count[role]??0;count[role]=index+1
     // Keep the original child orientation but move the root reference to
     // zero so its physical translation can be animated independently.
-    const line=ref.line.trim().split(/\\s+/)
+    const line=ref.line.trim().split(/\s+/)
     line.splice(2,3,'0','0','0')
     const pending=[file],seen=new Set(),fileMap=Object.create(null),embedded=[]
     while(pending.length){
@@ -131,18 +131,18 @@ export async function loadServiceComponents(part){
       seen.add(name)
       const content=pack[name]??common[name]
       if(!content)throw Error('Missing service geometry: '+name)
-      embedded.push('0 FILE '+name+'\\n'+content+'\\n')
-      for(const row of content.split('\\n')){
-        const match=/^\\s*1(?:\\s+\\S+){13}\\s+(.+?)\\s*$/.exec(row)
+      embedded.push('0 FILE '+name+'\n'+content+'\n')
+      for(const row of content.split('\n')){
+        const match=/^\s*1(?:\s+\S+){13}\s+(.+?)\s*$/.exec(row)
         if(!match)continue
-        const original=match[1].replaceAll('\\\\','/'),lower=original.toLowerCase()
+        const original=match[1].replaceAll('\\','/'),lower=original.toLowerCase()
         const resolved=lower.startsWith('s/')?'parts/'+lower:lower.startsWith('48/')?'p/'+lower:lower
         fileMap[original]=resolved;pending.push(resolved)
       }
     }
-    const colors=Object.entries(electricColors).map(([code,color])=>'0 !COLOUR Electric_'+code+' CODE '+code+' VALUE '+color+' EDGE #333333').join('\\n')
+    const colors=Object.entries(electricColors).map(([code,color])=>'0 !COLOUR Electric_'+code+' CODE '+code+' VALUE '+color+' EDGE #333333').join('\n')
     const loader=(await newLoader()).setFileMap(fileMap);loader.addDefaultMaterials()
-    const content='0 FILE bricklab-service.ldr\\n'+colors+'\\n'+line.join(' ')+'\\n'+embedded.join('')
+    const content='0 FILE bricklab-service.ldr\n'+colors+'\n'+line.join(' ')+'\n'+embedded.join('')
     const group=await new Promise((resolve,reject)=>loader.parse(content,resolve,reject))
     const model=extractModel(group,true,false)
     if(!model)throw Error('Empty service geometry: '+file)
