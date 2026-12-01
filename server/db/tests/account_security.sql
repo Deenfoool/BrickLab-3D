@@ -46,5 +46,50 @@ SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true)
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM bricklab.admin_audit WHERE target_id=current_setting('bricklab.test_user')::uuid) THEN RAISE EXCEPTION 'audit RLS leaked'; END IF;
 END $$;
+RESET ROLE;
+-- Only the isolated migration administrator may appoint the studio owner.
+INSERT INTO bricklab.timelapse_studio_owner(user_id) VALUES (:'test_admin')
+ ON CONFLICT(singleton) DO UPDATE SET user_id=excluded.user_id;
+SELECT set_config('bricklab.test_studio_username',(SELECT username FROM bricklab.users WHERE id=:'test_user'),true);
+SET LOCAL ROLE bricklab_app;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
+DO $ BEGIN
+ IF bricklab.timelapse_studio_role()<>'none' THEN RAISE EXCEPTION 'uninvited user gained studio access'; END IF;
+ IF has_table_privilege(current_user,'bricklab.timelapse_studio_owner','INSERT') OR has_table_privilege(current_user,'bricklab.timelapse_studio_grants','INSERT') THEN RAISE EXCEPTION 'app can bypass studio grant functions'; END IF;
+ BEGIN
+  PERFORM bricklab.timelapse_studio_set(current_setting('bricklab.test_studio_username'),true);
+  RAISE EXCEPTION 'ordinary user granted access';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_admin'),true);
+DO $ BEGIN
+ IF bricklab.timelapse_studio_role()<>'owner' THEN RAISE EXCEPTION 'studio owner not recognized'; END IF;
+ PERFORM bricklab.timelapse_studio_set(current_setting('bricklab.test_studio_username'),true);
+ IF jsonb_array_length(bricklab.timelapse_studio_list())<>1 THEN RAISE EXCEPTION 'studio grant missing'; END IF;
+END $;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
+DO $ BEGIN
+ IF bricklab.timelapse_studio_role()<>'editor' THEN RAISE EXCEPTION 'studio grant not effective'; END IF;
+ BEGIN
+  PERFORM bricklab.timelapse_studio_list();
+  RAISE EXCEPTION 'guest can enumerate grants';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  PERFORM bricklab.timelapse_studio_set(current_setting('bricklab.test_studio_username'),false);
+  RAISE EXCEPTION 'guest can manage grants';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_admin'),true);
+DO $ BEGIN
+ PERFORM bricklab.timelapse_studio_set(current_setting('bricklab.test_studio_username'),false);
+ IF jsonb_array_length(bricklab.timelapse_studio_list())<>0 THEN RAISE EXCEPTION 'studio revoke failed'; END IF;
+END $;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
+DO $ BEGIN
+ IF bricklab.timelapse_studio_role()<>'none' THEN RAISE EXCEPTION 'revoked studio access retained'; END IF;
+END $;
 ROLLBACK;
 \echo Account security DB assertions passed; all fixtures rolled back.
