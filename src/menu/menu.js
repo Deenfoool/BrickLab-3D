@@ -16,7 +16,8 @@ import { createCloudAccount } from './account.js?v=rehearsal-1'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=full-settings'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
-import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=bold-brand'
+import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
+import {mountSeasonWelcome} from './season-welcome.js?v=1'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
@@ -947,4 +948,5 @@ window.addEventListener('storage', event => {
     render()
   }
 })
-startStartup(startupRoot, language, [shell, editorRoot], () => render(true))
+const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
+startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>requestAnimationFrame(()=>seasonWelcome.maybeShow()))
