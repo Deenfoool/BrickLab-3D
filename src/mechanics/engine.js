@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { portsFor } from './catalog.js?v=belt-drive'
 import { assignPose, turnPose } from './linkage.js'
-import { rotationalDrive } from './rotation.js?v=belt-drive'
+import { rotationalDrive } from './rotation.js?v=stage2-crown-2'
 import { worldPort } from '../editor/placement.js?v=belt-drive'
 
 const vector = value => new Vector3().fromArray(value)
