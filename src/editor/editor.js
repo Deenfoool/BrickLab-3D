@@ -1551,7 +1551,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleScene } = await import('./connect-visible-scene.js?v=catch-51149-1')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=stage2-snap-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1562,7 +1562,13 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...unknownLinks.flatMap(link => [link.shaft?.part, link.socket?.part]),
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
-      const result = connectVisibleScene(state.parts, state.links, { belts: state.belts, hidden, fixed, rejected: rejectedConnections })
+      const task = new AbortController()
+      const valid=()=>!signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
+      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, signal:AbortSignal.any([signal,task.signal]),yieldTask:async()=>{
+        await new Promise(resolve=>setTimeout(resolve,0))
+        if(!valid())task.abort()
+      } })
+      if(!valid())return
       const remaining = result.remaining ? tr(` · Осталось отклонений: ${result.remaining} (см. проверку точности)`, ` · Remaining deviations: ${result.remaining} (see precision inspector)`) : ''
       const partial = result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : ''
       if (result.added || result.adjusted) {
@@ -1573,7 +1579,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         setMessage((result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch) + remaining + partial)
       }
     } catch (error) {
-      if (signal.aborted) return
+      if (signal.aborted || error?.name==='AbortError') return
       console.error(error)
       setMessage(t.snapAllError)
     } finally {
