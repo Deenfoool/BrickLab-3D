@@ -7,10 +7,10 @@ export const presets={
  social:{azimuth:25,elevation:20,zoom:1.1,fov:44,light:1.2,warmth:.25,orbit:140,entry:'rise',overlay:true},
  showcase:{azimuth:40,elevation:18,zoom:1,fov:32,light:1.4,warmth:-.3,orbit:75,entry:'rise',overlay:false}
 }
-export const defaultShot={target:'all',azimuth:44,elevation:28,zoom:1,fov:42,light:1,warmth:0,orbit:0,transition:'smooth'}
+export const defaultShot={target:'all',azimuth:44,elevation:28,zoom:1,fov:42,light:1,warmth:0,depth:0,panX:0,panY:0,panZ:0,orbit:0,transition:'smooth'}
 export function normalizeShot(value,targets){
  const v=value??{},base=defaultShot
- return {target:targets.has(v.target)?v.target:'all',azimuth:num(v.azimuth,base.azimuth,-720,720),elevation:num(v.elevation,base.elevation,-10,85),zoom:num(v.zoom,base.zoom,.35,4),fov:num(v.fov,base.fov,18,80),light:num(v.light,base.light,.05,3),warmth:num(v.warmth,base.warmth,-1,1),orbit:num(v.orbit,0,-360,360),transition:['smooth','linear','cut'].includes(v.transition)?v.transition:'smooth'}
+ return {target:targets.has(v.target)?v.target:'all',azimuth:num(v.azimuth,base.azimuth,-720,720),elevation:num(v.elevation,base.elevation,-10,85),zoom:num(v.zoom,base.zoom,.35,4),fov:num(v.fov,base.fov,18,80),light:num(v.light,base.light,.05,3),warmth:num(v.warmth,base.warmth,-1,1),depth:num(v.depth,0,0,1),panX:num(v.panX,0,-2,2),panY:num(v.panY,0,-2,2),panZ:num(v.panZ,0,-2,2),orbit:num(v.orbit,0,-360,360),transition:['smooth','linear','cut'].includes(v.transition)?v.transition:'smooth'}
 }
 export function normalizeScenario(value,targets=new Set(['all'])){
  const v=value??{},duration=num(v.duration,60,15,120),hold=num(v.hold,Math.min(8,duration*.16),0,duration*.4)
@@ -24,7 +24,7 @@ export function normalizeScenario(value,targets=new Set(['all'])){
 }
 export function replayNodes(doc,ordered){
  const visible=new Set(ordered.map(p=>p.id)),nodes=[{id:'all',name:'Общий план',ids:[...visible]}],claimed=new Set(['all'])
- const add=(id,name,ids)=>{const valid=[...new Set(ids)].filter(x=>visible.has(x));if(!valid.length||claimed.has(id))return;claimed.add(id);nodes.push({id,name:String(name).slice(0,80),ids:valid})}
+ const add=(id,name,ids)=>{const valid=[...new Set(ids)].filter(x=>visible.has(x));if(!valid.length||claimed.has(id)||nodes.length>=201)return;claimed.add(id);nodes.push({id,name:String(name).slice(0,80),ids:valid})}
  for(const g of Array.isArray(doc.sceneLayers?.groups)?doc.sceneLayers.groups:[])if(typeof g?.id==='string'&&Array.isArray(g.partIds))add('group:'+g.id,g.name??g.id,g.partIds)
  for(const [i,s] of (Array.isArray(doc.customInstructions)?doc.customInstructions:[]).entries())if(Array.isArray(s?.ids))add('step:'+i,s.name??('Этап '+(i+1)),s.ids)
  return nodes
@@ -81,7 +81,7 @@ export function sampleShot(time,shots){
  if(b.transition==='smooth')t=t*t*(3-2*t)
  const elapsed=clamp((time-a.time)/Math.max(.001,b.time-a.time),0,1)
  const values={}
- for(const key of ['elevation','zoom','fov','light','warmth'])values[key]=mix(a[key],b[key],t)
+ for(const key of ['elevation','zoom','fov','light','warmth','depth','panX','panY','panZ'])values[key]=mix(a[key],b[key],t)
  values.azimuth=mix(a.azimuth+a.orbit*elapsed,b.azimuth,t)
  return {from:a,to:b,blend:t,...values}
 }
