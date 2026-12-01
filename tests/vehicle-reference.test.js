@@ -58,3 +58,37 @@ test('Arocs wheel and tyre seat profile accepts an aligned pair and rejects a di
  const b=createAssembly([rim,displaced],[])
  assert.equal(connectAligned(b,[rim],[displaced]).length,0)
 })
+
+test('Arocs measured front axle and wheel pair repair uses native fits',async()=>{
+ const {alignVehicleWheelSeats}=await import('../src/editor/vehicle-wheel-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'87083',position:[-149.997,56.081,185.814],rotation:[0,0,0,1]}
+ const rim={id:'rim',design:'86652',position:[-149.997,55.581,185.814],rotation:[Math.SQRT1_2,0,Math.SQRT1_2,0]}
+ const tyre={...rim,id:'tyre',design:'32019'}
+ const parts=[shaft,rim,tyre],original=JSON.stringify(parts)
+ const baseline=createAssembly(parts,[]);const links=connectAligned(baseline,[rim],[tyre])
+ assert.equal(links.length,1)
+ const result=await alignVehicleWheelSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,1)
+ assert.equal(result.links.length,2)
+ assert.equal(JSON.stringify(parts),original)
+ assert.ok(Math.abs(result.parts[1].position[1]-56.081)<1e-8)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+ const locked=await alignVehicleWheelSeats(parts,links,{fixed:new Set(['tyre']),yieldTask:async()=>{}})
+ assert.equal(locked.repairs.length,0)
+})
+test('paired rear wheels on the 32209 axle retain separate keyed engagement intervals',async()=>{
+ const {alignVehicleWheelSeats}=await import('../src/editor/vehicle-wheel-seats.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const shaft={id:'shaft',design:'32209',position:[0,0,0],rotation:[0,0,0,1]}
+ const rims=[{id:'inner',design:'86652',position:[-3,-.5,0],rotation:[Math.SQRT1_2,0,Math.SQRT1_2,0]},
+ {id:'outer',design:'86652',position:[25,-.5,0],rotation:[Math.SQRT1_2,0,-Math.SQRT1_2,0]}]
+ const tyres=rims.map(p=>({...p,id:p.id+'-tyre',design:'32019'}))
+ const parts=[shaft,...rims,...tyres],baseline=createAssembly(parts,[])
+ const links=rims.flatMap((p,i)=>connectAligned(baseline,[p],[tyres[i]]))
+ assert.equal(links.length,2)
+ const result=await alignVehicleWheelSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,2)
+ assert.equal(result.links.length,4)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,4)
+})

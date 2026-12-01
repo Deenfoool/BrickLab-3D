@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=vehicle-reference-1'
+import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=vehicle-reference-3'
 
 const labels = {
   ru: {
@@ -38,6 +38,7 @@ const labels = {
     shortcuts: 'W / S — вперёд / назад · A / D — руль · Пробел — тормоз',
     wheels: 'Колёс',
     driven: 'Ведущих',
+    rolling: 'Вращаются',
     response: 'Откликаются на руль',
     noSteering: 'Выбранный узел не поворачивает колёса.',
     noTraction: 'Укажи вал или колесо, связанное с ходовой.',
@@ -87,6 +88,7 @@ const labels = {
     shortcuts: 'W / S — forward / reverse · A / D — steering · Space — brake',
     wheels: 'Wheels',
     driven: 'Driven',
+    rolling: 'Rolling',
     response: 'Wheels responding to steering',
     noSteering: 'The selected mechanism does not turn any wheels.',
     noTraction: 'Assign a shaft or wheel connected to the drivetrain.',
@@ -213,6 +215,7 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
     el('info').textContent = loadingTrack ? t[loadingTrack.message] : launchError ? t[launchError] :
       picking ? (picking === 'drive' ? t.selectDrive : t.selectSteering) : [
       t.wheels + ': ' + vehicle.initial.length,
+      t.rolling + ': ' + vehicle.rolling.length + '/' + vehicle.initial.length,
       settings.mode === 'powered' ? t.driven + ': ' + vehicle.driven.length : '',
       vehicle.steered.length ? t.response + ': ' + vehicle.steered.length : settings.steering ? t.noSteering : '',
       vehicle.wheelbase <= 5 || !vehicle.aligned ? t.noWheelbase : !vehicle.ready ? t.noTraction : '',

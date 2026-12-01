@@ -31,7 +31,7 @@ import {mountDriveEstimate} from './drive-estimate-panel.js?v=feedback-2'
 import {engineeringReport,downloadEngineeringReport} from './engineering-report.js'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
-import { driveTitle, mountDrivePanel } from './drive-panel.js?v=vehicle-reference-1'
+import { driveTitle, mountDrivePanel } from './drive-panel.js?v=vehicle-reference-3'
 import { mountBeltPanel } from './belt-panel.js?v=belt-drive'
 import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
@@ -601,26 +601,31 @@ export async function mountEditor(root, { document, projectId, language, save, d
       const onAbort=()=>aborter.abort()
       signal.addEventListener('abort',onAbort,{once:true})
       dialog.addEventListener('close',()=>signal.removeEventListener('abort',onAbort),{once:true})
-      const note=d.createElement('p');note.textContent=tr('Восстанавливаем только проверенные контакты, не перемещая детали. Затем ищем реальное движение колёс и руля. Неподдерживаемые узлы остаются в отчёте.','Recover only validated contacts without moving parts. Then inspect real wheel and steering motion. Unsupported mechanisms remain in the report.')
+      const note=d.createElement('p');note.textContent=tr('Восстанавливаем только проверенные контакты. По желанию исправляем посадки свободных дисков с шинами (до 1,01 LDU и 1,1°). Изменения применяются только после подтверждения. Затем проверяем ходовую и руление.','Recover validated contacts, optionally repair isolated wheel seats (up to 1.01 LDU and 1.1°), and inspect drivetrain and steering. Nothing is applied before confirmation.')
       body.append(note)
       const label=d.createElement('label'),heading=d.createElement('input');heading.type='number';heading.min='-180';heading.max='180';heading.step='1';heading.value=String(driveConfig?.heading??0)
       label.append(tr('Направление переда (градусы) ','Forward heading (degrees) '),heading);body.append(label)
+      const repairLabel=d.createElement('label'),repair=d.createElement('input');repair.type='checkbox';repair.checked=true;repairLabel.append(repair,d.createTextNode(tr(' Исправить небольшие погрешности посадки колёс',' Correct small wheel seat errors')));body.append(repairLabel)
       const start=button(tr('Восстановить и проверить','Recover and inspect'),()=>void inspect());body.append(start)
       async function inspect(){
        if(!valid())return
-       start.disabled=heading.disabled=true
+       start.disabled=heading.disabled=repair.disabled=true
        try{
         const {recoverVehicleConnections}=await import('./vehicle-recovery.js')
         const {auditVehicle}=await import('./vehicle-preflight.js')
         if(!valid())return
-        const result=await recoverVehicleConnections(before.parts,before.links,{belts:before.belts,hidden:hiddenBefore,signal:aborter.signal,progress:p=>{status.textContent=tr('Проверено пар: ','Pairs checked: ')+p.tested+' · '+tr('Связей: ','Links: ')+p.added}})
+        const {alignVehicleWheelSeats}=await import('./vehicle-wheel-seats.js')
+        const seating=repair.checked?await alignVehicleWheelSeats(before.parts,before.links,{belts:before.belts,hidden:hiddenBefore,fixed:precisionFixedParts(),signal:aborter.signal,progress:p=>{status.textContent=tr('Исправлено посадок: ','Wheel seats corrected: ')+p.repairs}}):{parts:before.parts,links:before.links,repairs:[],skipped:[]}
+        if(!valid())return
+        const result=await recoverVehicleConnections(seating.parts,seating.links,{belts:before.belts,hidden:hiddenBefore,signal:aborter.signal,progress:p=>{status.textContent=tr('Проверено пар: ','Pairs checked: ')+p.tested+' · '+tr('Связей: ','Links: ')+p.added}})
         if(!valid())return
         status.textContent=tr('Проверяем ходовую и рулевые механизмы…','Inspecting drivetrain and steering…')
         const value=Math.min(180,Math.max(-180,Number(heading.value)||0))
-        const report=await auditVehicle(before.parts,result.assembly,models,parts,{heading:value,selected:chosen,signal:aborter.signal,progress:p=>{status.textContent=(p.phase==='rolling'?tr('Колёса: ','Wheels: '):tr('Рулевые кандидаты: ','Steering candidates: '))+p.done+'/'+p.total}})
+        const report=await auditVehicle(seating.parts,result.assembly,models,parts,{heading:value,selected:chosen,signal:aborter.signal,progress:p=>{status.textContent=(p.phase==='rolling'?tr('Колёса: ','Wheels: '):tr('Рулевые кандидаты: ','Steering candidates: '))+p.done+'/'+p.total}})
         if(!valid())return
-        report.recovery={added:result.added,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,geometryMissing:hiddenParts.map(p=>p.design)}
-        status.textContent=tr('Новых связей: ','New links: ')+result.added+' · '+tr('Колёс: ','Wheels: ')+report.wheels.length+' · '+tr('Мостов: ','Axles: ')+report.axles.length
+        report.wheelSeats={repairs:seating.repairs,skipped:seating.skipped}
+        report.recovery={added:result.links.length-before.links.length,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,geometryMissing:hiddenParts.map(p=>p.design)}
+        status.textContent=tr('Новых связей: ','New links: ')+(result.links.length-before.links.length)+' · '+tr('Посадок исправлено: ','Seats corrected: ')+seating.repairs.length+' · '+tr('Колёс: ','Wheels: ')+report.wheels.length+' · '+tr('Мостов: ','Axles: ')+report.axles.length
         const summary=d.createElement('p');summary.textContent=tr('Распознано вращение колёс: ','Wheel rotation recognized: ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
         const select=d.createElement('select');select.append(new Option(tr('Не менять назначение руля','Keep current steering assignment'),''))
         for(const candidate of report.candidates.slice(0,12))select.append(new Option(candidate.design+' · '+candidate.id+' · '+candidate.wheels.length+' '+tr('колёс','wheels')+' / '+candidate.axles+' '+tr('мостов','axles'),candidate.id))
@@ -632,11 +637,11 @@ export async function mountEditor(root, { document, projectId, language, save, d
         body.append(button(tr('Применить соединения','Apply connections'),()=>{
          if(!valid())return
          const steering=select.value||driveConfig?.steering
-         if(result.added&&!commit({...before,links:result.links}))return
+         if((result.links.length!==before.links.length||seating.repairs.length)&&!commit({...before,parts:seating.parts,links:result.links}))return
          driveConfig={...driveConfig,heading:value,...(steering&&{steering})}
          persist(true);dialog.close()
         }))
-       }catch(error){if(valid()){console.error(error);status.textContent=tr('Анализ остановлен, проект не изменён: ','Analysis stopped, project unchanged: ')+error.message;start.disabled=heading.disabled=false}}
+       }catch(error){if(valid()){console.error(error);status.textContent=tr('Анализ остановлен, проект не изменён: ','Analysis stopped, project unchanged: ')+error.message;start.disabled=heading.disabled=repair.disabled=false}}
       }
     })
   }
