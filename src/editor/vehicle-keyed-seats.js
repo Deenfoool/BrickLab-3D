@@ -59,13 +59,27 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
   // repairs. A failed trial must not leak its partial links into the result.
   const next=parts.map(p=>p.id===part.id?pose:updated.get(p.id)??p)
   const scratch=createAssembly(next,[...links,...added],{belts})
-  const proposed=[];let failure
+  const proposed=[];let failure,conflicts=[]
   for(const c of candidates){
    const fit=connectPlaced(scratch,c.shaftPart,pose,c.link)
    if(fit.ok)proposed.push({...c.link,placement:fit.placement})
-   else{failure=fit.reason;break}
+   else{
+    failure=fit.reason
+    if(failure==='shaft-occupied'||failure==='socket-occupied'){
+     const solo=createAssembly([c.shaftPart,pose],[])
+     const trial=connectPlaced(solo,c.shaftPart,pose,c.link)
+     if(trial.ok){
+      const side=failure==='shaft-occupied'?'shaft':'socket'
+      const endpoint=c.link[side],span=trial.occupancy[side]
+      conflicts=scratch.connections.filter(l=>l[side].part===endpoint.part&&l[side].port===endpoint.port)
+       .map(l=>({shaft:l.shaft,socket:l.socket,interval:l.fit.occupancy[side],overlapLdu:Math.max(0,Math.min(span[1],l.fit.occupancy[side][1])-Math.max(span[0],l.fit.occupancy[side][0]))}))
+       .filter(l=>l.overlapLdu>0)
+     }
+    }
+    break
+   }
   }
-  if(proposed.length!==candidates.length){skipped.push({id:part.id,reason:failure??'inconsistent_keyed_seats'});continue}
+  if(proposed.length!==candidates.length){skipped.push({id:part.id,reason:failure??'inconsistent_keyed_seats',...(conflicts.length?{conflicts}:{})});continue}
   updated.set(part.id,pose);added.push(...proposed)
   repairs.push({id:part.id,design:part.design,delta:delta.toArray(),translationLdu:delta.length(),links:proposed.length})
  }
