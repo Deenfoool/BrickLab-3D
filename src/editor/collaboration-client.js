@@ -10,12 +10,31 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
  root.querySelector('.editor-bar').append(badge)
  const updateBadge=()=>{badge.hidden=!room;badge.textContent=paused?tr('Сессия приостановлена','Session paused'):tr('Вместе','Live')+' · '+participants.length;badge.title=participants.map(p=>p.name).join(', ');badge.dataset.paused=String(paused)}
  const colors=['#7dcaff','#ffd476','#a8efb2','#e2a9ff','#ff9b9b','#86eee4','#f8d2a6','#b6b8ff']
- function renderCursors(){overlay.replaceChildren();if(!room||paused)return;const rect=scene.canvas.getBoundingClientRect();for(const p of participants){if(p.self||!p.cursor)continue;let pos=cursorPositions.get(p.client);if(!pos){pos=new Vector3(...p.cursor);cursorPositions.set(p.client,pos)}else pos.lerp(new Vector3(...p.cursor),.32);const point=scene.project(pos);if(!point.visible||point.clientX<rect.left||point.clientX>rect.right||point.clientY<rect.top||point.clientY>rect.bottom)continue;const marker=el('div','collaboration-cursor');marker.style.left=point.clientX+'px';marker.style.top=point.clientY+'px';marker.style.setProperty('--cursor-color',colors[parseInt(p.client.slice(0,2),16)%colors.length]);marker.append(el('span',null,p.name));overlay.append(marker)}}
+ function renderCursors(){
+  if(!room||paused){clearCursors();return}
+  const rect=scene.canvas.getBoundingClientRect(),keep=new Set()
+  for(const p of participants){
+   if(p.self||!p.cursor)continue
+   keep.add(p.client)
+   let pos=cursorPositions.get(p.client)
+   if(!pos){pos=new Vector3(...p.cursor);cursorPositions.set(p.client,pos)}else pos.lerp(new Vector3(...p.cursor),.32)
+   let marker=cursorMarkers.get(p.client)
+   if(!marker){
+    marker=el('div','collaboration-cursor');marker.style.setProperty('--cursor-color',colors[parseInt(p.client.slice(0,2),16)%colors.length]??colors[0]);marker.append(el('span',null,p.name));overlay.append(marker);cursorMarkers.set(p.client,marker)
+   }
+   if(marker.firstChild.textContent!==p.name)marker.firstChild.textContent=p.name
+   const point=scene.project(pos)
+   marker.hidden=!point.visible||point.clientX<rect.left||point.clientX>rect.right||point.clientY<rect.top||point.clientY>rect.bottom
+   if(!marker.hidden){marker.style.left=point.clientX+'px';marker.style.top=point.clientY+'px'}
+  }
+  for(const [client,marker] of cursorMarkers)if(!keep.has(client)){marker.remove();cursorMarkers.delete(client);cursorPositions.delete(client)}
+ }
  let raf,presenceTimer,presenceBusy=false,generation=0
  const currentRoom=token=>!closed&&!paused&&room&&generation===token
- const cursorPositions=new Map()
+ const cursorPositions=new Map(),cursorMarkers=new Map()
+ function clearCursors(){overlay.replaceChildren();cursorMarkers.clear();cursorPositions.clear()}
  let lastDraw=0
- function draw(now){if(closed||!room)return;if(now-lastDraw>16){lastDraw=now;renderCursors()}raf=requestAnimationFrame(draw)}
+ function draw(now){if(closed||!room||paused)return;if(now-lastDraw>16){lastDraw=now;renderCursors()}raf=requestAnimationFrame(draw)}
  function startDrawing(){cancelAnimationFrame(raf);raf=requestAnimationFrame(draw)}
  let lastPointer=0
  scene.canvas.addEventListener('pointermove',e=>{if(!room||performance.now()-lastPointer<80)return;lastPointer=performance.now();try{const p=scene.pointer(e,true);cursor=(p.point??p.ground)?.toArray()??null}catch{cursor=null}},{signal})
@@ -24,8 +43,8 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
  function acceptPresence(value){const token=generation;participants=value.participants??[];updateBadge();const others=participants.filter(p=>!p.self);const designs=[...new Set(others.flatMap(p=>(p.preview??[]).map(x=>x.design)))].slice(0,16);scene.remotePreview(others,preview().map(p=>p.id));void loadPreview(designs).then(()=>{if(currentRoom(token))scene.remotePreview(participants.filter(p=>!p.self),preview().map(p=>p.id))}).catch(()=>{})}
  function schedulePresence(delay=90){clearTimeout(presenceTimer);if(!closed&&room&&!paused)presenceTimer=setTimeout(presenceTick,delay)}
  async function presenceTick(){if(closed||!room||paused||presenceBusy)return;presenceBusy=true;const id=room.roomId,token=generation;try{const value=await api('presence',{roomId:id,cursor,preview:preview().slice(0,64).map(({id,design,position,rotation,mirrored,color})=>({id,design,position,rotation,mirrored,color}))});if(currentRoom(token)&&room.roomId===id)acceptPresence(value)}catch{}finally{presenceBusy=false;schedulePresence()}}
- function attach(value){generation++;cursorPositions.clear();room=value;baseline=value.document;revision=value.revision;participants=value.participants??[];paused=false;pending=null;updateBadge();startDrawing();schedule();schedulePresence()}
- function pause(reason){generation++;paused=true;clearTimeout(timer);clearTimeout(presenceTimer);scene.remotePreview([]);badge.title=reason;updateBadge();badge.title=reason;overlay.replaceChildren()}
+ function attach(value){generation++;clearCursors();room=value;baseline=value.document;revision=value.revision;participants=value.participants??[];paused=false;pending=null;updateBadge();startDrawing();schedule();schedulePresence()}
+ function pause(reason){generation++;paused=true;clearTimeout(timer);clearTimeout(presenceTimer);scene.remotePreview([]);badge.title=reason;updateBadge();badge.title=reason;cancelAnimationFrame(raf);clearCursors()}
  function schedule(delay=180){clearTimeout(timer);if(!closed&&room&&!paused)timer=setTimeout(tick,delay)}
  async function tick(){
   if(closed||!room||paused||busy)return
@@ -55,7 +74,7 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
   const id=room.roomId,token=++generation;paused=true;clearTimeout(timer);clearTimeout(presenceTimer);scene.remotePreview([])
   try{await api(closeRoom?'close':'leave',{roomId:id})}catch(e){if(generation!==token||closed)return;if(closeRoom){pause(tr('Не удалось закрыть сессию.','Could not close session.'));throw e}}
   if(generation!==token||closed)return
-  room=null;baseline=null;pending=null;participants=[];cursorPositions.clear();paused=false;overlay.replaceChildren();updateBadge()
+  room=null;baseline=null;pending=null;participants=[];paused=false;cancelAnimationFrame(raf);clearCursors();updateBadge()
  }
  function open(){
   if(closed||doc.querySelector('.collaboration-dialog[open]'))return
@@ -83,6 +102,6 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
  }
  badge.onclick=open
  if(room){participants=room.participants??[];updateBadge();startDrawing();schedule(200);schedulePresence()}
- signal.addEventListener('abort',()=>{closed=true;generation++;clearTimeout(timer);clearTimeout(presenceTimer);cancelAnimationFrame(raf);overlay.remove();badge.remove()},{once:true})
+ signal.addEventListener('abort',()=>{closed=true;generation++;clearTimeout(timer);clearTimeout(presenceTimer);cancelAnimationFrame(raf);clearCursors();overlay.remove();badge.remove()},{once:true})
  return {open}
 }
