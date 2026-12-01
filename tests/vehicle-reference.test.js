@@ -363,3 +363,49 @@ test('62821 differential requires real side gears, two supported shafts and one 
  assert.equal(ambiguous[0].reason,'ambiguous_internal_gears')
  assert.equal(recognizeDifferentials(parts.filter(p=>p.id!==planet.id),assembly.connections)[0].reason,'missing_internal_gears')
 })
+
+test('two 62821 differentials share a real 12-tooth crown-pinion input shaft',async()=>{
+ const {recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
+ const {createAssembly,connectAligned,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
+ const {advanceDriveGroup}=await import('../src/editor/vehicle-drive.js')
+ const s=Math.SQRT1_2
+ const part=(id,design,position,rotation=[0,0,0,1])=>({id,design,position,rotation})
+ function axle(id,x){
+  const housing=part(id,'62821',[x,0,0])
+  const a=part(id+'-left','4519',[x,0,-40],[0,-s,0,s])
+  const b=part(id+'-right','4519',[x,0,40],[0,-s,0,s])
+  const l=part(id+'-side-l','6589',[x,0,-17])
+  const r=part(id+'-side-r','6589',[x,0,17],[0,1,0,0])
+  const planet=part(id+'-planet','6589',[x,-17,0],[-s,0,0,s])
+  return {parts:[housing,a,b,l,r,planet],pairs:[[a,l],[b,r],[a,housing],[b,housing]]}
+ }
+ const first=axle('rear1',0),second=axle('rear2',120)
+ const pin1=part('pinion1','32270',[40,0,10],[0,s,0,s])
+ const pin2=part('pinion2','32270',[80,0,10],[0,s,0,s])
+ const shaft=part('input','3705',[60,0,10])
+ const parts=[...first.parts,...second.parts,pin1,pin2,shaft]
+ const assembly=createAssembly(parts,[])
+ for(const [a,b] of [...first.pairs,...second.pairs,[shaft,pin1],[shaft,pin2]])assert.equal(connectAligned(assembly,[a],[b]).length,1,a.id+' -> '+b.id)
+ assert.equal(recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized').length,2)
+ const plan=rotationMotion(shaft.id,parts,assembly)
+ assert.ok(plan?.ok&&plan.differential,plan?.reason)
+ assert.equal(plan.differential.axles.length,2)
+ assert.equal(plan.meshes.filter(m=>[m.a,m.b].includes('rear1')).length,1)
+ assert.equal(plan.meshes.filter(m=>[m.a,m.b].includes('rear2')).length,1)
+ for(const axle of plan.differential.axles)assert.ok(Math.abs(Math.abs(axle.ratio)-3/7)<1e-10)
+ const before=JSON.stringify(parts)
+ const input=.7
+ const demands=plan.differential.axles.flatMap((a,i)=>['left','right'].map(side=>{
+  const id=a.unit[side].shaft,spin=plan.spins.get(id),carrier=a.carrierAt(input)
+  const split=i===0?.1:-.2
+  return {id,spin,radius:20,increment:(carrier+(side==='left'?split:-split))*spin.ratio}
+ }))
+ const fit=advanceDriveGroup(plan,0,{},demands)
+ assert.ok(Math.abs(fit.turn-input)<1e-10)
+ assert.ok(Math.abs(fit.split.rear1-.1)<1e-10)
+ assert.ok(Math.abs(fit.split.rear2+.2)<1e-10)
+ const poses=rotationPoses(parts,plan,fit.turn,undefined,fit.split)
+ assert.equal(new Set(poses.map(p=>p.id)).size,poses.length)
+ for(const a of plan.differential.axles)for(const id of [a.unit.carrier,a.unit.left.shaft,a.unit.right.shaft,a.unit.satellite.gear])assert.ok(poses.some(p=>p.id===id),id)
+ assert.equal(JSON.stringify(parts),before)
+})
