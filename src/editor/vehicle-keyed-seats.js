@@ -71,7 +71,8 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
      if(trial.ok){
       const side=failure==='shaft-occupied'?'shaft':'socket'
       const endpoint=c.link[side],span=trial.occupancy[side]
-      conflicts=scratch.connections.filter(l=>l[side].part===endpoint.part&&l[side].port===endpoint.port)
+      const port=scratch.port(endpoint.part,endpoint.port)
+      conflicts=scratch.connections.filter(l=>l[side].part===endpoint.part&&(port.slot?scratch.port(endpoint.part,l[side].port)?.slot===port.slot:l[side].port===endpoint.port))
        .map(l=>({shaft:l.shaft,socket:l.socket,interval:l.fit.occupancy[side],overlapLdu:Math.max(0,Math.min(span[1],l.fit.occupancy[side][1])-Math.max(span[0],l.fit.occupancy[side][0]))}))
        .filter(l=>l.overlapLdu>0)
      }
