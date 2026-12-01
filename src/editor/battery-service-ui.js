@@ -44,7 +44,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  const local=new AbortController(),on=(node,event,fn)=>node.addEventListener(event,fn,{signal:local.signal})
  let renderer,controls,observer,workbench,world,cam
  const objects=new Map(),slots=[],guides=[],animated=new THREE.Group()
- const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();if(world){world.remove(workbench?.group);workbench?.dispose();for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
+ const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
  signal?.addEventListener('abort',close,{once:true});on(dialog,'cancel',e=>{e.preventDefault();close()});on(el('cancel'),'click',close)
  if(signal?.aborted){close();return}
  try{
@@ -73,7 +73,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  // three along X. Expose both sides with an explicit tray flip control.
  const bankY=[trayBox.max.y-18,trayBox.min.y+18],midZ=(trayBox.min.z+trayBox.max.z)/2,midX=(trayBox.min.x+trayBox.max.x)/2
  const trayOut=trayBase.clone().add(V(185,Math.max(0, -trayBox.min.y-trayBase.y+8),0))
- const batteries=[],slotMat=new THREE.MeshBasicMaterial({color:0x62b58c,transparent:true,opacity:.18,depthWrite:false,wireframe:true})
+ const batteries=[],slotMat=new THREE.MeshBasicMaterial({color:0x62b58c,transparent:true,opacity:.18,depthWrite:false})
  for(let i=0;i<6;i++){
   const p=V(midX,bankY[Math.floor(i/3)],midZ+(i%3-1)*38)
   const battery=cellMesh();battery.position.copy(p);battery.rotation.y=i%2?Math.PI:0;battery.userData.pick='cell-'+i;tray.add(battery);batteries.push(battery)
@@ -143,6 +143,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  }
  async function perform(action){
   if(busy||closed)return
+  if((action.type==='insertCell'||action.type==='removeCell')&&Math.floor(action.index/3)!==(flipped?1:0))return
   const next=serviceAction(state,action)
   if(!next){message('Действие пока недоступно: проверь инструмент, порядок сборки и полярность.','Action unavailable: check tool, assembly order and polarity.');return}
   busy=true;render()
@@ -155,7 +156,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
     if(!remove){o.visible=true;o.position.copy(root.worldToLocal(inv.clone()));await pos(o,base.clone().add(V(0,12,0)),350)}
     await pos(screwdriver,worldBase.clone().add(V(0,remove?1:13,0)),320)
     const start=o.position.clone();await tween(850,(t,k)=>{o.position.copy(start).add(V(0,(remove?12:-12)*t,0));o.rotation.y=(remove?-1:1)*Math.PI*6*t;screwdriver.position.copy(worldBase).add(V(0,(remove?1:13)+(remove?12:-12)*t,0));screwdriver.rotation.y=(remove?-1:1)*Math.PI*6*t;if(Math.floor(k*12)!==Math.floor((k-.02)*12)&&k<1)sound(120)})
-    if(remove){await Promise.all([pos(o,root.worldToLocal(inv.clone()),320),pos(screwdriver,home,320)]);o.visible=false}
+    if(remove){const a=o.position.clone(),b=screwdriver.position.clone(),target=root.worldToLocal(inv.clone());await tween(320,t=>{o.position.copy(a).lerp(target,t);screwdriver.position.copy(b).lerp(home,t)});o.visible=false}
     else await pos(screwdriver,home,320)
     o.position.copy(base);o.rotation.set(0,0,0);screwdriver.visible=false;sound(290)
    }else if(action.type==='removeLid'||action.type==='installLid'){
@@ -181,12 +182,12 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
   const [type,raw]=id.split('-'),index=Number(raw)
   if(type==='screw')return perform({type:'unscrew',index,tool:tool?'screwdriver':'hand'})
   if(type==='hole')return perform({type:'screw',index,tool:tool?'screwdriver':'hand'})
-  if(type==='lid')return perform({type:'removeLid'})
-  if(type==='tray')return perform({type:'removeTray'})
-  if(type==='cell')return perform({type:'removeCell',index})
-  if(type==='slot'&&selected?.startsWith('cell'))return perform({type:'insertCell',index,polarity,charge:100})
   if(type==='housing'&&selected==='tray-0')return perform({type:'installTray'})
   if((type==='housing'||type==='tray')&&selected==='lid-0')return perform({type:'installLid'})
+  if(type==='lid')return perform({type:'removeLid'})
+  if(type==='tray')return perform({type:'removeTray'})
+  if(type==='cell'&&Math.floor(index/3)===(flipped?1:0))return perform({type:'removeCell',index})
+  if(type==='slot'&&selected?.startsWith('cell'))return perform({type:'insertCell',index,polarity,charge:100})
  }
  const canvas=renderer.domElement
  on(canvas,'pointerdown',e=>{if(e.button===0&&!busy){drag={id:pick(e),x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId)}})
@@ -194,9 +195,9 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  on(canvas,'pointercancel',()=>drag=null)
  on(canvas,'dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move'})
  on(canvas,'drop',e=>{e.preventDefault();const item=e.dataTransfer.getData('text/plain'),target=pick(e);if(!item||busy)return;selected=item
-  if(item==='lid-0')perform({type:'installLid'})
-  else if(item==='tray-0')perform({type:'installTray'})
-  else if(item.startsWith('screw-')&&target?.startsWith('hole-'))perform({type:'screw',index:Number(target.split('-')[1]),tool:'screwdriver'})
+  if(item==='lid-0'&&(target==='housing-0'||target==='tray-0'))perform({type:'installLid'})
+  else if(item==='tray-0'&&target==='housing-0')perform({type:'installTray'})
+  else if(item.startsWith('screw-')&&target==='hole-'+item.split('-')[1])perform({type:'screw',index:Number(target.split('-')[1]),tool:'screwdriver'})
   else activate(target)})
  on(el('tool'),'click',()=>{tool=true;selected=null;render()})
  on(el('hand'),'click',()=>{tool=false;selected=null;render()})
