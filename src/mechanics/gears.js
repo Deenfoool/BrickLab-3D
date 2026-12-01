@@ -60,6 +60,27 @@ export function evaluateBevelMesh(a,b){
   if(Math.abs(Math.abs(t)-b.radius)>1.75||Math.abs(Math.abs(q)-a.radius)>1.75)return {ok:false,reason:'bevel-pitch-distance'}
   return {ok:true,ratio:-a.bevelFace*b.bevelFace*a.teeth/b.teeth,kind:'bevel'}
 }
+// A double bevel pinion offers two tooth faces. The working face datum is
+// 5 LDU toward the common axis intersection, rather than its mid-plane.
+// Retain ordinary parallel spur engagement for the same pinion.
+export function evaluateCrownMesh(crown,pinion){
+ if(!crown.crown||!pinion.doubleBevel)return {ok:false,reason:'unsupported-crown-pinion'}
+ const u=unit(crown.axis),v=unit(pinion.axis)
+ if(!u||!v||!isVector(crown.center)||!isVector(pinion.center))return {ok:false,reason:'invalid-gear-pose'}
+ const alignment=dot(u,v),d=subtract(pinion.center,crown.center)
+ if(Math.abs(alignment)>.025)return {ok:false,reason:'non-orthogonal-bevel-axes'}
+ const face=Math.sign(alignment*dot(d,u)-dot(d,v))
+ if(!face)return {ok:false,reason:'ambiguous-pinion-face'}
+ const center=pinion.center.map((x,i)=>x+5*face*v[i])
+ const result=evaluateBevelMesh(crown,{...pinion,center,bevelFace:face})
+ return result.ok?{...result,kind:'crown-bevel'}:result
+}
 export function evaluateGearMesh(a,b){
+  if(a.crown||b.crown){
+    if(a.crown&&b.crown)return {ok:false,reason:'unsupported-crown-pinion'}
+    if(a.crown)return evaluateCrownMesh(a,b)
+    const result=evaluateCrownMesh(b,a)
+    return result.ok?{...result,ratio:1/result.ratio}:result
+  }
   return a.bevelFace||b.bevelFace?evaluateBevelMesh(a,b):evaluateSpurMesh(a,b)
 }
