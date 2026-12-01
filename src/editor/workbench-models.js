@@ -53,7 +53,7 @@ export function fitTable(model,{width=6000,depth=3500,height=1875}={}){
  if(!result.children.length)throw Error('No table meshes')
  return result
 }
-function axialData(root){
+function axialData(root,endFraction=.045){
  root.updateMatrixWorld(true)
  const box=new THREE.Box3().setFromObject(root),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3())
  const axis=['x','y','z'].sort((a,b)=>size[b]-size[a])[0]
@@ -66,17 +66,17 @@ function axialData(root){
   for(let i=0;i<p.count;i++){
    point.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
    const t=(point[axis]-box.min[axis])/size[axis]
-   const k=t<.045?0:t>.955?1:-1
+   const k=t<endFraction?0:t>1-endFraction?1:-1
    if(k<0)continue
    transverse.forEach((a,j)=>{ends[k].min[j]=Math.min(ends[k].min[j],point[a]);ends[k].max[j]=Math.max(ends[k].max[j],point[a])})
   }
  })
  const spans=ends.map(e=>e.max.map((v,i)=>Math.max(0,v-e.min[i])))
  const area=spans.map(s=>s[0]*s[1])
- return {axis,size,center,box,spans,narrow:area[0]<area[1]?0:1}
+ return {axis,size,center,box,spans,area,narrow:area[0]<area[1]?0:1}
 }
-function normalizeAxial(root,direction,length,tipAtOrigin=false){
- const data=axialData(root),axis=new THREE.Vector3()
+function normalizeAxial(root,direction,length,tipAtOrigin=false,data=axialData(root)){
+ const axis=new THREE.Vector3()
  // Positive battery terminal points +X. Screwdriver tip points -Y.
  axis[data.axis]=data.narrow===1?1:-1
  const group=new THREE.Group(),oriented=new THREE.Group(),holder=new THREE.Group()
@@ -87,7 +87,10 @@ function normalizeAxial(root,direction,length,tipAtOrigin=false){
  return group
 }
 export function prepareBattery(model){
- return normalizeAxial(model,new THREE.Vector3(1,0,0),127)
+ const data=axialData(model,.012)
+ const broad=Math.max(...data.area),narrow=Math.min(...data.area)
+ if(!Number.isFinite(broad)||broad<=0||narrow/broad>.75)throw Error('AA terminal direction is ambiguous')
+ return normalizeAxial(model,new THREE.Vector3(1,0,0),127,false,data)
 }
 function screwdriverCandidate(model){
  let named
