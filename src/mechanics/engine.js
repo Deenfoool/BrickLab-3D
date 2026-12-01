@@ -111,6 +111,15 @@ function sliderCranks(graph, parts) {
   return engines.values()
 }
 
+// Share the actual engine recognition rules with import preparation. A
+// nearby wrist alone does not establish a valid guided slider crank.
+export function validatedRoundPistons(parts,graph){
+  const ids=new Set()
+  for(const engine of sliderCranks(graph,parts))for(const cylinder of engine.cylinders)
+    for(const id of cylinder.head.ids)if(parts.get(id)?.design==='2851')ids.add(id)
+  return ids
+}
+
 function solvePiston(cylinder, crankPose, axis, poses) {
   const { head, rod, top, bottom, up, link, branch } = cylinder
   const crankPin = apply(bottom, crankPose)
