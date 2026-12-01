@@ -19,11 +19,13 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  const ranges=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const {box} of entries){const mid=(box.min.getComponent(axis)+box.max.getComponent(axis))/2;lo=Math.min(lo,mid);hi=Math.max(hi,mid)}return hi-lo})
  const sweep=ranges.indexOf(Math.max(...ranges))
  entries.sort((a,b)=>a.box.min.getComponent(sweep)-b.box.min.getComponent(sweep)||a.index-b.index)
- const added=[];let tested=0,lastYield=performance.now()
+ const added=[];let tested=0,comparisons=0,lastYield=performance.now()
  for(let i=0;i<entries.length;i++){
   const a=entries[i]
   for(let j=i+1;j<entries.length&&entries[j].box.min.getComponent(sweep)<=a.box.max.getComponent(sweep);j++){
    const b=entries[j]
+   if(++comparisons>maxPairs*16)throw Error('vehicle_comparison_limit')
+   if(comparisons%128===0&&performance.now()-lastYield>=12){progress({done:i,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
    if(!a.box.intersectsBox(b.box))continue
    if(++tested>maxPairs)throw Error('vehicle_pair_limit')
    for(const link of connectAligned(assembly,[a.part],[b.part],{accept:(shaft,male,socket,female)=>male.shift===undefined&&female.shift===undefined&&!keys.has(key({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))})){
@@ -39,5 +41,5 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  if(finalKeys.size!==result.length||result.some(l=>!finalKeys.has(key(l)))||validated.belts.length!==belts.length)throw Error('recovery_validation_failed')
  const connectedIds=new Set(result.flatMap(l=>[l.shaft.part,l.socket.part]))
  const unconnected=visible.filter(p=>!connectedIds.has(p.id))
- return {links:result,added:added.length,tested,unsupported:[...new Set(visible.filter(p=>!portsFor(p.design).some(port=>!port.legacy&&port.role!=='gear')).map(p=>p.design))],unconnected:unconnected.length,assembly:validated}
+ return {links:result,added:added.length,tested,comparisons,unsupported:[...new Set(visible.filter(p=>!portsFor(p.design).some(port=>!port.legacy&&port.role!=='gear')).map(p=>p.design))],unconnected:unconnected.length,assembly:validated}
 }
