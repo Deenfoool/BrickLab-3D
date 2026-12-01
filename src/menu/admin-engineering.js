@@ -42,7 +42,7 @@ export function renderEngineeringAdmin({lang='ru',signal,fetcher=globalThis.fetc
   const states={pending:t('Ожидает','Pending'),scored:t('Оценена','Scored'),rejected:t('Отклонена','Rejected'),withdrawn:t('Отозвана','Withdrawn')}
   for(const entry of data.items??[]){
    const row=el('article','account-card')
-   row.append(el('h3',null,(entry.rank?'#'+entry.rank+' · ':'')+entry.title),el('p','account-muted',entry.author+' · v'+entry.revision+' · '+(states[entry.state]??entry.state)),el('p','community-comment-text',entry.description))
+   row.append(el('h3',null,(entry.rank?'#'+entry.rank+' · ':'')+entry.title),el('p','account-muted',entry.author+' · v'+entry.revision+' · '+(entry.state==='pending'&&entry.admitted?t('Допущена','Admitted'):(states[entry.state]??entry.state))),el('p','community-comment-text',entry.description))
    if(typeof entry.ownerId==='string'&&/^[a-f0-9-]{36}$/i.test(entry.ownerId)){const a=el('a','workspace-action',t('Аккаунт участника','Participant account'));a.href='/#account/admin/user/'+entry.ownerId;row.append(a)}
    if(entry.state!=='withdrawn')row.append(button(t('Скачать зафиксированную сборку','Download fixed snapshot'),()=>run(async()=>{
     const result=await call(endpoint+'/entries/'+entry.id+'/snapshot')
@@ -50,6 +50,7 @@ export function renderEngineeringAdmin({lang='ru',signal,fetcher=globalThis.fetc
     const url=URL.createObjectURL(new Blob([JSON.stringify(result.document)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download='contest-'+entry.id+'.bricklab';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
    })))
+   if(['submissions','review'].includes(state.phase)&&entry.state==='pending'&&!entry.admitted)row.append(button(t('Допустить и опубликовать карточку','Admit and publish card'),()=>{if(confirm(t('Проверены авторство, условия участия и обложка? Карточка станет публичной.','Checked authorship, eligibility and cover? The entry card will become public.')))void run(async()=>{await call(endpoint+'/entries/'+entry.id+'/admit','POST',{confirm:true});await refresh()})}))
    if(entry.note)row.append(el('p','community-comment-text',entry.note))
    if(entry.appeal)row.append(el('p','community-comment-text',t('Апелляция: ','Appeal: ')+entry.appeal))
    if(entry.appealReply)row.append(el('p','community-comment-text',t('Ответ: ','Reply: ')+entry.appealReply))

@@ -1,17 +1,18 @@
 import {createHash} from 'node:crypto'
 import {ProjectError,validateDocument} from './projects.js'
+import {normalizeImage} from './profile-media.js'
 import {scoreEntry} from '../src/menu/season-one.js'
 const base='/api/championships/season-01',admin='/api/admin/engineering/season-01'
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 const fail=(status,code)=>{throw new ProjectError(status,code)}
 const clean=(value,min,max)=>typeof value==='string'&&value.trim().length>=min&&value.length<=max&&!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value)&&!/[\ud800-\udfff]/u.test(value)
-async function body(req){
+async function body(req,limit=8192){
  if(req.headers['content-type']?.split(';')[0].trim()!=='application/json')fail(415,'json_required')
- if(Number(req.headers['content-length'])>8192)fail(413,'body_too_large')
+ if(Number(req.headers['content-length'])>limit)fail(413,'body_too_large')
  let size=0;const chunks=[]
  for await(const chunk of req.iterator({destroyOnReturn:false})){
   size+=chunk.length
-  if(size>8192){req.resume();fail(413,'body_too_large')}
+  if(size>limit){req.resume();fail(413,'body_too_large')}
   chunks.push(chunk)
  }
  let d
@@ -21,7 +22,9 @@ async function body(req){
 }
 export function validateEntry(d){
  if(!d||typeof d.projectId!=='string'||!uuid.test(d.projectId)||!Number.isSafeInteger(d.revision)||d.revision<1||d.revision>2147483647||typeof d.rulesVersion!=='string'||!/^[a-f0-9]{64}$/.test(d.rulesVersion)||!clean(d.description,1,1000)||d.acceptRules!==true||d.adultResident!==true||d.originalAuthor!==true||d.publicationConsent!==true)fail(400,'invalid_entry')
- return {projectId:d.projectId,revision:d.revision,rulesVersion:d.rulesVersion,description:d.description.trim(),attested:true}
+ if(d.telegramConsent!==undefined&&typeof d.telegramConsent!=='boolean')fail(400,'invalid_entry')
+ if(d.cover!==undefined&&(typeof d.cover!=='string'||d.cover.length>699120||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(d.cover)))fail(400,'invalid_image')
+ return {projectId:d.projectId,revision:d.revision,rulesVersion:d.rulesVersion,description:d.description.trim(),attested:true,telegramConsent:d.telegramConsent===true,cover:d.cover}
 }
 export function validateReview(d){
  if(!d||!['score','reject'].includes(d.action)||!clean(d.note,1,500)||(d.appealReply!==undefined&&!clean(d.appealReply,1,500)))fail(400,'invalid_review')
@@ -46,8 +49,9 @@ export function createEngineeringHandler({store,origin,logger=console}){
    if(active>=8)fail(429,'too_many_attempts')
    active++;acquired=true
    const isAdmin=path===admin||path.startsWith(admin+'/'),suffix=path.slice((isAdmin?admin:base).length)
-   const entry=isAdmin&&/^\/entries\/([^/]+)\/(snapshot|review)$/.exec(suffix)
-   const method=isAdmin?(suffix==='/entries'?'GET':suffix==='/finalize'||suffix==='/payment'?'POST':entry&&uuid.test(entry[1])?(entry[2]==='snapshot'?'GET':'POST'):null):(suffix===''||suffix==='/gallery'||suffix==='/mine'?'GET':suffix==='/submit'||suffix==='/action'?'POST':null)
+   const entry=isAdmin&&/^\/entries\/([^/]+)\/(snapshot|review|admit)$/.exec(suffix)
+   const cover=!isAdmin&&/^\/entries\/([^/]+)\/cover$/.exec(suffix)
+   const method=isAdmin?(suffix==='/entries'?'GET':suffix==='/finalize'||suffix==='/payment'?'POST':entry&&uuid.test(entry[1])?(entry[2]==='snapshot'?'GET':'POST'):null):(suffix===''||suffix==='/gallery'||suffix==='/mine'||(cover&&uuid.test(cover[1]))?'GET':suffix==='/submit'||suffix==='/action'?'POST':null)
    if(!method)fail(404,'not_found')
    if(req.method!==method)fail(405,'method_not_allowed')
    const paginated=suffix==='/gallery'||(isAdmin&&suffix==='/entries')
@@ -55,6 +59,7 @@ export function createEngineeringHandler({store,origin,logger=console}){
    if(!paginated&&req.url!==path)fail(400,'invalid_path')
    if(method==='POST'&&req.headers.origin!==origin)fail(403,'invalid_origin')
    if(!isAdmin&&suffix===''){reply(res,200,await store.engineeringStatus());return true}
+   if(cover){const bytes=await store.engineeringCover(cover[1]);if(!bytes)fail(404,'not_found');const data=Buffer.isBuffer(bytes)?bytes:Buffer.from(bytes);res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex'});res.end(data);return true}
    if(!isAdmin&&suffix==='/gallery'){const items=await store.engineeringGallery(pageOffset);reply(res,200,{items,nextOffset:items.length===50&&pageOffset<10000?pageOffset+50:null});return true}
    const token=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1)
    const user=/^[a-f0-9]{64}$/.test(token||'')&&await store.getSession(createHash('sha256').update(token).digest('hex'))
@@ -64,6 +69,7 @@ export function createEngineeringHandler({store,origin,logger=console}){
     if(suffix==='/entries'){const items=await store.engineeringAdminList(user.id,pageOffset);reply(res,200,{items,nextOffset:items.length===50&&pageOffset<10000?pageOffset+50:null})}
     else if(suffix==='/finalize'){const d=await body(req);if(d.confirm!==true)fail(400,'confirmation_required');await store.engineeringFinalize(user.id);reply(res,200,{ok:true})}
     else if(suffix==='/payment'){const d=await body(req);if(d.confirm!==true||!clean(d.note,1,500))fail(400,'invalid_payment_record');await store.engineeringRecordPayment(user.id,d.note.trim());reply(res,200,{ok:true})}
+    else if(entry[2]==='admit'){const d=await body(req);if(d.confirm!==true)fail(400,'confirmation_required');await store.engineeringAdmit(user.id,entry[1]);reply(res,200,{ok:true})}
     else if(entry[2]==='snapshot')reply(res,200,{document:await store.engineeringSnapshot(user.id,entry[1])})
     else{await store.engineeringReview(user.id,entry[1],validateReview(await body(req)));reply(res,200,{ok:true})}
    }else if(suffix==='/mine')reply(res,200,{entry:await store.engineeringMine(user.id)})
@@ -71,10 +77,11 @@ export function createEngineeringHandler({store,origin,logger=console}){
     const status=await store.engineeringStatus()
     if(status.phase!=='submissions'||status.approved!==true)fail(409,'season_action_closed')
     if(user.admin===true)fail(403,'ineligible')
-    const input=validateEntry(await body(req))
+    const input=validateEntry(await body(req,720000))
     const project=await store.getProject(user.id,input.projectId,input.revision)
     const doc=validateDocument(project.document)
     if(!doc.parts.length)fail(400,'empty_document')
+    if(input.cover){const [head,encoded]=input.cover.split(',');input.cover=await normalizeImage(Buffer.from(encoded,'base64'),head.slice(5,-7),'publication')}
     reply(res,201,{id:await store.engineeringSubmit(user.id,input)})
    }else{
     const d=await body(req)
