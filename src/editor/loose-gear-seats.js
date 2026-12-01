@@ -57,6 +57,7 @@ export function repairLooseGearSeats(parts,links,{belts=[],hidden=new Set(),fixe
   }
   // Include all candidates in the competition check, even ambiguous or
   // already aligned gears. Never pick a winner by import order.
+  if(claims.length+candidates.length>512)return unchanged([{reason:'gear_claim_limit'}],true)
   for(const c of candidates)claims.push({...c,unique:candidates.length===1})
   if(candidates.length>1)skipped.push({id:part.id,reason:'ambiguous_gear_seat'})
  }
