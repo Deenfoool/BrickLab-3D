@@ -4,6 +4,8 @@ import { rotationPoses } from './model.js?v=stage2-differential-1'
 import { findSuspension, suspensionValue } from './suspension.js?v=volvo-spur-gears'
 import { carryPose, driveScale, wheelBottom, wheelContact,advanceDriveGroup } from './vehicle-drive.js?v=stage2-differential-1'
 
+import {allocateOpenDifferentialTorque} from '../mechanics/differential.js'
+
 const up = new Vector3(0, 1, 0)
 const units = metersPerLdu
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
@@ -74,7 +76,9 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
   const { body, collider, size, center, housing, mass } = mountChassis(rapier, world, vehicle, models, wheels, terrain, scale)
   const driven = new Set(vehicle.settings.mode === 'powered' ? vehicle.driven : wheels.map(({ wheel }) => wheel.id))
   const wheelsById = new Map(wheels.map(wheel => [wheel.wheel.id, wheel]))
-  const turns = vehicle.groups.map(() => 0),splits=vehicle.groups.map(()=>0)
+  const turns = vehicle.groups.map(() => 0),splits=vehicle.groups.map(({plan})=>plan.differential?{}:0)
+  const differentialWheels=new Set(vehicle.groups.flatMap(({plan,contacts})=>plan.differential?contacts.map(c=>c.wheel.id):[]))
+  let torqueTelemetry=[]
   const bottom = (terrain?.collisionMeshes ?? []).reduce((height, mesh) =>
     Math.min(height, mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld).min.y), 0) * units - 25
   let supportedMass = body.mass() / wheels.length
@@ -123,11 +127,21 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
     const power = driven.has(spec.wheel.id) ? input.throttle : 0
     const limit = power > 0 ? 4.2 : 2.4
     const gain = power ? clamp(1 - power * speed / limit, 0, 1.5) : 0
-    const traction = input.brake ? -speed * supportedMass * .55 :
-      (power * 7 * gain - speed * .7) * supportedMass * physicsStep
-    const friction = forward.multiplyScalar(traction).addScaledVector(side, -velocity.dot(side) * supportedMass * .55)
-      .clampLength(0, load * .95)
-    return { impulse: normal.multiplyScalar(load).add(friction), point }
+    const passive=input.brake?-speed*supportedMass*.55:-speed*.7*supportedMass*physicsStep
+    const requested=input.brake?0:power*7*gain*supportedMass*physicsStep
+    if(!differentialWheels.has(spec.wheel.id)){
+      const friction=forward.multiplyScalar(passive+requested).addScaledVector(side,-velocity.dot(side)*supportedMass*.55).clampLength(0,load*.95)
+      return {impulse:normal.multiplyScalar(load).add(friction),point}
+    }
+    // Reserve lateral grip and rolling drag before allocating engine torque.
+    // Impulses are in N s; multiplying by tire radius gives N m s.
+    const lateral=side.multiplyScalar(-velocity.dot(side)*supportedMass*.55).clampLength(0,load*.95)
+    const longitudinal=Math.sqrt(Math.max(0,(load*.95)**2-lateral.lengthSq()))
+    const drag=clamp(passive,-longitudinal,longitudinal)
+    const direction=Math.sign(requested)
+    const capacity=direction?Math.max(0,longitudinal-direction*drag)*radius:0
+    return {point,normal:normal.multiplyScalar(load),lateral,forward,drag,radius,direction,capacity,request:Math.abs(requested)*radius}
+
   }
 
   function solveStep(input) {
@@ -138,8 +152,32 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
     const origin = vectorFrom(body.translation())
     const chassisUp = up.clone().applyQuaternion(rotation)
     const forces = wheels.map(spec => wheelForces(spec, rotation, origin, chassisUp, input))
-    for (const force of forces) {
-      if (force) body.applyImpulseAtPoint(force.impulse, force.point, true)
+    const forceById=new Map(wheels.map((spec,i)=>[spec.wheel.id,forces[i]]))
+    const allocated=new Map()
+    torqueTelemetry=[]
+    vehicle.groups.forEach(({plan,contacts},index)=>{
+      if(!plan.differential)return
+      const axles=plan.differential.axles.map(a=>({
+        id:a.unit.carrier,
+        ratio:a.ratio??(a.carrierAt(turns[index]+1e-4)-a.carrierAt(turns[index]-1e-4))/2e-4,
+        wheels:contacts.flatMap(c=>{
+          const id=c.wheel.id,side=a.left.spins.has(id)?'left':a.right.spins.has(id)?'right':null
+          if(!side)return []
+          const force=forceById.get(id)
+          return [{id,side,ratio:plan.spins.get(id).ratio,capacity:force?.capacity??0,request:force?.request??0}]
+        })
+      }))
+      const budget=axles.reduce((sum,a)=>sum+Math.abs(a.ratio)*a.wheels.reduce((v,w)=>v+w.request*Math.abs(w.ratio),0),0)
+      const result=allocateOpenDifferentialTorque(axles,budget)
+      if(!result)return
+      for(const [id,value] of result.wheels)allocated.set(id,value)
+      for(const [id,value] of result.outputs)torqueTelemetry.push({id,left:value.left/physicsStep,right:value.right/physicsStep,input:value.input/physicsStep})
+    })
+    for(let i=0;i<forces.length;i++){
+      const force=forces[i]
+      if(!force)continue
+      const impulse=force.impulse??force.normal.add(force.lateral).addScaledVector(force.forward,force.drag+force.direction*(allocated.get(wheels[i].wheel.id)??0)/force.radius)
+      body.applyImpulseAtPoint(impulse,force.point,true)
     }
     vehicle.groups.forEach(({plan,sample,contacts:members=[sample]},index)=>{
       const demands=members.flatMap(member=>{
@@ -177,7 +215,7 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
     })
     return { poses: [...sample.values()], position, yaw: 0, tilt: rotation, scale, speed, outOfBounds,
       radius: yawRate > 1e-4 && Math.abs(speed) > .05 ? Math.abs(speed) / yawRate : Infinity,
-      grounded: wheels.filter(wheel => wheel.grounded).length,
+      grounded: wheels.filter(wheel => wheel.grounded).length,differentialTorques:torqueTelemetry,
       suspension: wheels.flatMap(({ suspension, offset, wheel }) => suspension ?
         [{ wheel: wheel.id, spring: suspension.spring, offset, length: suspensionValue(suspension.points, offset).length }] : []) }
   }
