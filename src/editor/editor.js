@@ -1500,7 +1500,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   function finishTransform(before, after, snap) {
     const followers = activeJoint?.moving ?? additional
     cancelGizmo()
-    if (!snap && before.design === after.design && samePose(before, after)) return
+    if (!snap && before.design === after.design && Boolean(before.mirrored)===Boolean(after.mirrored) && before.actuatorExtension===after.actuatorExtension && before.actuatorInputPhase===after.actuatorInputPhase && samePose(before, after)) return
     const edited = new Map([after, ...groupTransforms(state.parts.filter(item => item.id !== before.id && followers.has(item.id)), before, after)].map(part => [part.id, part]))
     const placed = state.parts.map(part => edited.get(part.id) ?? part)
     selected = after.id
