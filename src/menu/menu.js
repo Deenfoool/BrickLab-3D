@@ -4,9 +4,9 @@ import { sessionDiagnostics } from '../feedback/diagnostics.js?v=bug-report-v1'
 import { mountBugReport } from '../feedback/dialog.js?v=events-1'
 import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
-import { locales } from './locale.js?v=seo-discovery-3'
+import { locales } from './locale.js?v=season-one-1'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=volvo-actuator-xl-1'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=season-one-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -538,12 +538,19 @@ function render(initial = false) {
   byId('dashboard').hidden = !listVisible
   if (!listVisible) stopProjectPreviews()
   byId('hub-hero').hidden = !home
+  byId('season-home-promo').hidden = !home
+  byId('season-home-quick').hidden = !home
+  for(const link of document.querySelectorAll('[data-season-link]'))link.href=link.dataset.seasonLink+(language==='en'?'/en':'')
   byId('home-title').hidden = true
   byId('hub-tutorial').hidden = !home
   byId('home-actions').hidden = !home && !listVisible
   byId('home-sets').hidden = !home
   byId('home-example-heading').hidden = true
   examplePanel.hidden = page !== 'examples'
+  if(initial&&page==='examples'){
+    const demo={gearbox:'gearbox-open',buggy:'buggy-open'}[discoveryQuery.get('demo')]
+    if(typeof demo==='string'){const target=byId(demo);if(target){target.classList.add('season-demo-focus');requestAnimationFrame(()=>{if(currentPage()==='examples')target.scrollIntoView({block:'center',behavior:'instant'})})}}
+  }
   examplePanel.classList.toggle('home-examples', home)
   examplePanel.setAttribute('aria-labelledby', home ? 'home-example-title' : 'page-title')
   if (home && exampleGrid.firstElementChild !== featuredExample) exampleGrid.prepend(featuredExample)
@@ -871,6 +878,7 @@ byId('settings-clear-previews').addEventListener('click', async event => {
   }
 })
 byId('create').addEventListener('click', () => addProject(newProject(strings().untitled)))
+byId('season-new-build').addEventListener('click',()=>addProject(newProject(strings().untitled)))
 byId('open').addEventListener('click', () => byId('import-file').click())
 byId('import-file').addEventListener('change', async event => {
   const [file] = event.target.files
