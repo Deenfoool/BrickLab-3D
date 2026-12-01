@@ -104,6 +104,54 @@ function getPack(assetPath, pack, revision) {
   return request
 }
 
+// Load the original shortcut's direct children from its existing packs.
+// No duplicate catalogue entries or external asset downloads are needed.
+export async function loadServiceComponents(part){
+  if(part.design!=='85825'||!part.pack)throw Error('Unsupported service model')
+  const commonName=part.commonPack??'common'
+  const commonRequest=getPack(part.assetPath,commonName,part.revision)
+  const [common,pack]=await Promise.all([commonRequest,part.pack===commonName?commonRequest:getPack(part.assetPath,part.pack,part.revision)])
+  const source=pack['85825.dat']??common['85825.dat']
+  if(!source)throw Error('Missing 85825 shortcut')
+  const refs=typeOneRefs(source),roles={'24852c02.dat':'housing','24849.dat':'tray','24854.dat':'switch','80737.dat':'lid','69702.dat':'screw'}
+  const expected={housing:1,tray:1,switch:2,lid:1,screw:4},count={}
+  const result=[]
+  for(const ref of refs){
+    const file=ref.file.toLowerCase(),role=roles[file]
+    if(!role)throw Error('Unexpected service component: '+file)
+    const index=count[role]??0;count[role]=index+1
+    // Keep the original child orientation but move the root reference to
+    // zero so its physical translation can be animated independently.
+    const line=ref.line.trim().split(/\\s+/)
+    line.splice(2,3,'0','0','0')
+    const pending=[file],seen=new Set(),fileMap=Object.create(null),embedded=[]
+    while(pending.length){
+      const name=pending.pop()
+      if(seen.has(name))continue
+      seen.add(name)
+      const content=pack[name]??common[name]
+      if(!content)throw Error('Missing service geometry: '+name)
+      embedded.push('0 FILE '+name+'\\n'+content+'\\n')
+      for(const row of content.split('\\n')){
+        const match=/^\\s*1(?:\\s+\\S+){13}\\s+(.+?)\\s*$/.exec(row)
+        if(!match)continue
+        const original=match[1].replaceAll('\\\\','/'),lower=original.toLowerCase()
+        const resolved=lower.startsWith('s/')?'parts/'+lower:lower.startsWith('48/')?'p/'+lower:lower
+        fileMap[original]=resolved;pending.push(resolved)
+      }
+    }
+    const colors=Object.entries(electricColors).map(([code,color])=>'0 !COLOUR Electric_'+code+' CODE '+code+' VALUE '+color+' EDGE #333333').join('\\n')
+    const loader=(await newLoader()).setFileMap(fileMap);loader.addDefaultMaterials()
+    const content='0 FILE bricklab-service.ldr\\n'+colors+'\\n'+line.join(' ')+'\\n'+embedded.join('')
+    const group=await new Promise((resolve,reject)=>loader.parse(content,resolve,reject))
+    const model=extractModel(group,true,false)
+    if(!model)throw Error('Empty service geometry: '+file)
+    result.push({id:role+'-'+index,role,index,design:file.slice(0,-4),position:ref.values.slice(0,3),model})
+  }
+  if(Object.keys(expected).some(role=>count[role]!==expected[role]))throw Error('Incomplete 85825 service geometry')
+  return result
+}
+
 export async function loadPartModel(part, { smoothNormals = part.group !== 'baseplates' } = {}) {
   if (!part.pack) return (await loadCoreModels()).get(part.design)
   const commonPack = part.commonPack ?? 'common'
@@ -137,7 +185,7 @@ export async function loadPartModel(part, { smoothNormals = part.group !== 'base
   loader.smoothNormals = smoothNormals
   loader.addDefaultMaterials()
   const preserveColors = !!linearActuators[part.design] || ['99499', '99499c01', '10089c01', '10095', '58124c01', '23816a',
-    '58119', '64228c01', '84599', '22127', '85824'].includes(part.design)
+    '58119', '64228c01', '84599', '22127', '85824', '85825'].includes(part.design)
   const system = part.assetPath === 'system'
   const palette = system ? common['ldconfig.ldr'].split('\n').filter(line => line.startsWith('0 !COLOUR ')).join('\n')
     : preserveColors ? Object.entries(electricColors).map(([code, color]) =>
