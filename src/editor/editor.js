@@ -2502,12 +2502,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
     return []
   }
   const collaborationIdle=()=>!signal.aborted&&!dragActive()&&!pendingPart&&!snappingScene&&!frame&&!runningMotor&&!clutchTest&&mode!=='testDrive'&&!window.document.querySelector('dialog[open]:not(.collaboration-dialog)')
-  collaborationUI=mountCollaboration(root,{language,scene,signal,initial:collaboration,onJoin:onJoinCollaboration,read:currentDocument,preview:collaborationPreview,loadPreview:async designs=>{await Promise.allSettled(designs.filter(id=>Object.hasOwn(parts,id)&&!models.has(id)).map(id=>prepareModel(parts[id])))},idle:collaborationIdle,apply:async(next,expected)=>{
-    if(!collaborationIdle())return false
+  collaborationUI=mountCollaboration(root,{language,scene,signal,initial:collaboration,onJoin:onJoinCollaboration,read:currentDocument,preview:collaborationPreview,loadPreview:async designs=>{await Promise.allSettled(designs.filter(id=>Object.hasOwn(parts,id)&&!models.has(id)).map(id=>prepareModel(parts[id])))},idle:collaborationIdle,apply:async(next,expected,isCurrent=()=>true)=>{
+    if(!isCurrent()||!collaborationIdle())return false
     if(hiddenParts.length||next.parts.some(p=>!parts[p.design]))throw Error('invalid_shared_geometry')
     const missing=[...new Set(next.parts.map(p=>p.design))].filter(id=>!models.has(id))
     for(let i=0;i<missing.length;i+=4){await Promise.all(missing.slice(i,i+4).map(id=>prepareModel(parts[id])));if(signal.aborted)return false}
-    if(!collaborationIdle()||sharedDelta(expected,currentDocument()).length)return false
+    if(!isCurrent()||!collaborationIdle()||sharedDelta(expected,currentDocument()).length)return false
     const placed=next.parts,rebuilt=createAssembly(placed,next.connections,{belts:next.belts??[]})
     if(placed.length!==next.parts.length||rebuilt.connections.length!==next.connections.length||rebuilt.belts.length!==(next.belts??[]).length)throw Error('invalid_shared_geometry')
     undo.length=redo.length=0;el('name').value=next.name;driveConfig=next.testDrive;customInstructions=next.customInstructions
