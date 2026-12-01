@@ -627,6 +627,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
         report.recovery={added:result.links.length-before.links.length,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,geometryMissing:hiddenParts.map(p=>p.design)}
         status.textContent=tr('Новых связей: ','New links: ')+(result.links.length-before.links.length)+' · '+tr('Посадок исправлено: ','Seats corrected: ')+seating.repairs.length+' · '+tr('Колёс: ','Wheels: ')+report.wheels.length+' · '+tr('Мостов: ','Axles: ')+report.axles.length
         const summary=d.createElement('p');summary.textContent=tr('Распознано вращение колёс: ','Wheel rotation recognized: ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
+        const mismatch=report.ballLinks.filter(link=>link.status==='length_mismatch')
+        if(mismatch.length){const warning=d.createElement('p');warning.textContent=tr('Тяги с несогласованными шарнирами: ','Links with inconsistent ball centers: ')+mismatch.length+' · '+tr('см. отчёт, геометрия тяг не изменена','see report; link geometry unchanged');body.append(warning)}
         const select=d.createElement('select');select.append(new Option(tr('Не менять назначение руля','Keep current steering assignment'),''))
         for(const candidate of report.candidates.slice(0,12))select.append(new Option(candidate.design+' · '+candidate.id+' · '+candidate.wheels.length+' '+tr('колёс','wheels')+' / '+candidate.axles+' '+tr('мостов','axles'),candidate.id))
         body.append(select)

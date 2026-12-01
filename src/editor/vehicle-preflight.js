@@ -1,3 +1,4 @@
+import {auditBallLinks} from './vehicle-ball-links.js'
 import {Vector3} from 'three'
 import {portsFor,gearRacks} from '../mechanics/catalog.js?v=catch-51149-1'
 import {rotationMotion,rotationPoses} from './model.js?v=vehicle-reference-1'
@@ -39,7 +40,7 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
  const mountedRims=new Set(wheels.map(w=>w.rim))
  const tyreIds=new Set(wheels.map(w=>w.id))
  const unmatched=parts.filter(p=>{const ports=portsFor(p.design);return (ports.some(x=>x.role==='rim-seat')&&!mountedRims.has(p.id))||(ports.some(x=>x.role==='tyre-seat')&&!tyreIds.has(p.id))}).map(p=>({id:p.id,design:p.design,position:p.position}))
- const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,rolling:[],candidates:[],checked:0,totalCandidates:0,solverErrors:[],limited:false}
+ const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,ballLinks:auditBallLinks(parts,links),rolling:[],candidates:[],checked:0,totalCandidates:0,solverErrors:[],limited:false}
  if(!contacts.length)return report
  const connected=new Set(links.flatMap(l=>[l.shaft.part,l.socket.part]))
  const front=Math.max(...contacts.map(c=>c.position.dot(forward))),rear=Math.min(...contacts.map(c=>c.position.dot(forward))),span=Math.max(1,front-rear)

@@ -11,3 +11,7 @@ For local/offline diagnostics with Node 22+ (checkout, all repository assets ava
 ## Wheel-axis seating
 
 The supplied Arocs clean import has all twelve rim bores offset by about 0.5 LDU from their unique corresponding shafts (four 87083 and four 32209 shafts; rear wheels share shafts in pairs). Optional wheel seating repair uses the actual bore and axle profile, requires one compatible nearby shaft, preserves tyre-to-rim pose, and validates all original and new links together. It does not repair other parts or add unsupported links. Locked or externally connected wheel pairs are excluded. The private wheel-reference copy contains 24 proposed native links, including 12 tyre seats. Native solver acceptance of the full private copy remains pending. Test drive now reports recognized rolling wheels separately from detected wheels; it does not invent wheel rotation. The existing single rolling-group sample is not yet a differential solver.
+
+## Steering constraints
+
+Actual Arocs steering links 32293 and 32005 have nominal socket spacing 160 and 100 LDU. Measured neighboring ball center distances in the source are 159.546972 and 100.939540 LDU. Both fail rigid two-end seating under the native spherical tolerance. The report lists each end, unique nearby candidate (or ambiguity), actual spacing, and length error. This is diagnostic only; do not stretch a rigid tie rod, silently widen the solver tolerance, or move a whole axle before reconstructing its constraints. Source part profiles were checked against LDraw geometry.

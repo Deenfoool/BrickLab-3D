@@ -92,3 +92,18 @@ test('paired rear wheels on the 32209 axle retain separate keyed engagement inte
  assert.equal(result.links.length,4)
  assert.equal(createAssembly(result.parts,result.links).connections.length,4)
 })
+
+test('steering link report measures real ball center spacing and never creates a false joint',async()=>{
+ const {auditBallLinks}=await import('../src/editor/vehicle-ball-links.js')
+ const link={id:'link',design:'32005',position:[0,0,0],rotation:[0,0,0,1]}
+ const left={id:'left',design:'6628',position:[10,0,0],rotation:[0,0,0,1]}
+ const right={id:'right',design:'2736',position:[12,0,100.94],rotation:[0,0,0,1]}
+ const parts=[link,left,right],before=JSON.stringify(parts)
+ const report=auditBallLinks(parts,[])
+ assert.equal(report.length,1)
+ assert.equal(report[0].status,'length_mismatch')
+ assert.equal(report[0].nominalLdu,100)
+ assert.equal(report[0].lengthErrorLdu,.94)
+ assert.equal(JSON.stringify(parts),before)
+ assert.equal(auditBallLinks([link,left,{...right,position:[12,0,100]}],[])[0].status,'exact_candidate')
+})
