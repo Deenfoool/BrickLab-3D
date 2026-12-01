@@ -612,7 +612,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
        start.disabled=heading.disabled=repair.disabled=true
        try{
         const {prepareVehicleConnections}=await import('./vehicle-prepare.js?v=vehicle-stage-2')
-        const {auditVehicle}=await import('./vehicle-preflight.js?v=vehicle-reference-6')
+        const {auditVehicle}=await import('./vehicle-preflight.js?v=stage2-differential-1')
         if(!valid())return
         const result=await prepareVehicleConnections(before.parts,before.links,{repair:repair.checked,belts:before.belts,hidden:hiddenBefore,fixed:precisionFixedParts(),signal:aborter.signal,progress:p=>{
          status.textContent=p.phase==='wheel'||p.phase==='keyed'||p.phase==='ball'||p.phase==='piston'?tr('Исправлено посадок: ','Seats corrected: ')+p.repairs:tr('Проверено пар: ','Pairs checked: ')+p.tested+' · '+tr('Связей: ','Links: ')+p.added
@@ -631,6 +631,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         const summary=d.createElement('p');summary.textContent=tr('Распознано вращение колёс: ','Wheel rotation recognized: ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
         const seats=d.createElement('p');seats.textContent=tr('Исправлено рычагов и шестерён: ','Keyed parts corrected: ')+result.keyedSeats.repairs.length+' · '+tr('Конфликтные или неоднозначные посадки: ','Conflicting or ambiguous seats: ')+result.keyedSeats.skipped.length;body.append(seats)
         const pistons=d.createElement('p');pistons.textContent=tr('Посадки поршней исправлены: ','Piston seats corrected: ')+result.pistonSeats.repairs.length+' · '+tr('Отклонено: ','Rejected: ')+result.pistonSeats.skipped.length;body.append(pistons)
+        const diff=d.createElement('p');diff.textContent=tr('Дифференциалы распознаны: ','Differentials recognized: ')+report.differentials.filter(x=>x.status==='recognized').length+'/'+report.differentials.length+' · '+tr('Кинематика: ','Kinematics: ')+report.differentials.filter(x=>x.kinematics).length;body.append(diff)
         const mismatch=report.ballLinks.filter(link=>link.status==='length_mismatch')
         if(mismatch.length){const warning=d.createElement('p');warning.textContent=tr('Тяги с несогласованными шарнирами: ','Links with inconsistent ball centers: ')+mismatch.length+' · '+tr('см. отчёт, геометрия тяг не изменена','see report; link geometry unchanged');body.append(warning)}
         const select=d.createElement('select');select.append(new Option(tr('Не менять назначение руля','Keep current steering assignment'),''))
