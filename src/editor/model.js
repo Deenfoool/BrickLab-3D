@@ -4,7 +4,7 @@ import {recognizeDifferentials} from './differential-recognition.js'
 import {differentialAngles} from '../mechanics/differential.js'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
-import { rotationalDrive } from '../mechanics/rotation.js?v=vehicle-reference-5'
+import { rotationalDrive } from '../mechanics/rotation.js?v=stage2-crown-2'
 import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=vehicle-reference-4'
 import { cardanCoupling } from '../mechanics/cardan.js'
@@ -300,8 +300,15 @@ function carrierMotion(selected,parts,assembly,joints,gears,units,preferred,coup
   axles.push({unit,left,right,carrierAt,ratio:source.angleAt?undefined:sign*source.ratio})
  }
  const branches=[base,...axles.flatMap(a=>[a.left,a.right])]
- return {ok:true,kind:'differential',differential:{...axles[0],carrier:base,axles},range:[0,360],periodic:true,
-  spins:new Map(branches.flatMap(p=>[...p.spins])),meshes:branches.flatMap(p=>p.meshes),belts:branches.flatMap(p=>p.belts),cardans:base.cardans}
+ const spins=new Map(base.spins)
+ // The public transmission map describes neutral-split speed relative to
+ // the common input. Local half-shaft ratios remain in the axle branches.
+ for(const a of axles)for(const branch of [a.left,a.right])for(const [id,spin] of branch.spins){
+  spins.set(id,{...spin,ratio:a.ratio===undefined?undefined:spin.ratio*a.ratio,...(a.ratio===undefined&&{angleAt:angle=>spin.ratio*a.carrierAt(angle)})})
+ }
+ const periodic=[...spins.values()].every(s=>!s.angleAt&&Number.isInteger(s.ratio))
+ return {ok:true,kind:'differential',differential:{...axles[0],carrier:base,axles},range:periodic?[0,360]:[-1080,1080],periodic,
+  spins,meshes:branches.flatMap(p=>p.meshes),belts:branches.flatMap(p=>p.belts),cardans:base.cardans}
 }
 
 export function rotationMotion(selected, parts, assembly, linkage = linkedSelector(selected, parts, assembly)) {
@@ -312,7 +319,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     const motion = rotationMotion(output.socket.part, parts, assembly)
     const supply = motorSupply(motor, parts)
     return motion && { ...motion, kind: 'motor', motor: selected, supply,
-      playback: supply.speed * 180 / Math.PI, periodic: !motion.actuators, range: motion.actuators ? motion.range : [0, 360] }
+      playback: supply.speed * 180 / Math.PI, periodic: !motion.actuators && (!motion.differential||motion.periodic), range: motion.actuators||motion.differential ? motion.range : [0, 360] }
   }
   const selector = linkage?.motion(selected)
   if (selector) return { ...selector, ok: true, range: motionRange(selector), meshes: [] }
