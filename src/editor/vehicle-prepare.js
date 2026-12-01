@@ -1,6 +1,7 @@
 import {recoverVehicleConnections} from './vehicle-recovery.js'
 import {alignVehicleWheelSeats} from './vehicle-wheel-seats.js'
-import {alignImportedKeyedParts} from './vehicle-keyed-seats.js'
+import {alignImportedBallLinks} from './vehicle-ball-links.js?v=vehicle-stage-2'
+import {alignImportedKeyedParts} from './vehicle-keyed-seats.js?v=vehicle-stage-2'
 
 // First restore exact contacts. This protects already-mounted parts and
 // discovers tyre/rim pairs even when an imported document has no saved links.
@@ -8,9 +9,11 @@ export async function prepareVehicleConnections(parts,links,{repair=true,progres
  const first=await recoverVehicleConnections(parts,links,{...options,progress:p=>progress({...p,phase:'exact'})})
  const wheel=repair?await alignVehicleWheelSeats(parts,first.links,{...options,progress:p=>progress({...p,phase:'wheel'})}):{parts,links:first.links,repairs:[],skipped:[]}
  const keyed=repair?await alignImportedKeyedParts(wheel.parts,wheel.links,{...options,progress:p=>progress({...p,phase:'keyed'})}):{...wheel,repairs:[],skipped:[],limited:false}
- const moved=wheel.repairs.length+keyed.repairs.length
- const result=moved?await recoverVehicleConnections(keyed.parts,keyed.links,{...options,progress:p=>progress({...p,phase:'final'})}):first
- return {...result,parts:keyed.parts,added:result.links.length-links.length,tested:first.tested+(moved?result.tested:0),
+ const ball=repair?await alignImportedBallLinks(keyed.parts,keyed.links,{...options,progress:p=>progress({...p,phase:'ball'})}):{parts:keyed.parts,links:keyed.links,repairs:[],skipped:[],limited:false}
+ const moved=wheel.repairs.length+keyed.repairs.length+ball.repairs.length
+ const result=moved?await recoverVehicleConnections(ball.parts,ball.links,{...options,progress:p=>progress({...p,phase:'final'})}):first
+ return {...result,parts:ball.parts,added:result.links.length-links.length,tested:first.tested+(moved?result.tested:0),
+  ballSeats:{repairs:ball.repairs,skipped:ball.skipped,limited:ball.limited},
   wheelSeats:{repairs:wheel.repairs,skipped:wheel.skipped},
   keyedSeats:{repairs:keyed.repairs,skipped:keyed.skipped,limited:keyed.limited}}
 }
