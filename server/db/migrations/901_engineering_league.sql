@@ -11,6 +11,8 @@ CREATE TABLE bricklab.engineering_seasons (
  results_at timestamptz NOT NULL,
  payout_due_at timestamptz NOT NULL,
  prize_rub integer NOT NULL CHECK (prize_rub>0),
+ award_badges boolean NOT NULL DEFAULT false,
+ award_plus boolean NOT NULL DEFAULT false,
  approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  finalized_at timestamptz,
  paid_at timestamptz,
@@ -69,7 +71,7 @@ CREATE FUNCTION bricklab.engineering_status(p_season text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
  SELECT coalesce((SELECT jsonb_build_object('id',s.id,'approved',true,'rulesVersion',s.rules_version,'rulesText',s.rules_text,
   'start',s.starts_at,'close',s.closes_at,'appeals',s.appeals_at,'result',s.results_at,'payout',s.payout_due_at,
-  'prizeRub',s.prize_rub,'paid',s.paid_at IS NOT NULL,
+  'prizeRub',s.prize_rub,'awardBadges',s.award_badges,'awardPlus',s.award_plus,'paid',s.paid_at IS NOT NULL,
   'winner',(SELECT jsonb_build_object('title',e.title,'author',e.author_label) FROM bricklab.engineering_entries e JOIN bricklab.public_profiles p ON p.user_id=e.owner_id AND p.visible JOIN bricklab.users u ON u.id=e.owner_id AND u.blocked_at IS NULL WHERE e.season_id=s.id AND e.rank=1 AND s.finalized_at IS NOT NULL),
   'phase',CASE WHEN s.finalized_at IS NOT NULL THEN 'finished' WHEN statement_timestamp()<s.starts_at THEN 'scheduled'
   WHEN statement_timestamp()<s.closes_at THEN 'submissions' WHEN statement_timestamp()<s.appeals_at THEN 'review'
@@ -189,6 +191,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM bricklab.engineering_entries e WHERE e.season_id=p_season AND e.state='scored' AND NOT EXISTS(SELECT 1 FROM bricklab.users u JOIN bricklab.public_profiles p ON p.user_id=u.id AND p.visible WHERE u.id=e.owner_id AND u.blocked_at IS NULL)) THEN RAISE EXCEPTION 'eligibility review required' USING ERRCODE='55000'; END IF;
  WITH ranked AS (SELECT id,row_number() OVER(ORDER BY functionality+complexity+originality+appearance DESC,functionality DESC,originality DESC,complexity DESC,appearance DESC,submitted_at,id)::integer AS position FROM bricklab.engineering_entries WHERE season_id=p_season AND state='scored')
  UPDATE bricklab.engineering_entries e SET rank=r.position FROM ranked r WHERE e.id=r.id;
+ PERFORM bricklab.engineering_issue_rewards(p_season,actor);
  UPDATE bricklab.engineering_seasons SET finalized_at=clock_timestamp() WHERE id=p_season;
  INSERT INTO bricklab.engineering_audit(season_id,actor_id,action) VALUES(p_season,actor,'finalize');
 END $$;
