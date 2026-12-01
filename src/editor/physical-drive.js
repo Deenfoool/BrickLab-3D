@@ -1,10 +1,10 @@
 import { Quaternion, Vector3 } from 'three'
 import { assemblyBounds, gravity, metersPerLdu, physicsStep, physicsWorld, vectorFrom } from '../mechanics/physics-world.js'
-import { rotationPoses } from './model.js?v=stage2-differential-1'
+import { rotationPoses } from './model.js?v=stage2-crown-2'
 import { findSuspension, suspensionValue } from './suspension.js?v=volvo-spur-gears'
-import { carryPose, driveScale, wheelBottom, wheelContact,advanceDriveGroup } from './vehicle-drive.js?v=stage2-differential-1'
+import { carryPose, driveScale, wheelBottom, wheelContact,advanceDriveGroup } from './vehicle-drive.js?v=stage2-crown-2'
 
-import {allocateOpenDifferentialTorque} from '../mechanics/differential.js'
+import {allocateOpenDifferentialTorque} from '../mechanics/differential.js?v=stage2-crown-2'
 
 const up = new Vector3(0, 1, 0)
 const units = metersPerLdu
