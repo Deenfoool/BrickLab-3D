@@ -799,3 +799,34 @@ test('EC500 legacy 51149 blind mount is repaired by the single visible-scene act
   assert.equal(repeat.added,0)
   assert.equal(repeat.adjusted,0)
 })
+
+test('yielding bulk snap produces the same result as the synchronous solver',async()=>{
+ const {snapSceneAsync}=await import('../src/editor/scene-snap.js')
+ const base=brick('base',[0,0,0]),top=brick('top',[1,-25,0])
+ const parts=[base,top],before=JSON.stringify(parts)
+ const expected=snapScene(parts,[])
+ const actual=await snapSceneAsync(parts,[],{yieldTask:async()=>{}})
+ assert.deepEqual(actual,expected)
+ assert.equal(JSON.stringify(parts),before)
+})
+test('bulk snap bounds dense searches without applying partial topology',async()=>{
+ const {snapSceneAsync}=await import('../src/editor/scene-snap.js')
+ const parts=[brick('a',[0,0,0]),brick('b',[0,-24,0]),brick('c',[0,-48,0])]
+ const before=JSON.stringify(parts)
+ const result=await snapSceneAsync(parts,[],{maxPairs:0,yieldTask:async()=>{}})
+ assert.equal(result.limited,true)
+ assert.equal(result.added,0)
+ assert.equal(result.adjusted,0)
+ assert.deepEqual(result.parts,parts)
+ assert.equal(JSON.stringify(parts),before)
+})
+test('bulk snap stops before modifying anything when its request is cancelled',async()=>{
+ const {connectVisibleSceneAsync}=await import('../src/editor/connect-visible-scene.js')
+ const parts=[brick('a',[0,0,0]),brick('b',[1,-25,0])]
+ const original=JSON.stringify(parts),controller=new AbortController()
+ await assert.rejects(connectVisibleSceneAsync(parts,[],{signal:controller.signal,yieldTask:async()=>controller.abort()}),{name:'AbortError'})
+ assert.equal(JSON.stringify(parts),original)
+ const expected=(await import('../src/editor/connect-visible-scene.js')).connectVisibleScene(parts,[])
+ const actual=await connectVisibleSceneAsync(parts,[],{yieldTask:async()=>{}})
+ assert.deepEqual(actual,expected)
+})
