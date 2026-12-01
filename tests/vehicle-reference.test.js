@@ -121,12 +121,13 @@ test('rolling fit uses all tyres on one axle and respects opposite signed axes',
  close(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])+.1*Math.sin(fitRollingAdvance(0,[{spin:{angleAt:x=>x+.1*Math.sin(x)},increment:.3,radius:80}])),.3)
 })
 test('standard round piston follows a crank through its actual ball joint and cylinder guide',async()=>{
- const {engineDrive}=await import('../src/mechanics/engine.js')
+ const {engineDrive,validatedRoundPistons}=await import('../src/mechanics/engine.js')
  const p=(id,design,position)=>({id,design,position,rotation:[0,0,0,1]})
  const parts=new Map([p('crank','2853a',[0,65,0]),p('piston','2851',[0,15,0]),p('rod','2852',[0,55,0]),p('cylinder','2850b',[0,0,0])].map(p=>[p.id,p]))
  const joint=(a,b,start,motion,axis=[0,0,1])=>({a,b,motion,shaftLine:{start,axis},socketLine:{start,axis}})
  const joints=[joint('crank','cylinder',[0,65,0],'continuous'),joint('crank','rod',[0,55,0],'continuous'),joint('rod','piston',[0,15,0],'ball',[0,-1,0])]
  const graph=jointBodies(parts.keys(),joints)
+ assert.deepEqual([...validatedRoundPistons(parts,graph)],['piston'])
  const motion=engineDrive('crank',parts,graph,[],joints,[])
  assert.equal(motion?.kind,'engine')
  const neutral=motion.solve(0),turned=motion.solve(Math.PI)
@@ -140,6 +141,7 @@ test('standard round piston follows a crank through its actual ball joint and cy
  }
  const wrong=new Map(parts);wrong.set('cylinder',p('cylinder','2850b',[4,0,0]))
  assert.equal(engineDrive('crank',wrong,graph,[],joints,[]),null)
+ assert.equal(validatedRoundPistons(wrong,graph).size,0)
 })
 
 test('steering passes through a shared arm into a second closed linkage in both directions',()=>{
@@ -265,4 +267,25 @@ test('rigid tie rod seats both unique balls without moving supports or stretchin
  assert.equal(competing.repairs.length,0)
  const repeat=await alignImportedBallLinks(result.parts,result.links,opts)
  assert.equal(repeat.repairs.length,0)
+})
+
+test('piston repair refuses a nearby rod without a validated crank and cylinder',async()=>{
+ const {alignImportedPistons}=await import('../src/editor/vehicle-piston-seats.js')
+ const p=(id,design,position)=>({id,design,position,rotation:[0,0,0,1]})
+ const piston=p('piston','2851',[.4,15,0]),rod=p('rod','2852',[0,55,0]),cylinder=p('cylinder','2850b',[0,0,0])
+ const parts=[piston,rod,cylinder],before=JSON.stringify(parts),opts={yieldTask:async()=>{}}
+ const result=await alignImportedPistons(parts,[],opts)
+ assert.equal(result.repairs.length,0)
+ assert.equal(result.links.length,0)
+ assert.equal(result.skipped[0].reason,'unvalidated_slider_crank')
+ assert.equal(JSON.stringify(parts),before)
+ assert.deepEqual(result.parts,parts)
+ const missing=await alignImportedPistons([piston,rod],[],opts)
+ assert.equal(missing.skipped[0].reason,'outside_cylinder_guide')
+ const ambiguous=await alignImportedPistons([...parts,{...rod,id:'rod2'}],[],opts)
+ assert.equal(ambiguous.skipped[0].reason,'ambiguous_wrist')
+ const locked=await alignImportedPistons(parts,[],{...opts,fixed:new Set(['piston'])})
+ assert.equal(locked.repairs.length,0)
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(alignImportedPistons(parts,[],{signal:controller.signal}),{name:'AbortError'})
 })
