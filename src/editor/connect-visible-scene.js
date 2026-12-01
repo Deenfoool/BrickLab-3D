@@ -1,7 +1,7 @@
 import {createAssembly,gearPoses} from './model.js?v=catch-51149-1'
 import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=catch-51149-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
-import {snapScene} from './scene-snap.js?v=catch-51149-1'
+import {snapScene,snapSceneAsync} from './scene-snap.js?v=stage2-snap-1'
 import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 import {previewPrecisionRepair} from './precision-inspector.js?v=catch-51149-1'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
@@ -13,7 +13,8 @@ const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x))
 // Run the same engineering repair as the inspector, not a second divergent
 // implementation. Each phase is transactional: a failed discovery must not
 // throw away previously validated repairs. The editor commits only once.
-export function connectVisibleScene(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),rejected=[]}={}){
+function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),rejected=[],...snapOptions}={}){
+  yield {phase:'audit'}
   const anchors=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
   for(const l of links)if(ends(l).some(id=>hidden.has(id)))for(const id of ends(l))anchors.add(id)
   const original=new Map(parts.map(p=>[p.id,p]))
@@ -44,9 +45,12 @@ export function connectVisibleScene(parts,links,{belts=[],hidden=new Set(),fixed
       assembly.belts.length!==baseline.belts.length||!sameSet(beltKeys,new Set(assembly.belts.map(b=>b.record.id)))){
       conflict=true;phases.push({name,ok:false});return false
     }
+    const movedIds=new Set(next.parts.filter((p,i)=>!precisionSamePose(p,current[i])).map(p=>p.id))
     const oldGears=gearPoses(current),newGears=new Map(gearPoses(next.parts).map(g=>[g.part,g]))
     for(let i=0;i<oldGears.length;i++)for(let j=i+1;j<oldGears.length;j++){
-      const a=oldGears[i],b=oldGears[j],old=evaluateGearMesh(a,b)
+      const a=oldGears[i],b=oldGears[j]
+      if(!movedIds.has(a.part)&&!movedIds.has(b.part))continue
+      const old=evaluateGearMesh(a,b)
       if(!old.ok)continue
       const mesh=evaluateGearMesh(newGears.get(a.part),newGears.get(b.part))
       if(!mesh.ok||Math.abs(mesh.ratio-old.ratio)>1e-10){conflict=true;phases.push({name,ok:false});return false}
@@ -68,17 +72,45 @@ export function connectVisibleScene(parts,links,{belts=[],hidden=new Set(),fixed
     const recovery=previewImportRecovery(current,currentLinks,rejected,{belts,hidden,fixed:anchors})
     if(recovery.applicable)accept('recovery',recovery.result)
   }
+  yield {phase:'precision'}
   const corrected=repair('precision')
   // Preserve the corrected supports and rows while discovering additional
   // contacts. A nearby loose component can still move onto an anchored one.
-  const snapped=snapScene(current,currentLinks,{belts,hidden,fixed:new Set([...anchors,...corrected])})
+  const snapped=yield {phase:'discovery',parts:current,links:currentLinks,options:{...snapOptions,belts,hidden,fixed:new Set([...anchors,...corrected])}}
+  limited||=Boolean(snapped.limited)
   if(snapped.conflict){conflict=true;phases.push({name:'discovery',ok:false})}
   else if(snapped.added||snapped.adjusted){
     if(accept('discovery',snapped))repair('new-contacts',corrected)
   }
+  yield {phase:'final'}
   const after=audit(current,currentLinks)
   const adjusted=current.filter((p,i)=>!precisionSamePose(p,parts[i])).length
   return {parts:current,links:currentLinks,added:currentLinks.length-links.length,adjusted,conflict,limited,phases,
     remaining:after.ports.issues.length+after.frame.issues.length+after.gears.issues.length,
     remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length}
+}
+
+export function connectVisibleScene(parts,links,options={}){
+ const iterator=connectVisibleSceneSteps(parts,links,options)
+ let step=iterator.next()
+ while(!step.done){
+  const task=step.value
+  step=iterator.next(task.phase==='discovery'?snapScene(task.parts,task.links,task.options):undefined)
+ }
+ return step.value
+}
+
+export async function connectVisibleSceneAsync(parts,links,{signal,yieldTask=()=>new Promise(r=>setTimeout(r,0)),progress=()=>{},...options}={}){
+ const iterator=connectVisibleSceneSteps(parts,links,options)
+ signal?.throwIfAborted()
+ let step=iterator.next()
+ while(!step.done){
+  const task=step.value
+  progress(task.phase)
+  await yieldTask();signal?.throwIfAborted()
+  const result=task.phase==='discovery'?await snapSceneAsync(task.parts,task.links,{...task.options,signal,yieldTask}):undefined
+  signal?.throwIfAborted()
+  step=iterator.next(result)
+ }
+ return step.value
 }
