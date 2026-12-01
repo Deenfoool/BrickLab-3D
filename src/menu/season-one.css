@@ -39,3 +39,37 @@
 @media(max-width:760px){.season-hero{grid-template-columns:1fr}.season-hero-art{max-height:260px}.season-home-quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.season-grid:not(.season-dates){grid-template-columns:1fr}.season-home-promo{padding:14px}.season-home-quick>a,.season-home-quick>button{padding:9px;min-height:56px}.season-header nav{gap:10px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){.season-nav-link::after{animation:none}}
+
+/* Native modal: CSS-only local artwork, accessible focus and reduced motion. */
+dialog.season-welcome{box-sizing:border-box;width:min(480px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);margin:auto;padding:25px clamp(18px,5vw,36px) 20px;overflow:auto;text-align:center;border:1px solid #b08a4a;border-radius:20px;background:radial-gradient(ellipse at 50% 12%,#372a1b 0,#211e20 45%,#15171c 90%);color:#f5efe5;box-shadow:0 24px 90px #000b,0 0 35px #d6a64b18;overscroll-behavior:contain}
+dialog.season-welcome[open]{display:flex;flex-direction:column;align-items:center;gap:8px;animation:season-welcome-in .3s ease-out both}
+dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
+.season-welcome .season-welcome-close{position:absolute;right:10px;top:10px;display:grid;place-items:center;width:40px;height:40px;border:1px solid #7d6a48;border-radius:50%;background:#27231e;color:#f8deb0;cursor:pointer}
+.season-welcome .season-welcome-close .icon{width:20px;height:20px}
+.season-welcome .season-welcome-kicker{padding:0 30px;color:#d9b66a;font-size:10px;font-weight:800;letter-spacing:.13em;line-height:1.5}
+.season-welcome .season-welcome-art{width:min(300px,100%);height:clamp(90px,18vh,154px);flex:none}
+.season-welcome-art svg{width:100%;height:100%;overflow:visible}
+.season-welcome-trophy{animation:season-trophy-float 3.8s ease-in-out infinite}
+.season-welcome-sparks{animation:season-spark-glow 3.2s ease-in-out infinite}
+.season-welcome p{margin:0;line-height:1.45}
+.season-welcome .season-welcome-number{color:#ecc779;font-size:27px;font-weight:850;letter-spacing:.07em}
+.season-welcome h2{color:#f6efe0;font-size:clamp(21px,5.5vw,30px);line-height:1.15;letter-spacing:-.025em;margin:0}
+.season-welcome .season-welcome-status{color:#f4cd80;font-size:12px;font-weight:750;text-transform:uppercase;letter-spacing:.08em}
+.season-welcome .season-welcome-description{color:#d2cbd0;font-size:14px;max-width:38ch;margin:4px 0}
+.season-welcome-prize{display:grid;gap:2px;color:#f9d487}
+.season-welcome-prize[hidden]{display:none}
+.season-welcome-prize strong{font-size:clamp(36px,9vw,54px);line-height:1.1;font-weight:850}
+.season-welcome-prize span{font-size:12px;color:#d5c5a5}
+.season-welcome .season-welcome-free{color:#a7dfae;font-size:13px;font-weight:700}
+.season-welcome .season-welcome-dates{color:#c7c0b7;font-size:12px}
+.season-welcome .season-welcome-details{align-self:stretch;margin-top:8px;background:linear-gradient(115deg,#f7d58d,#d6aa59);color:#21190c;font-weight:800;text-decoration:none}
+.season-welcome .season-welcome-continue{min-height:40px;align-self:stretch;border:0;background:transparent;color:#ddd5cb;font:inherit;font-size:13px;cursor:pointer}
+.season-welcome .season-welcome-continue:hover{text-decoration:underline;color:white}
+.season-welcome-optout{display:flex;align-items:center;gap:8px;color:#d2c7b9;font-size:12px;text-align:left;cursor:pointer;line-height:1.4;padding:5px 0}
+.season-welcome-optout input{accent-color:#e0bb70;width:17px;height:17px;flex:none;margin:0}
+.season-welcome button:focus-visible,.season-welcome a:focus-visible,.season-welcome input:focus-visible{outline:2px solid #ffdc99;outline-offset:3px}
+@keyframes season-welcome-in{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes season-trophy-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes season-spark-glow{0%,100%{opacity:.42}50%{opacity:1}}
+@media(max-height:650px){dialog.season-welcome{padding-top:18px;gap:6px}.season-welcome .season-welcome-art{height:90px}}
+@media(prefers-reduced-motion:reduce){dialog.season-welcome[open],.season-welcome-trophy,.season-welcome-sparks{animation:none}.season-welcome::backdrop{backdrop-filter:none}}
