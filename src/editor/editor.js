@@ -15,7 +15,7 @@ import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=catch-51149-1'
 import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=catch-51149-1'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=service-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
@@ -632,7 +632,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     render()
     try {
       const [{ createPhysicalAssembly }, { loadRapier }] = await Promise.all([
-        import('../mechanics/physical-assembly.js?v=precision-final-1'), import('../mechanics/physics-world.js'),
+        import('../mechanics/physical-assembly.js?v=service-1'), import('../mechanics/physics-world.js'),
       ])
       const rapier = await loadRapier()
       if (signal.aborted || clutchTest !== test) return
@@ -1918,8 +1918,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
       if(signal.aborted||state!==original)return
       await openBatteryService({part,catalogPart:parts[part.design],language,signal,environment:scene.environment,
         onFinish:electric=>{
-          if(signal.aborted||state!==original||locked(part.id))return
-          commit({...state,parts:state.parts.map(p=>p.id===part.id?{...p,electric}:p)})
+          if(signal.aborted||state!==original||locked(part.id))return false
+          return commit({...state,parts:state.parts.map(p=>p.id===part.id?{...p,electric}:p)})
         }})
     }catch(error){setMessage(tr('Не удалось открыть обслуживание: ','Could not open service: ')+error.message,true);render()}
   })
