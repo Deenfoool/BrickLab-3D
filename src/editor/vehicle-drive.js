@@ -243,8 +243,8 @@ export function advanceDriveGroup(plan,turn,split,demands){
  const rows=axles.map(a=>{
   const converted=demands.flatMap(d=>{
    const side=a.left.spins.has(d.id)?'left':a.right.spins.has(d.id)?'right':null
-   const ratio=d.spin?.ratio
-   if(!side||!Number.isFinite(ratio)||Math.abs(ratio)<1e-10||d.spin.angleAt)return []
+   const local=side?a[side].spins.get(d.id):null,ratio=local?.ratio
+   if(!side||!Number.isFinite(ratio)||Math.abs(ratio)<1e-10||local.angleAt)return []
    return [{side,increment:d.increment/ratio,radius:d.radius*Math.abs(ratio)}]
   })
   // Cardan angles are nonlinear. Linearize at the current shaft angle,
