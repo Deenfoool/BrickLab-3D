@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Fixed, read-only host collector. Publishes aggregate diagnostics, never raw logs/secrets."""
 import json
+import gzip
+from collections import Counter, defaultdict
+from urllib.parse import urlsplit, parse_qs
 import grp
 import os
 import pathlib
@@ -70,6 +73,109 @@ def audit():
     except (sqlite3.Error, ValueError, OSError, OverflowError):
         return {}
 
+# Only fixed route buckets and source names leave this collector.
+# No IP, UA, referrer URL, campaign text, raw request or unique-visitor estimate.
+TRAFFIC_LINE = re.compile(r'^\S+ \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]+" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
+TRAFFIC_BOT = re.compile(r'bot|crawler|spider|curl|wget|python|headless|facebookexternalhit|preview|uptime|scanner|monitor|slurp|lighthouse',re.I)
+TRAFFIC_MSK = datetime.timezone(datetime.timedelta(hours=3))
+
+def traffic_route(path):
+    if path == "/": return "home"
+    if path in ("/championships/season-01","/championships/season-01/en"): return "season"
+    if path in ("/championships/season-01/rules","/championships/season-01/rules/en"): return "rules"
+    if path in ("/showcase","/showcase/en") or re.fullmatch(r"/showcase/build/[0-9a-f-]{36}(/en)?",path,re.I): return "showcase"
+    if path in ("/editor","/instructions","/sets","/parts","/mechanics","/updates","/learn","/en") or re.fullmatch(r"/(?:sets|parts|learn)/[a-zA-Z0-9_-]{1,60}",path): return "info"
+    if path in ("/builds","/community") or re.fullmatch(r"/(?:builds|community/build)/[0-9a-f-]{36}",path,re.I): return "showcase"
+    return None
+
+def traffic_source(ref,query):
+    host=(urlsplit(ref).hostname or "").lower().rstrip(".")
+    for label,domains in {
+        "threads":("threads.com","threads.net"),
+        "tiktok":("tiktok.com",),
+        "youtube":("youtube.com","youtu.be"),
+        "reddit":("reddit.com",),
+        "eurobricks":("eurobricks.com",),
+        "telegram":("t.me","telegram.org"),
+        "vk":("vk.com","vk.ru"),
+        "facebook":("facebook.com",),
+        "instagram":("instagram.com",),
+        "google":("google.com","google.ru"),
+        "yandex":("yandex.ru","ya.ru"),
+        "chatgpt":("chatgpt.com",),
+        "internal":("bricklab-3d.ru",),
+    }.items():
+        if any(host==d or host.endswith("."+d) for d in domains): return label
+    # Fixed allowlist only; a campaign is an attribution hint, not proof.
+    utm=parse_qs(query,max_num_fields=40).get("utm_source",[""])[0].lower()
+    if utm in ("threads","tiktok","youtube","reddit","eurobricks","telegram","vk","facebook","instagram","google","yandex","chatgpt","chatgpt.com"): return utm.replace(".com","")
+    return "other" if host else "direct_unknown"
+
+def traffic_report(lines,now=None):
+    today=(now or datetime.datetime.now(TRAFFIC_MSK)).astimezone(TRAFFIC_MSK).date()
+    first=today-datetime.timedelta(days=6)
+    days=defaultdict(Counter)
+    routes,sources=Counter(),Counter()
+    for line in lines:
+        match=TRAFFIC_LINE.match(line)
+        if not match: continue
+        stamp,method,target,status,ref,ua=match.groups()
+        if method!="GET" or len(target)>4096: continue
+        try:
+            day=datetime.datetime.strptime(stamp,"%d/%b/%Y:%H:%M:%S %z").astimezone(TRAFFIC_MSK).date()
+            parsed=urlsplit(target)
+            route=traffic_route(parsed.path)
+            if day<first or day>today or not route or parsed.netloc: continue
+            if status.startswith("5"):
+                days[day.isoformat()]["errors"]+=1
+                continue
+            if status not in ("200","304") or not ua or ua=="-" or TRAFFIC_BOT.search(ua): continue
+            source=traffic_source(ref,parsed.query)
+        except (ValueError,OverflowError):
+            continue
+        days[day.isoformat()]["pages"]+=1
+        routes[route]+=1
+        sources[source]+=1
+    return {"days":[{"day":d,"pages":c["pages"],"errors":c["errors"]} for d,c in sorted(days.items())],
+            "page_requests":sum(routes.values()),"page_errors":sum(c["errors"] for c in days.values()),
+            "routes":dict(routes),"sources":dict(sources)}
+
+def traffic_snapshot(directory=pathlib.Path("/var/log/nginx")):
+    dedicated=directory/"bricklab-access.log"
+    shared=directory/"access.log"
+    base=dedicated if dedicated.is_file() else shared
+    scope="bricklab" if base==dedicated else "shared"
+    if not base.is_file(): return {"available":False}
+    # Newest rotations first; cap decompressed bytes, time and file count.
+    partial=False
+    limit=32*1024*1024
+    deadline=time.monotonic()+3
+    read=0
+    files=[base]+[directory/(base.name+"."+str(n)+suffix) for n in range(1,9) for suffix in ("",".gz")]
+    def lines():
+        nonlocal partial,read
+        for path in files:
+            if not path.is_file(): continue
+            try:
+                opener=gzip.open if path.suffix==".gz" else open
+                with opener(path,"rb") as f:
+                    while True:
+                        if time.monotonic()>deadline or read>=limit:
+                            partial=True
+                            return
+                        line=f.readline(65537)
+                        if not line: break
+                        read+=len(line)
+                        if len(line)>65536:
+                            partial=True
+                            return
+                        yield line.decode("utf-8","replace")
+            except (OSError,EOFError):
+                partial=True
+    report=traffic_report(lines())
+    if not read: return {"available":False,"scope":scope}
+    return {"available":True,"scope":scope,"partial":partial,**report}
+
 def collect():
     data = {"timestamp": time.time()}
     vps = data["vps"] = {"cpu": cpu(), "api": health("http://127.0.0.1:8080/api/health"),
@@ -120,6 +226,7 @@ def collect():
         'categories',(SELECT coalesce(json_agg(x),'[]'::json) FROM
            (SELECT category, count(*) AS count FROM bricklab.public_builds GROUP BY category ORDER BY count DESC LIMIT 8) x)
         );""")
+    data["traffic"] = traffic_snapshot()
     data["admin"] = query("""SELECT json_build_object(
         'users', (SELECT coalesce(json_agg(x),'[]'::json) FROM
           (SELECT id, created_at::date AS day, email_verified_at IS NOT NULL AS verified, blocked_at IS NOT NULL AS blocked
