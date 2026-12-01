@@ -273,7 +273,7 @@ function rodLift(rod, sections, pose, axis, up) {
   return Math.min(rod.maxTravel, Math.max(rod.floor, ...sections.map(section => liftFrom(section, pose, rod.foot, axis, up, rod.floor))))
 }
 
-export function engineDrive(selected, parts, graph, gears, joints, belts) {
+export function engineDrive(selected, parts, graph, gears, joints, belts,{input,preferred,couplings=[]}={}) {
   for (const engine of sliderCranks(graph, parts)) {
     const { crank, base, main, cylinders } = engine
     const axis = main.axis
@@ -291,17 +291,19 @@ export function engineDrive(selected, parts, graph, gears, joints, belts) {
     const solved = [...cylinders.map(cylinder => cylinder.pin), ...handle.map(pin => pin.edge),
       ...cams.flatMap(cam => cam.pins.map(pin => pin.edge))]
     const original = new Set(solved.map(edge => edge.joint))
-    const drive = rotationalDrive(driver, parts.keys(), joints.filter(joint => !original.has(joint)), gears,
-      { start: main.start.toArray(), axis: axis.toArray() }, [], belts)
-    if (!drive?.ok) continue
+    const source=input??driver
+    const line={start:main.start.toArray(),axis:axis.toArray()}
+    const drive = rotationalDrive(source, parts.keys(), joints.filter(joint => !original.has(joint)), gears,
+      input?(preferred??(source===driver?line:undefined)):line, couplings, belts)
+    if (!drive?.ok||!drive.spins.has(driver)) continue
     const engagedCams = cams.filter(cam => drive.spins.has(cam.body.ids[0]))
     const valves = valveTrain(engagedCams, graph, base, parts, up, axis)
     const bodies = [...cylinders.flatMap(({ head, rod }) => [head, rod]), ...handle.map(pin => pin.member),
       ...engagedCams.flatMap(cam => cam.pins.map(pin => pin.member)), ...valves.flatMap(valve => [valve.rod.body, valve.rocker.rocker])]
     if (selected && !drive.spins.has(selected) && !bodies.includes(graph.byPart.get(selected))) continue
-    const periodic = [...drive.spins.values()].every(spin => Number.isInteger(spin.ratio))
-    return { ok: true, kind: 'engine', driver, periodic, exactRange: true, playback: 90, range: periodic ? [-360, 360] : [-1080, 1080],
-      meshes: drive.meshes, belts: drive.belts, spins: drive.spins, solve(angle) {
+    const periodic = [...drive.spins.values()].every(spin => !spin.angleAt&&Number.isInteger(spin.ratio))
+    return { ok: true, kind: 'engine', driver:source, engineCrank:driver, periodic, exactRange: true, playback: 90, range: periodic ? [-360, 360] : [-1080, 1080],
+      meshes: drive.meshes, belts: drive.belts, spins: drive.spins,cardans:drive.cardans, solve(angle) {
         if (!Number.isFinite(angle)) return null
         const poses = new Map()
         const turns = new Map()
@@ -311,6 +313,10 @@ export function engineDrive(selected, parts, graph, gears, joints, belts) {
             turns.set(spin, turnPose(vector(spin.start), vector(spin.axis), radians))
           }
           poses.set(id, turns.get(spin))
+        }
+        for(const [id,cross] of drive.cardans){
+          const {center,rotation}=cross(angle)
+          poses.set(id,{rotation,translation:center.clone().sub(center.clone().applyQuaternion(rotation))})
         }
         const crankPose = poses.get(driver)
         for (const cylinder of cylinders) solvePiston(cylinder, crankPose, axis, poses)
