@@ -309,3 +309,17 @@ body:has(.editor:not([hidden])){overflow:hidden}
 
 .editor-actuator-state{display:block;color:var(--gold,#e5b75b);font-size:12px;font-variant-numeric:tabular-nums;line-height:1.45}
 .editor-actuator-state[hidden]{display:none}
+
+/* Kinematic collision control uses the standard editor button palette. */
+.editor-collision-panel{display:grid;gap:8px;margin-block:8px;font-size:12px}
+.editor-collision-panel[hidden],.editor-collision-panel [hidden]{display:none}
+.editor-collision-panel>button{display:flex;align-items:center;gap:8px;width:100%;text-align:left}
+.editor-collision-panel>button>span{flex:1}
+.editor-collision-panel>button>small{font-size:11px;opacity:.8}
+.editor-collision-panel>button[aria-pressed=true]{border-color:#5aa77a}
+.editor-collision-panel>button[aria-pressed=true]>small{color:#5aa77a;opacity:1}
+.editor-collision-status{border-left:2px solid #e5776d;padding:5px 8px;line-height:1.45;overflow-wrap:anywhere;margin:0}
+.editor-collision-panel details{border:1px solid var(--workspace-line,rgba(128,128,128,.25));border-radius:8px;padding:8px}
+.editor-collision-panel details label{display:grid;grid-template-columns:1fr minmax(55px,85px);align-items:center;gap:8px;margin-top:8px}
+.editor-collision-panel details input{width:100%;min-width:0;box-sizing:border-box}
+.editor-collision-panel details small{display:block;opacity:.75;line-height:1.4}

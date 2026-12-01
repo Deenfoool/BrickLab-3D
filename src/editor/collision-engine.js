@@ -1,0 +1,407 @@
+// Collision queries use the actual LDraw triangle surfaces, not solid
+// bounding boxes. Cache each design's local BVH; transform only candidate
+// node bounds/triangles during a narrow-phase query.
+import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
+import {worldPort,retainedPlacement} from './placement.js?v=catch-51149-1'
+import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
+import {gearPoses} from './model.js?v=catch-51149-1'
+import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
+import {actuatorOffset,actuatorPhase} from '../mechanics/actuators.js'
+import {connectionMode,evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-2'
+
+const EPS=1e-7,contactMargin=.15,surfaceTolerance=.001
+const vec=a=>new Vector3().fromArray(a)
+const quat=a=>new Quaternion().fromArray(a).normalize()
+const key=(a,b)=>JSON.stringify([a,b].sort())
+const near=(a,b)=>Math.abs(a-b)<EPS
+const matrix=(p)=>new Matrix4().compose(vec(p.position),quat(p.rotation),
+  vec(p.previewScale??[1,1,1]).multiply(new Vector3(p.mirrored?-1:1,1,1)))
+const sameMatrix=(a,b)=>a.elements.every((x,i)=>Math.abs(x-b.elements[i])<EPS)
+const modelCache=new WeakMap()
+function buildNode(triangles){
+  const box=new Box3()
+  for(const t of triangles)box.union(t.box)
+  if(triangles.length<=8)return {box,triangles}
+  const size=box.getSize(new Vector3()),axis=size.x>=size.y&&size.x>=size.z?'x':size.y>=size.z?'y':'z'
+  triangles.sort((a,b)=>a.center[axis]-b.center[axis])
+  const mid=triangles.length>>1
+  return {box,left:buildNode(triangles.slice(0,mid)),right:buildNode(triangles.slice(mid))}
+}
+function shapeFor(model){
+  if(!model)return null
+  if(modelCache.has(model))return modelCache.get(model)
+  const sections=new Map()
+  for(const mesh of model.meshes??[]){
+    const position=mesh.getAttribute('position'),index=mesh.index
+    if(!position)continue
+    const section=mesh.userData?.actuatorSection??'body'
+    if(!sections.has(section))sections.set(section,[])
+    const list=sections.get(section),count=index?.count??position.count
+    for(let i=0;i+2<count;i+=3){
+      const vertices=[0,1,2].map(n=>new Vector3().fromBufferAttribute(position,index?index.getX(i+n):i+n))
+      const [a,b,c]=vertices
+      if(b.clone().sub(a).cross(c.clone().sub(a)).lengthSq()<EPS**2)continue
+      const box=new Box3().setFromPoints(vertices)
+      list.push({vertices,box,center:box.getCenter(new Vector3())})
+    }
+  }
+  const shape=[...sections].filter(([,ts])=>ts.length).map(([section,ts])=>({section,node:buildNode(ts)}))
+  modelCache.set(model,shape)
+  return shape
+}
+function sectionMatrix(p,section){
+  const base=matrix(p)
+  if(section==='rod')base.multiply(new Matrix4().makeTranslation(0,0,actuatorOffset(p)+(p.previewActuatorRod??0)))
+  if(section==='input')base.multiply(new Matrix4().makeRotationZ(actuatorPhase(p)+(p.previewActuatorInput??0)))
+  return base
+}
+function roughBounds(p,model){
+  if(!model?.bounds)return null
+  const box=model.bounds.clone().applyMatrix4(matrix(p))
+  if(p.previewActuatorRod||p.actuatorExtension){
+    box.union(model.bounds.clone().applyMatrix4(sectionMatrix(p,'rod')))
+  }
+  if(p.previewActuatorInput||p.actuatorInputPhase){
+    box.union(model.bounds.clone().applyMatrix4(sectionMatrix(p,'input')))
+  }
+  return box
+}
+function overlaps(a,b){
+  // A shared face is not penetration. Mesh nodes themselves may be flat,
+  // so the narrow phase uses inclusive boxes and strict crossing below.
+  return a.max.x>b.min.x+EPS&&b.max.x>a.min.x+EPS&&
+    a.max.y>b.min.y+EPS&&b.max.y>a.min.y+EPS&&a.max.z>b.min.z+EPS&&b.max.z>a.min.z+EPS
+}
+function edgeCross(a,b,triangle,normal){
+  const [x,y,z]=triangle
+  const da=a.clone().sub(x).dot(normal),db=b.clone().sub(x).dot(normal)
+  if(da*db>=0||Math.min(Math.abs(da),Math.abs(db))<surfaceTolerance)return null
+  const point=a.clone().lerp(b,da/(da-db))
+  for(const [u,v] of [[x,y],[y,z],[z,x]]){
+    const edge=v.clone().sub(u)
+    if(edge.cross(point.clone().sub(u)).dot(normal)<-EPS)return null
+  }
+  return point
+}
+function crossing(a,b,ignored){
+  const normal=t=>t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize()
+  const na=normal(a),nb=normal(b)
+  if(Math.abs(na.dot(nb))>1-EPS)return null
+  for(const [edges,face,n] of [[a,b,nb],[b,a,na]])for(let i=0;i<3;i++){
+    const p=edgeCross(edges[i],edges[(i+1)%3],face,n)
+    if(p&&!ignored(p))return {point:p,normal:n}
+  }
+  return null
+}
+// Closed mesh containment is needed when a thin object passes entirely
+// inside another. This is a conservative parity test, only after no
+// transverse surface crossing and for a vertex inside the other bounds.
+// Non-watertight meshes may be ambiguous: require agreement of two rays.
+function rayCount(node,origin,dir,budget){
+  if(--budget.left<0)return null
+  const inv=[1/dir.x,1/dir.y,1/dir.z],o=origin.toArray(),lo=node.box.min.toArray(),hi=node.box.max.toArray()
+  let t0=0,t1=Infinity
+  for(let i=0;i<3;i++){const a=(lo[i]-o[i])*inv[i],b=(hi[i]-o[i])*inv[i];t0=Math.max(t0,Math.min(a,b));t1=Math.min(t1,Math.max(a,b))}
+  if(t1<t0)return []
+  if(!node.triangles){const a=rayCount(node.left,origin,dir,budget),b=rayCount(node.right,origin,dir,budget);return a&&b?[...a,...b]:null}
+  const hits=[]
+  for(const t of node.triangles){
+    const [a,b,c]=t.vertices,e1=b.clone().sub(a),e2=c.clone().sub(a)
+    const p=dir.clone().cross(e2),det=e1.dot(p)
+    if(Math.abs(det)<EPS)continue
+    const d=origin.clone().sub(a),u=d.dot(p)/det,q=d.clone().cross(e1),v=dir.dot(q)/det,dist=e2.dot(q)/det
+    if(u>=-EPS&&v>=-EPS&&u+v<=1+EPS&&dist>EPS)hits.push(dist)
+  }
+  return hits
+}
+function onSurface(node,point,budget){
+  if(--budget.left<0)return true
+  if(node.box.distanceToPoint(point)>surfaceTolerance)return false
+  if(!node.triangles)return onSurface(node.left,point,budget)||onSurface(node.right,point,budget)
+  const closest=new Vector3()
+  for(const t of node.triangles){
+    if(--budget.left<0)return true
+    if(t.box.distanceToPoint(point)>surfaceTolerance)continue
+    new Triangle(...t.vertices).closestPointToPoint(point,closest)
+    if(closest.distanceToSquared(point)<=surfaceTolerance**2)return true
+  }
+  return false
+}
+function interior(node,point,budget){
+  if(!node.box.containsPoint(point))return false
+  if(['x','y','z'].some(k=>point[k]<=node.box.min[k]+EPS||point[k]>=node.box.max[k]-EPS))return false
+  if(onSurface(node,point,budget))return false
+  for(const ray of [new Vector3(1,.371,.217),new Vector3(.173,1,.419)]){
+    const hits=rayCount(node,point,ray,budget)
+    if(!hits)return false
+    hits.sort((a,b)=>a-b)
+    const unique=hits.filter((t,i)=>!i||Math.abs(t-hits[i-1])>EPS)
+    if(unique.length%2===0)return false
+  }
+  return true
+}
+function representative(node){
+  while(!node.triangles)node=node.left
+  return node.triangles[0].vertices[0]
+}
+function intersectNodes(a,b,relative,toWorld,allow,budget){
+  const boxes=new WeakMap(),triangles=new WeakMap()
+  const boxB=n=>{if(!boxes.has(n))boxes.set(n,n.box.clone().applyMatrix4(relative));return boxes.get(n)}
+  const transformed=t=>{if(!triangles.has(t))triangles.set(t,t.vertices.map(p=>p.clone().applyMatrix4(relative)));return triangles.get(t)}
+  const ignore=p=>allow(p.clone().applyMatrix4(toWorld))
+  const pending=[[a,b]]
+  while(pending.length){
+    if(--budget.left<0)return {limited:true}
+    const [x,y]=pending.pop()
+    if(!x.box.intersectsBox(boxB(y)))continue
+    if(x.triangles&&y.triangles){
+      for(const ta of x.triangles)for(const tb of y.triangles){
+        if(--budget.left<0)return {limited:true}
+        if(!ta.box.intersectsBox(boxB(tb)))continue
+        const hit=crossing(ta.vertices,transformed(tb),ignore)
+        if(hit)return {point:hit.point.applyMatrix4(toWorld),normal:hit.normal.transformDirection(toWorld)}
+      }
+    }else if(!x.triangles&&(y.triangles||x.box.getSize(new Vector3()).lengthSq()>=y.box.getSize(new Vector3()).lengthSq())){
+      pending.push([x.left,y],[x.right,y])
+    }else pending.push([x,y.left],[x,y.right])
+  }
+  // Completely nested closed shells have no crossing edges. Only run
+  // containment for strictly interior representative vertices; ordinary
+  // coplanar contact remains legal.
+  const bp=representative(b).clone().applyMatrix4(relative)
+  if(!ignore(bp)&&interior(a,bp,budget))return {point:bp.applyMatrix4(toWorld)}
+  const inverse=relative.clone().invert(),ap=representative(a).clone(),inB=ap.clone().applyMatrix4(inverse)
+  if(!ignore(ap)&&interior(b,inB,budget))return {point:ap.applyMatrix4(toWorld)}
+  // Coincident edges of two parallel faces can avoid transverse crossings.
+  // Probe a bounded set of face interiors on either side of the surface.
+  // A probe is valid only when both parity tests agree that it is solid.
+  function probes(node,other,transform,world){
+    const stack=[node];let tested=0
+    while(stack.length&&tested<24){
+      if(--budget.left<0)return null
+      const n=stack.pop()
+      if(!n.box.clone().applyMatrix4(transform).intersectsBox(other.box))continue
+      if(!n.triangles){stack.push(n.left,n.right);continue}
+      for(const t of n.triangles){
+        if(tested++>=24)break
+        const [x,y,z]=t.vertices,center=x.clone().add(y).add(z).multiplyScalar(1/3)
+        const normal=y.clone().sub(x).cross(z.clone().sub(x)).normalize()
+        for(const sign of [-1,1]){
+          const local=center.clone().addScaledVector(normal,sign*.002)
+          const target=local.clone().applyMatrix4(transform)
+          if(!other.box.containsPoint(target)||allow(world(local))||
+             !interior(node,local,budget)||!interior(other,target,budget))continue
+          return world(local)
+        }
+      }
+    }
+    return null
+  }
+  const pa=probes(a,b,inverse,p=>p.clone().applyMatrix4(toWorld))
+  const pb=pa??probes(b,a,relative,p=>p.clone().applyMatrix4(relative).applyMatrix4(toWorld))
+  if(pb)return {point:pb}
+  return budget.left<0?{limited:true}:null
+}
+function regionForLink(link,a,b){
+  const male=portsFor(a.design).find(p=>p.id===link.shaft.port),female=portsFor(b.design).find(p=>p.id===link.socket.port)
+  if(!male||!female)return null
+  // Only ignore the actual occupied connector region, not the two entire
+  // parts. Thus a mounted lever can still strike the surrounding beam.
+  const socket=worldPort(b,female),shaft=worldPort(a,male)
+  const length=female.sections.reduce((n,s)=>n+s.length,0)
+  const radius=Math.max(...female.sections.map(s=>s.radius),...male.sections.map(s=>s.radius))+contactMargin
+  const anchor=link.fit?.motion?.rotation
+  if(anchor==='ball'||male.role==='shift-tip'||female.role==='shift-groove'){
+    return p=>p.distanceTo(socket.start)<=radius+contactMargin&&p.distanceTo(shaft.start)<=radius+contactMargin
+  }
+  const span=male.sections.reduce((n,s)=>n+s.length,0),offset=shaft.start.clone().sub(socket.start).dot(socket.axis)
+  const direction=Math.sign(shaft.axis.dot(socket.axis))||1
+  if(Math.abs(shaft.axis.dot(socket.axis))<.9999)return null
+  const lo=Math.max(0,Math.min(offset,offset+span*direction))-contactMargin
+  const hi=Math.min(length,Math.max(offset,offset+span*direction))+contactMargin
+  return p=>{
+    const d=p.clone().sub(socket.start),t=d.dot(socket.axis)
+    return t>=lo&&t<=hi&&d.addScaledVector(socket.axis,-t).length()<=radius
+  }
+}
+// A driving ring may engage a previously unconnected clutch face during
+// the motion. Recognize only geometrically admissible, coaxial dog contacts.
+function clutchRegions(a,b){
+  const result=[]
+  for(const [driver,face] of [[a,b],[b,a]])for(const male of portsFor(driver.design)){
+    if(male.role!=='clutch-driver')continue
+    for(const female of portsFor(face.design)){
+      if(female.role!=='clutch-face'||!connectionMode(male,female)?.clutch)continue
+      const measured=retainedPlacement(driver,male,face,female)
+      if(!measured)continue
+      const s=worldPort(face,female),m=worldPort(driver,male)
+      const length=female.sections.reduce((n,x)=>n+x.length,0),span=male.sections.reduce((n,x)=>n+x.length,0)
+      const offset=m.start.clone().sub(s.start).dot(s.axis),direction=measured.placement.direction
+      // Partial engagement must be allowed up to the physical seat. Never
+      // exempt the hub or the opposite side of the clutch.
+      if(direction!==-1||offset<-.001||offset>Math.min(length,span)+contactMargin)continue
+      const fit=evaluateInsertion(male,female,{...measured.placement,side:'start',offset:Math.min(length,span)},{seated:true})
+      if(!fit.ok)continue
+      const region=regionForLink({shaft:{port:male.id},socket:{port:female.id}},driver,face)
+      if(region)result.push(region)
+    }
+  }
+  return result
+}
+function toothBand(gear,p){
+  const d=p.clone().sub(vec(gear.center)),axis=vec(gear.axis).normalize(),t=d.dot(axis),r=d.addScaledVector(axis,-t).length()
+  const module=2*gear.radius/gear.teeth
+  return Math.abs(t)<=gear.width/2+contactMargin&&r>=gear.radius-1.6*module&&r<=gear.radius+1.6*module
+}
+function poseChanged(a,b){
+  return !sameMatrix(matrix(a),matrix(b))||
+    !near(a.previewActuatorRod??0,b.previewActuatorRod??0)||!near(a.previewActuatorInput??0,b.previewActuatorInput??0)
+}
+export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=new Set(),workBudget=160000}={}){
+  const visible=parts.filter(p=>!hidden.has(p.id)),original=new Map(visible.map(p=>[p.id,p]))
+  const joined=new Map()
+  for(const l of links){const k=key(l.shaft.part,l.socket.part);if(!joined.has(k))joined.set(k,[]);joined.get(k).push(l)}
+  const gears=new Map(gearPoses(visible).map(g=>[g.part,g])),meshes=new Set()
+  const gearList=[...gears.values()]
+  for(let i=0;i<gearList.length;i++)for(let j=i+1;j<gearList.length;j++){
+    const a=gearList[i],b=gearList[j];if(evaluateGearMesh(a,b).ok)meshes.add(key(a.part,b.part))
+  }
+  const staticBoxes=new Map(visible.map(p=>[p.id,roughBounds(p,models.get(p.design))]))
+  const missing=visible.filter(p=>!staticBoxes.get(p.id)).map(p=>p.id)
+  function check(poses){
+    const changes=new Map(poses.filter(p=>original.has(p.id)).map(p=>[p.id,p]))
+    const moving=new Set([...changes].filter(([id,p])=>poseChanged(p,original.get(id))).map(([id])=>id))
+    if(!moving.size)return null
+    if(missing.length)return {kind:'missing-geometry',ids:missing.slice(0,2)}
+    for(const id of moving)if(fixed.has(id))return {kind:'locked',ids:[id]}
+    const get=id=>changes.get(id)??original.get(id)
+    const entries=visible.map(p=>({p:get(p.id),box:moving.has(p.id)?roughBounds(get(p.id),models.get(p.design)):staticBoxes.get(p.id)}))
+      .filter(e=>e.box).sort((a,b)=>a.box.min.x-b.box.min.x)
+    const budget={left:workBudget},currentGears=new Map(gearPoses([...changes.values()]).map(g=>[g.part,g]))
+    for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
+      const a=entries[i],b=entries[j]
+      if(b.box.min.x>=a.box.max.x-EPS)break
+      if(!moving.has(a.p.id)&&!moving.has(b.p.id)||!overlaps(a.box,b.box))continue
+      if(--budget.left<0)return {kind:'budget',ids:[]}
+      const pa=a.p,pb=b.p,ids=[pa.id,pb.id],pair=key(...ids)
+      const oa=original.get(pa.id),ob=original.get(pb.id)
+      const sa=shapeFor(models.get(pa.design)),sb=shapeFor(models.get(pb.design))
+      if(!sa?.length||!sb?.length)return {kind:'missing-geometry',ids}
+      const regions=(joined.get(pair)??[]).map(l=>regionForLink(l,get(l.shaft.part),get(l.socket.part))).filter(Boolean)
+      if(meshes.has(pair)){
+        const ga=currentGears.get(pa.id)??gears.get(pa.id),gb=currentGears.get(pb.id)??gears.get(pb.id)
+        if(ga&&gb&&evaluateGearMesh(ga,gb).ok)regions.push(p=>toothBand(ga,p)&&toothBand(gb,p))
+      }
+      regions.push(...clutchRegions(pa,pb))
+      const allow=p=>regions.some(fn=>fn(p))
+      for(const x of sa)for(const y of sb){
+        const ma=sectionMatrix(pa,x.section),mb=sectionMatrix(pb,y.section)
+        const relative=ma.clone().invert().multiply(mb)
+        const old=sectionMatrix(oa,x.section).invert().multiply(sectionMatrix(ob,y.section))
+        if(sameMatrix(relative,old))continue // rigid co-motion never creates a new contact
+        if(!overlaps(x.node.box.clone().applyMatrix4(ma),y.node.box.clone().applyMatrix4(mb)))continue
+        const hit=intersectNodes(x.node,y.node,relative,ma,allow,budget)
+        if(hit?.limited)return {kind:'budget',ids}
+        if(hit?.point)return {kind:'contact',ids,point:hit.point.toArray(),normal:hit.normal?.toArray()}
+      }
+    }
+    return null
+  }
+  // Radius in LDU about the model origin, used to estimate swept travel.
+  function travel(a,b){
+    let max=0
+    const byId=new Map(a.map(p=>[p.id,p]))
+    for(const end of b){
+      const start=byId.get(end.id)??original.get(end.id)
+      if(!start)continue
+      const bounds=models.get(end.design)?.bounds
+      const radius=bounds?Math.max(bounds.min.length(),bounds.max.length(),bounds.getSize(new Vector3()).length()):0
+      const d=vec(start.position).distanceTo(vec(end.position))+radius*quat(start.rotation).angleTo(quat(end.rotation))+
+        Math.abs((end.previewActuatorRod??0)-(start.previewActuatorRod??0))+
+        radius*Math.abs((end.previewActuatorInput??0)-(start.previewActuatorInput??0))+
+        radius*vec(start.previewScale??[1,1,1]).distanceTo(vec(end.previewScale??[1,1,1]))
+      max=Math.max(max,d)
+    }
+    return max
+  }
+  function contactTravel(contact,a,b){
+    if(!contact?.point||!contact.ids?.length)return null
+    const before=new Map(a.map(p=>[p.id,p])),after=new Map(b.map(p=>[p.id,p]))
+    const shifts=contact.ids.map(id=>{
+      const start=before.get(id)??original.get(id),end=after.get(id)??original.get(id)
+      if(!start||!end)return new Vector3()
+      const local=vec(contact.point).applyMatrix4(matrix(end).invert())
+      return vec(contact.point).sub(local.applyMatrix4(matrix(start)))
+    })
+    const d=shifts[0].sub(shifts[1]??new Vector3())
+    return contact.normal?Math.abs(d.dot(vec(contact.normal))):d.length()
+  }
+  return {check,travel,missing,contactTravel}
+}
+
+// Bounded, sampled swept-motion validation. Evaluate the ORIGINAL
+// kinematic solver at each sample, not a lerp of the parts. Subdivide by
+// surface travel and parameter distance; if the budget is exhausted stop
+// at the last verified pose instead of jumping through the obstacle.
+export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSamples=192,timeBudgetMs=120}={}){
+  const start=solve(from)
+  if(!start)return {value:from,poses:null,blocked:true,contact:{kind:'solver',ids:[]}}
+  let value=from,poses=start,samples=0,contact=null,step=maxStep
+  const started=typeof performance!=='undefined'?performance.now():null
+  const sample=x=>{
+    if(samples>=maxSamples||(samples>0&&started!==null&&performance.now()-started>timeBudgetMs))return {kind:'budget',ids:[]}
+    samples++
+    const p=solve(x)
+    return p?{poses:p}:{kind:'solver',ids:[]}
+  }
+  if(![from,to,maxStep,maxTravel,maxSamples].every(Number.isFinite)||maxStep<=0||maxTravel<=0||maxSamples<1)return {value:from,poses:start,blocked:true,contact:{kind:'budget',ids:[]}}
+  const direction=Math.sign(to-from)
+  if(!direction)return {value,poses,blocked:false,contact:null,samples}
+  while(Math.abs(to-value)>1e-8){
+    let next=value+direction*Math.min(step,Math.abs(to-value)),s=sample(next)
+    while(s.poses&&scene.travel(poses,s.poses)>maxTravel&&Math.abs(next-value)>1e-6){
+      next=(value+next)/2;s=sample(next)
+    }
+    if(!s.poses){contact=s;break}
+    if(scene.travel(poses,s.poses)>maxTravel){contact={kind:'budget',ids:[]};break}
+    const hit=scene.check(s.poses)
+    if(!hit){
+      const distance=scene.travel(poses,s.poses),delta=Math.abs(next-value)
+      step=Math.min(maxStep,delta*Math.max(1,Math.min(2,maxTravel/Math.max(distance,1e-8))))
+      value=next;poses=s.poses;continue
+    }
+    contact=hit
+    let blockedValue=next,blockedPoses=s.poses
+    if(hit.kind==='contact'||hit.kind==='locked'){
+      let low=value,high=next
+      for(let i=0;i<14&&Math.abs(high-low)>1e-5;i++){
+        const mid=(low+high)/2,t=sample(mid)
+        if(!t.poses)break
+        const h=scene.check(t.poses)
+        if(h){high=mid;if(h.kind==='contact'){contact=h;blockedValue=mid;blockedPoses=t.poses}}
+        else {low=mid;value=mid;poses=t.poses}
+      }
+    }
+    if(contact.kind==='contact'&&Math.abs(blockedValue-value)>1e-8){
+      const travel=scene.contactTravel?.(contact,poses,blockedPoses)
+      if(Number.isFinite(travel))contact={...contact,lduPerUnit:travel/Math.abs(blockedValue-value)}
+    }
+    break
+  }
+  return {value,poses,blocked:!!contact,contact,samples}
+}
+
+// Virtual work estimate, not a material stress solver. Input torque is
+// reflected to the contact using the local motion Jacobian. The assumed
+// spring stiffness is deliberately user-configurable; no mesh deformation
+// or measured ABS properties are claimed.
+export function estimateContactLoad(contact,{torqueNm,stiffnessNPerMm=100,linearForceN,unit='degrees'}={}){
+  const jac=contact?.lduPerUnit
+  if(!Number.isFinite(jac)||jac<=1e-8||!Number.isFinite(stiffnessNPerMm)||stiffnessNPerMm<=0)return null
+  const metersPerUnit=jac*.0004
+  const force=unit==='linear'
+    ? Number.isFinite(linearForceN)&&linearForceN>=0?linearForceN*.0004/metersPerUnit:null
+    : Number.isFinite(torqueNm)&&torqueNm>=0?torqueNm/(metersPerUnit*180/Math.PI):null
+  if(force===null||!Number.isFinite(force)||force>1e6)return null
+  return {forceN:force,deflectionMm:force/stiffnessNPerMm,stiffnessNPerMm,torqueNm:unit==='linear'?null:torqueNm}
+}

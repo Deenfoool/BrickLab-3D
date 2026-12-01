@@ -3,6 +3,7 @@
 const preferences = Object.freeze({
   sound: { storage: 'bricklab.editor.sound', defaultValue: 'on', values: ['on', 'off'] },
   snap: { storage: 'bricklab.editor.snap', defaultValue: 'on', values: ['on', 'off'] },
+  kinematicCollisions: { storage: 'bricklab.editor.kinematicCollisions', defaultValue: 'off', values: ['on', 'off'] },
   rotationSnap: { storage: 'bricklab.editor.rotationSnap', defaultValue: 'on', values: ['on', 'off'] },
   grid: { storage: 'bricklab.editor.grid', defaultValue: 'on', values: ['on', 'off'] },
   axes: { storage: 'bricklab.editor.axes', defaultValue: 'on', values: ['on', 'off'] },
