@@ -263,3 +263,11 @@ export function previewActuatorMesh(group,part){
     if(section==='input')mesh.rotation.z=phase
   }
 }
+
+export async function loadStudioGeometryModel(content) {
+  const loader=await newLoader();loader.addDefaultMaterials();loader.smoothNormals=false
+  const group=await new Promise((resolve,reject)=>loader.parse(content,resolve,reject))
+  const model=extractModel(group)
+  if(!model)throw Error('empty_studio_geometry')
+  return model
+}

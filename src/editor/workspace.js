@@ -108,6 +108,7 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
   cmdButton(projectItems,'history','history',tr('История версий','Version history'))
   section(projectItems,tr('Студия конструктора','Builder studio'))
   cmdButton(projectItems,'photo','camera','Photo Studio')
+  cmdButton(projectItems,'timelapse','camera',tr('Таймлапс сборки','Assembly timelapse'))
   cmdButton(projectItems,'instructions','instruction','Instruction Studio')
   cmdButton(projectItems,'live','users',tr('Совместная сессия','Live collaboration'))
   section(projectItems,tr('Инженерные инструменты','Engineering tools'))
