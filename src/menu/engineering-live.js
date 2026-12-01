@@ -1,3 +1,4 @@
+import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
 // Public contest interface. All authoritative phase and ownership checks are on the server.
 const base='/api/championships/season-01'
 const root=document.getElementById('engineering-live')
@@ -72,7 +73,7 @@ async function render(){
    }
    form.append(link('/championships/season-01/rules'+(en?'/en':''),t('Открыть правила','Open rules')))
    const submit=el('button','season-button',t('Подать конкурсную работу','Submit entry'));submit.type='submit';form.append(submit)
-   form.onsubmit=e=>{e.preventDefault();const choice=select.selectedOptions[0];if(!choice||!Object.values(checks).every(c=>c.checked))return;void run(async()=>{await call(base+'/submit','POST',{projectId:choice.value,revision:Number(choice.dataset.revision),description:description.value,rulesVersion:state.rulesVersion,...Object.fromEntries(Object.keys(checks).map(k=>[k,true]))});await render()})}
+   form.onsubmit=e=>{e.preventDefault();const choice=select.selectedOptions[0];if(!choice||!Object.values(checks).every(c=>c.checked))return;void run(async()=>{await call(base+'/submit','POST',{projectId:choice.value,revision:Number(choice.dataset.revision),description:description.value,rulesVersion:state.rulesVersion,...Object.fromEntries(Object.keys(checks).map(k=>[k,true]))});void recordFunnel('entry');await render()})}
    personal.append(form)
   }
  }else personal.append(el('p',null,t('Приём работ закрыт.','Submissions are closed.')))
@@ -93,4 +94,4 @@ async function render(){
  await page()
  content.append(gallery);main.replaceChildren(content)
 }
-if(root){root.replaceChildren(notice,main);void run(render)}
+if(root){root.replaceChildren(notice,main);void initFunnel();void mountFunnelConsent(document.getElementById('funnel-season'));void run(render)}
