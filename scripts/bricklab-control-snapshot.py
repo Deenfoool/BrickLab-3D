@@ -116,16 +116,19 @@ def traffic_report(lines,now=None):
     first=today-datetime.timedelta(days=6)
     days=defaultdict(Counter)
     routes,sources=Counter(),Counter()
+    matched=0
     for line in lines:
         match=TRAFFIC_LINE.match(line)
         if not match: continue
+        matched+=1
         stamp,method,target,status,ref,ua=match.groups()
         if method!="GET" or len(target)>4096: continue
         try:
-            day=datetime.datetime.strptime(stamp,"%d/%b/%Y:%H:%M:%S %z").astimezone(TRAFFIC_MSK).date()
             parsed=urlsplit(target)
             route=traffic_route(parsed.path)
-            if day<first or day>today or not route or parsed.netloc: continue
+            if not route or parsed.netloc: continue
+            day=datetime.datetime.strptime(stamp,"%d/%b/%Y:%H:%M:%S %z").astimezone(TRAFFIC_MSK).date()
+            if day<first or day>today: continue
             if status.startswith("5"):
                 days[day.isoformat()]["errors"]+=1
                 continue
@@ -136,7 +139,7 @@ def traffic_report(lines,now=None):
         days[day.isoformat()]["pages"]+=1
         routes[route]+=1
         sources[source]+=1
-    return {"days":[{"day":d,"pages":c["pages"],"errors":c["errors"]} for d,c in sorted(days.items())],
+    return {"matched_records":matched,"days":[{"day":d,"pages":c["pages"],"errors":c["errors"]} for d,c in sorted(days.items())],
             "page_requests":sum(routes.values()),"page_errors":sum(c["errors"] for c in days.values()),
             "routes":dict(routes),"sources":dict(sources)}
 
@@ -173,7 +176,7 @@ def traffic_snapshot(directory=pathlib.Path("/var/log/nginx")):
             except (OSError,EOFError):
                 partial=True
     report=traffic_report(lines())
-    if not read: return {"available":False,"scope":scope}
+    if not read or not report.pop("matched_records"): return {"available":False,"scope":scope}
     return {"available":True,"scope":scope,"partial":partial,**report}
 
 def collect():
