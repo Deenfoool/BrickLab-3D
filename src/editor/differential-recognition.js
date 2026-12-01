@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {worldPort} from './placement.js?v=catch-51149-1'
 
