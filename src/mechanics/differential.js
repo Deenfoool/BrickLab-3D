@@ -79,3 +79,52 @@ export function fitCoupledDifferentials(axles,{input}={}){
  }
  return {input,outputs}
 }
+
+// Ideal symmetric open differential: equal torque at its two outputs.
+// Each wheel supplies a contact torque capacity (N m, or angular impulse
+// N m s if called per physics step). Ratios are wheel speed / output speed.
+// A rigid common input can feed other axles if one axle loses traction.
+export function allocateOpenDifferentialTorque(axles,inputBudget){
+ if(!Array.isArray(axles)||!Number.isFinite(inputBudget)||inputBudget<0)return null
+ const ids=new Set(),wheelIds=new Set(),rows=[]
+ for(const axle of axles){
+  const gain=Math.abs(axle.ratio)
+  if(typeof axle.id!=='string'||ids.has(axle.id)||!Number.isFinite(gain)||gain<1e-10)return null
+  ids.add(axle.id)
+  const sides={left:[],right:[]}
+  for(const w of axle.wheels??[]){
+   if(!['left','right'].includes(w.side)||typeof w.id!=='string'||wheelIds.has(w.id)||!Number.isFinite(w.ratio)||Math.abs(w.ratio)<1e-10||!Number.isFinite(w.capacity)||w.capacity<0||!Number.isFinite(w.request)||w.request<0)return null
+   wheelIds.add(w.id);sides[w.side].push({...w,ratio:Math.abs(w.ratio)})
+  }
+  const cap=side=>sides[side].reduce((s,w)=>s+w.capacity*w.ratio,0)
+  const request=side=>sides[side].reduce((s,w)=>s+w.request*w.ratio,0)
+  const max=Math.min(cap('left'),cap('right'))*2*gain
+  const demand=(request('left')+request('right'))*gain
+  if(!Number.isFinite(max)||!Number.isFinite(demand))return null
+  rows.push({axle,gain,sides,max,demand,allocated:0})
+ }
+ // Weighted water-fill: demand proportions until a branch reaches its limit.
+ let remaining=inputBudget,active=rows.filter(r=>r.max>0&&r.demand>0)
+ for(let pass=0;pass<=rows.length&&remaining>1e-12&&active.length;pass++){
+  const weight=active.reduce((s,r)=>s+r.demand,0)
+  if(!(weight>0))break
+  let used=0
+  for(const r of active){
+   const amount=Math.min(r.max-r.allocated,Math.max(0,remaining*r.demand/weight))
+   r.allocated+=amount;used+=amount
+  }
+  if(!(used>1e-12))break
+  remaining=Math.max(0,remaining-used)
+  active=active.filter(r=>r.max-r.allocated>1e-12)
+ }
+ const wheels=new Map(),outputs=new Map()
+ for(const r of rows){
+  const torque=r.allocated/(2*r.gain)
+  outputs.set(r.axle.id,{left:torque,right:torque,input:r.allocated})
+  for(const side of ['left','right']){
+   const total=r.sides[side].reduce((s,w)=>s+w.capacity*w.ratio,0)
+   for(const w of r.sides[side])wheels.set(w.id,total?torque*w.capacity/total:0)
+  }
+ }
+ return {wheels,outputs,unused:remaining}
+}
