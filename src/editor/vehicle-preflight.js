@@ -63,10 +63,14 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
   let motion
   try{motion=rotationMotion(unit.carrier,parts,assembly)}catch(error){report.solverErrors.push({id:unit.carrier,phase:'differential',reason:String(error.message??error).slice(0,200)})}
   unit.kinematics=Boolean(motion?.ok&&motion.differential)
-  unit.wheels=unit.kinematics?contacts.filter(c=>motion.spins.has(c.wheel.id)&&Math.abs(vec(motion.spins.get(c.wheel.id).axis).dot(c.axis))>.99).map(c=>c.wheel.id):[]
-  if(unit.kinematics&&unit.wheels.length){
-   unit.wheels.forEach(id=>seen.add(id))
-   report.rolling.push({source:unit.carrier,wheels:unit.wheels,reason:null,movingParts:motion.spins.size+1,differential:true})
+  const own=unit.kinematics?motion.differential.axles.find(a=>a.unit.carrier===unit.carrier):null
+  unit.wheels=own?contacts.filter(c=>[own.left,own.right].some(b=>b.spins.has(c.wheel.id))&&Math.abs(vec(motion.spins.get(c.wheel.id).axis).dot(c.axis))>.99).map(c=>c.wheel.id):[]
+  unit.sharedCarriers=unit.kinematics?motion.differential.axles.map(a=>a.unit.carrier):[]
+  unit.crownMeshes=unit.kinematics?motion.meshes.filter(m=>m.a===unit.carrier||m.b===unit.carrier):[]
+  if(unit.kinematics&&unit.wheels.length&&!unit.wheels.every(id=>seen.has(id))){
+   const wheels=contacts.filter(c=>motion.spins.has(c.wheel.id)&&Math.abs(vec(motion.spins.get(c.wheel.id).axis).dot(c.axis))>.99).map(c=>c.wheel.id)
+   wheels.forEach(id=>seen.add(id))
+   report.rolling.push({source:unit.carrier,wheels,reason:null,movingParts:motion.spins.size+motion.differential.axles.length+motion.cardans.size,differential:true,carriers:unit.sharedCarriers})
   }
   await yieldTask()
  }
