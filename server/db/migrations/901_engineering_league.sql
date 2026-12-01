@@ -70,6 +70,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
  SELECT coalesce((SELECT jsonb_build_object('id',s.id,'approved',true,'rulesVersion',s.rules_version,'rulesText',s.rules_text,
   'start',s.starts_at,'close',s.closes_at,'appeals',s.appeals_at,'result',s.results_at,'payout',s.payout_due_at,
   'prizeRub',s.prize_rub,'paid',s.paid_at IS NOT NULL,
+  'winner',(SELECT jsonb_build_object('title',e.title,'author',e.author_label) FROM bricklab.engineering_entries e JOIN bricklab.public_profiles p ON p.user_id=e.owner_id AND p.visible JOIN bricklab.users u ON u.id=e.owner_id AND u.blocked_at IS NULL WHERE e.season_id=s.id AND e.rank=1 AND s.finalized_at IS NOT NULL),
   'phase',CASE WHEN s.finalized_at IS NOT NULL THEN 'finished' WHEN statement_timestamp()<s.starts_at THEN 'scheduled'
   WHEN statement_timestamp()<s.closes_at THEN 'submissions' WHEN statement_timestamp()<s.appeals_at THEN 'review'
   WHEN statement_timestamp()<s.results_at THEN 'appeals' ELSE 'final_review' END,
