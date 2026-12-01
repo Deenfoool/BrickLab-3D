@@ -1,8 +1,8 @@
 import {Vector3,Quaternion} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {connectionMode} from '../mechanics/axial.js?v=linear-actuator-2'
-import {createAssembly,connectPlaced} from './model.js?v=vehicle-reference-5'
+import {createAssembly,connectPlaced} from './model.js?v=stage2-differential-1'
 const vec=a=>new Vector3().fromArray(a)
 const endpointKey=(part,port)=>JSON.stringify([part,port])
 const round=n=>Math.round(n*1e6)/1e6
