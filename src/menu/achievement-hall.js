@@ -11,7 +11,7 @@ const el=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.classNam
 function icon(id){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(s.namespaceURI,'use');s.setAttribute('class','icon');s.setAttribute('aria-hidden','true');u.setAttribute('href','#'+id);s.append(u);return s}
 function button(label,fn,disabled=false){const b=el('button','workspace-action',label);b.type='button';b.disabled=disabled;b.onclick=fn;return b}
 function bar(n,max){const p=el('progress','achievement-bar');p.max=Math.max(1,max);p.value=Math.min(p.max,Math.max(0,n));return p}
-export function renderAchievementMedal(a){const m=el('div','achievement-medal rarity-'+a.rarity);m.append(icon(a.icon));return m}
+export function renderAchievementMedal(a){const m=el('div','achievement-medal rarity-'+a.rarity);m.append(icon(a.icon));if(a.id?.startsWith('leagueSeason01')){m.classList.add('league-season-medal','league-medal-'+a.id.replace('leagueSeason01','').toLowerCase());m.append(el('span','league-season-medal-mark','S01'))}return m}
 export function renderAchievements({lang,progress,profile,busy,saveProfile,go,refresh,showcaseOnly=false}){
  lang=lang==='ru'?'ru':'en';const t=words[lang],root=el('section','achievement-hall')
  if(!progress){root.append(el('p','account-muted',t.missing),button(t.refresh,refresh,busy));return root}
