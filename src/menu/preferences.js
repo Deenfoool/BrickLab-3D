@@ -1,7 +1,9 @@
+import {environmentIds} from '../editor/workbench-options.js?v=gallery-1'
+
 // Global user preferences. Kept separately from the saved build documents.
 // Storage failures are treated as defaults rather than blocking the editor.
 const preferences = Object.freeze({
-  editorEnvironment: { storage: 'bricklab.editor.environment', defaultValue: 'studio', values: ['studio', 'table'] },
+  editorEnvironment: { storage: 'bricklab.editor.environment', defaultValue: 'studio', values: environmentIds },
   sound: { storage: 'bricklab.editor.sound', defaultValue: 'on', values: ['on', 'off'] },
   snap: { storage: 'bricklab.editor.snap', defaultValue: 'on', values: ['on', 'off'] },
   kinematicCollisions: { storage: 'bricklab.editor.kinematicCollisions', defaultValue: 'off', values: ['on', 'off'] },
