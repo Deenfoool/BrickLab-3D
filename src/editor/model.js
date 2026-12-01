@@ -338,7 +338,13 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
   const gears = gearPoses(parts).filter(g=>!internal.has(g.part))
   if (linearActuators[driver?.design]) return linearActuatorMotion(selected, parts, joints)
-  if(!driver)return null
+  // Engine discovery also supports an unspecified selected part (the 858
+  // reference engine and automatic mechanism discovery rely on this).
+  if(!driver){
+    const engine=engineDrive(selected,byId,graph,gears,joints,assembly.belts)
+    if(engine&&units.some(u=>[u.carrier,u.left.shaft,u.left.gear,u.right.shaft,u.right.gear,u.satellite.gear].some(id=>engine.spins.has(id))))return {ok:false,reason:'incomplete-differential'}
+    return engine
+  }
   const ports = portsFor(driver.design)
   const rotor = ports.some(port => spinRoles.has(port.role)) ? rotationPort(ports) : ports.find(port => port.rotor)
   const preferred = sprockets[driver.design] ? trackLine(driver) : rotor && portLine(driver, rotor)
