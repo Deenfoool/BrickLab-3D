@@ -1,8 +1,8 @@
 import {Quaternion,Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {connectionMode,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
 import {worldPort,retainedPlacement,joinedPose} from './placement.js?v=catch-51149-1'
-import {createAssembly,connectPlaced} from './model.js?v=vehicle-reference-5'
+import {createAssembly,connectPlaced} from './model.js?v=stage2-differential-1'
 const vec=a=>new Vector3().fromArray(a)
 const quat=p=>new Quaternion().fromArray(p.rotation).normalize()
 const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
