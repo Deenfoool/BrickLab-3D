@@ -323,3 +323,25 @@ body:has(.editor:not([hidden])){overflow:hidden}
 .editor-collision-panel details label{display:grid;grid-template-columns:1fr minmax(55px,85px);align-items:center;gap:8px;margin-top:8px}
 .editor-collision-panel details input{width:100%;min-width:0;box-sizing:border-box}
 .editor-collision-panel details small{display:block;opacity:.75;line-height:1.4}
+
+/* Service mode isolates the editor in a native modal; inventory replaces
+   the library and the tool dock stays directly below the work area. */
+.bricklab-service{--service-bg:#1b2028;--service-panel:#242b35;--service-line:#38424f;--service-text:#e7edf5;position:fixed;inset:0;width:min(1440px,96vw);height:min(920px,94dvh);max-width:96vw;max-height:94dvh;margin:auto;padding:0;border:1px solid var(--service-line);border-radius:16px;background:var(--service-bg);color:var(--service-text);box-shadow:0 24px 100px #0009;overflow:hidden;font:inherit}
+.bricklab-service[open]{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:62px minmax(0,1fr)}
+.bricklab-service::backdrop{background:#0d1119e8;backdrop-filter:blur(7px)}
+.service-header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--service-line);background:#222934}
+.service-header>div{display:grid;gap:4px}.service-header small,.service-inventory small,.service-stage footer>small{font-size:11px;color:#a6b0bd;line-height:1.45}
+.service-header [data-progress]{font-variant-numeric:tabular-nums;color:#c3d4e5;font-size:12px}
+.bricklab-service button{background:#303945;border:1px solid #485565;border-radius:8px;color:inherit;padding:9px 12px;font:inherit;font-size:12px;cursor:pointer}
+.bricklab-service button:hover:not(:disabled){background:#3e4a5a}.bricklab-service button:disabled{opacity:.42;cursor:not-allowed}
+.bricklab-service button[aria-pressed=true]{border-color:#e6b35c;box-shadow:inset 0 0 0 1px #e6b35c}
+.service-inventory{min-height:0;overflow:auto;background:var(--service-panel);padding:16px;display:flex;flex-direction:column;gap:12px;border-right:1px solid var(--service-line)}
+.service-inventory h3{margin:0;font-size:15px}.service-inventory [data-inventory]{display:grid;gap:7px}.service-item{display:flex;align-items:center;gap:9px;text-align:left;min-height:48px}
+.service-item svg{width:37px;flex-shrink:0;height:26px}.service-cells{display:grid;grid-template-columns:1fr 1fr;gap:5px}.service-cells button{padding:7px 4px;font-size:11px}
+.service-stage{min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;position:relative}
+.service-viewport{position:relative;min-width:0;min-height:0;overflow:hidden}.service-viewport canvas{display:block;width:100%;height:100%;touch-action:none}
+.service-instruction{padding:10px 15px;min-height:38px;box-sizing:border-box;text-align:center;background:#242b35;font-size:12px;border-top:1px solid var(--service-line)}
+.service-stage footer{padding:12px;display:flex;align-items:center;flex-direction:column;gap:8px;background:#1e252e}
+.service-stage [data-finish]{background:#315c48;border-color:#487e63;font-weight:600;min-width:220px}
+.service-tools{display:flex;gap:8px}.service-tools button{display:flex;align-items:center;gap:7px;padding:10px 15px}.service-tools svg{width:21px;height:21px}
+@media(max-width:720px){.bricklab-service[open]{grid-template-columns:135px minmax(0,1fr);width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border-radius:0}.service-inventory{padding:8px}.service-header{padding:8px}.service-header [data-progress]{font-size:10px}.service-header small{display:none}.service-cells{grid-template-columns:1fr}.service-item{padding:6px;min-height:36px}.service-item svg{width:23px}.service-stage footer>small{display:none}.service-stage [data-finish]{min-width:0;width:100%}}
