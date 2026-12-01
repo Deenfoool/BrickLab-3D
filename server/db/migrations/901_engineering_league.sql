@@ -149,7 +149,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 DECLARE actor uuid:=bricklab.engineering_actor(true); result jsonb;
 BEGIN
  SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) INTO result FROM (
- SELECT id,title,description,author_label AS author,revision,state,note,appeal,appeal_reply AS "appealReply",rank,submitted_at AS "submittedAt",
+ SELECT id,owner_id AS "ownerId",title,description,author_label AS author,revision,state,note,appeal,appeal_reply AS "appealReply",rank,submitted_at AS "submittedAt",
  CASE WHEN state='scored' THEN jsonb_build_object('functionality',functionality,'complexity',complexity,'originality',originality,'appearance',appearance) END AS scores
  FROM bricklab.engineering_entries WHERE season_id=p_season ORDER BY submitted_at,id LIMIT 50 OFFSET greatest(0,least(coalesce(p_offset,0),10000))
  ) x;
