@@ -4,7 +4,7 @@ import { sessionDiagnostics } from '../feedback/diagnostics.js?v=bug-report-v1'
 import { mountBugReport } from '../feedback/dialog.js?v=events-1'
 import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
-import { locales } from './locale.js?v=season-one-1'
+import { locales } from './locale.js?v=engineering-1'
 import {mountStore} from './store.js?v=brand-plus-1'
 import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=season-one-3'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
@@ -12,12 +12,12 @@ import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=rehearsal-1'
+import { createCloudAccount } from './account.js?v=engineering-1'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=full-settings'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
-import {mountSeasonWelcome} from './season-welcome.js?v=1'
+import {mountSeasonWelcome} from './season-welcome.js?v=2'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
@@ -949,4 +949,12 @@ window.addEventListener('storage', event => {
   }
 })
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
-startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>requestAnimationFrame(()=>seasonWelcome.maybeShow()))
+startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
+ if(currentPage()!=='home'||!['','#home','#'].includes(location.hash))return
+ void fetch('/api/championships/season-01',{credentials:'omit',cache:'no-store',redirect:'error'}).then(async response=>{
+  if(!response.ok)return
+  const state=await response.json()
+  if(state?.id!=='season-01'||typeof state.approved!=='boolean')return
+  requestAnimationFrame(()=>seasonWelcome.maybeShow(state.approved?state:undefined))
+ }).catch(()=>{})
+})
