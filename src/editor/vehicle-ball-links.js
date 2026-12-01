@@ -1,7 +1,8 @@
-import {Vector3} from 'three'
+import {Vector3,Quaternion} from 'three'
 import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {connectionMode} from '../mechanics/axial.js?v=linear-actuator-2'
+import {createAssembly,connectPlaced} from './model.js?v=vehicle-reference-5'
 const vec=a=>new Vector3().fromArray(a)
 const endpointKey=(part,port)=>JSON.stringify([part,port])
 const round=n=>Math.round(n*1e6)/1e6
@@ -46,4 +47,57 @@ export function auditBallLinks(parts,connections,{searchRadius=3}={}){
   result.push({part:part.id,design:part.design,nominalLdu:round(nominal),actualLdu:actual===null?null:round(actual),lengthErrorLdu:error===null?null:round(error),status,ends})
  }
  return result
+}
+
+// Repair only an isolated rigid two-socket link with a unique pair of balls.
+// Rotate around its midpoint, never stretch it or move its supporting bodies.
+export async function alignImportedBallLinks(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),signal,yieldTask=()=>new Promise(r=>setTimeout(r,0)),progress=()=>{}}={}){
+ const abort=()=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
+ abort()
+ if(parts.length>6000)throw Error('ball_repair_part_limit')
+ const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
+ const valid=(assembly,expected)=>{
+  const keys=new Set(assembly.connections.map(key))
+  return keys.size===expected.length&&expected.every(l=>keys.has(key(l)))&&assembly.belts.length===belts.length
+ }
+ if(!valid(createAssembly(parts,links,{belts}),links))throw Error('invalid_baseline')
+ const protectedIds=new Set([...hidden,...fixed,...links.flatMap(l=>[l.shaft.part,l.socket.part]),...belts.flatMap(b=>[b.a?.part,b.b?.part])])
+ const byId=new Map(parts.map(p=>[p.id,p])),updated=new Map(),added=[],repairs=[],skipped=[]
+ const reports=auditBallLinks(parts.filter(p=>!hidden.has(p.id)),links,{searchRadius:1})
+ const targets=reports.filter(r=>!protectedIds.has(r.part)&&!byId.get(r.part).mirrored)
+ // Do not let iteration order decide between two links claiming one ball.
+ const claims=new Map()
+ for(const r of targets)for(const e of r.ends)for(const c of e.candidates){
+  const k=endpointKey(c.part,c.port)
+  claims.set(k,(claims.get(k)??0)+1)
+ }
+ for(const [i,r] of targets.slice(0,128).entries()){
+  await yieldTask();abort()
+  progress({done:i,total:Math.min(targets.length,128),repairs:repairs.length})
+  if(r.status!=='pose_mismatch'&&r.status!=='exact_candidate'){skipped.push({id:r.part,reason:r.status});continue}
+  const [a,b]=r.ends.map(e=>e.candidates[0])
+  if(!a||!b||[a,b].some(c=>claims.get(endpointKey(c.part,c.port))!==1)){skipped.push({id:r.part,reason:'competing_ball_claim'});continue}
+  const part=byId.get(r.part),from=r.ends.map(e=>vec(e.center)),to=[vec(a.center),vec(b.center)]
+  if(Math.abs(from[0].distanceTo(from[1])-to[0].distanceTo(to[1]))>.01){skipped.push({id:r.part,reason:'length_mismatch'});continue}
+  const q=new Quaternion().setFromUnitVectors(from[1].clone().sub(from[0]).normalize(),to[1].clone().sub(to[0]).normalize())
+  const mid=from[0].clone().add(from[1]).multiplyScalar(.5),dest=to[0].clone().add(to[1]).multiplyScalar(.5)
+  const position=vec(part.position).sub(mid).applyQuaternion(q).add(dest)
+  if(position.distanceTo(vec(part.position))>1||q.angleTo(new Quaternion())>.035){skipped.push({id:r.part,reason:'pose_capture_limit'});continue}
+  const pose={...part,position:position.toArray(),rotation:q.multiply(new Quaternion().fromArray(part.rotation)).normalize().toArray()}
+  const next=parts.map(p=>p.id===part.id?pose:updated.get(p.id)??p)
+  const scratch=createAssembly(next,[...links,...added],{belts}),proposed=[]
+  for(const [j,c] of [a,b].entries()){
+   const l={shaft:{part:c.part,port:c.port},socket:{part:part.id,port:r.ends[j].port}}
+   const fit=connectPlaced(scratch,updated.get(c.part)??byId.get(c.part),pose,l)
+   if(!fit.ok)break
+   proposed.push({...l,placement:fit.placement})
+  }
+  if(proposed.length!==2){skipped.push({id:r.part,reason:'native_joint_rejected'});continue}
+  updated.set(part.id,pose);added.push(...proposed);repairs.push({id:part.id,design:part.design,links:2})
+ }
+ abort()
+ const next=parts.map(p=>updated.get(p.id)??p),result=[...links,...added]
+ if(!valid(createAssembly(next,result,{belts}),result))throw Error('ball_repair_conflict')
+ progress({done:Math.min(targets.length,128),total:Math.min(targets.length,128),repairs:repairs.length})
+ return {parts:next,links:result,repairs,skipped,limited:targets.length>128}
 }
