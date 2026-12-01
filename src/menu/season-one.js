@@ -20,7 +20,7 @@ export function scoreEntry(scores){
   }
   return total
 }
-// Pure scoring helpers only; no submission or payment API is exposed.
+// Shared scoring for the private rehearsal. No public submissions or payment API.
 export function compareEntries(a,b){
   const total=scoreEntry(b.scores)-scoreEntry(a.scores)
   if(total)return total
