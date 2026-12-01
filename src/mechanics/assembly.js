@@ -1,6 +1,6 @@
 import { connectionMode, evaluateInsertion, overlap, portLength } from './axial.js?v=linear-actuator-1'
-import { evaluateGearMesh } from './gears.js?v=volvo-actuator-xl-1'
-import { rotationPort } from './catalog.js?v=linear-actuator-1'
+import { evaluateGearMesh } from './gears.js?v=stage2-crown-2'
+import { rotationPort } from './catalog.js?v=stage2-differential-1'
 import { cross, dot, isVector, length, subtract, unit } from './vector.js?v=connector-coverage'
 
 const LINEAR_TOLERANCE = .01
