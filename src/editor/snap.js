@@ -470,7 +470,7 @@ export function translationSnaps(members, parts, assembly, scene, axes, insertio
     } }
     const acceptPose = pose => {
       const delta = pose.position.map((value, i) => value - member.position[i])
-      const aligned = (members.length>1?precisionSamePose:samePose)(member, { ...pose, position: member.position }) ||
+      const aligned = (members.length>1?precisionSamePose:samePose)(member, { ...member, ...pose, position: member.position }) ||
         members.length === 1 && new Quaternion().fromArray(member.rotation)
           .angleTo(new Quaternion().fromArray(pose.rotation)) <= Math.PI / 24
       return aligned &&
