@@ -196,9 +196,70 @@ function rackMesh(rack, gears) {
   return null
 }
 
+// A shared rotary transmission may drive multiple distinct steering loops.
+// Solve all directly driven loops at the same input angle, then propagate
+// attached bodies once. Conflicting transforms or joint constraints reject
+// the whole pose rather than silently steering only the first axle.
+function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
+ if(!rotation?.ok||!rotation.spins)return null
+ const driven=[]
+ for(const loop of loops){
+  const rack=racks.find(r=>graph.byPart.get(r.part)===loop.coupler)
+  const mesh=rack&&rackMesh(rack,gears)
+  const spin=mesh&&rotation.spins.get(mesh.gear.part)
+  const travel=rack&& (transforms=>transformedPoint(rack.start,transforms.get(rack.part)).sub(rack.start).dot(rack.axis))
+  if(spin){
+   const gain=vector(spin.axis).dot(vector(mesh.gear.axis))*mesh.direction*mesh.gear.radius
+   driven.push({loop,solve:angle=>{
+    const distance=gain*(spin.angleAt?spin.angleAt(angle):spin.ratio*angle)
+    const transforms=solveAt(loop,travel,distance)
+    return transforms&&Math.abs(mesh.along-travel(transforms))<rack.length/2?transforms:null
+   }})
+   continue
+  }
+  // Rotary crank is driven directly through a coaxial shaft or gear.
+  const pivot=loop.edges[0].start
+  const rotor=loop.crank.ids.map(id=>rotation.spins.get(id)).find(s=>s&&
+    Math.abs(vector(s.axis).dot(loop.axis))>.99999&&vector(s.start).sub(pivot).cross(loop.axis).length()<.02)
+  if(!rotor)continue
+  const sign=Math.sign(vector(rotor.axis).dot(loop.axis))
+  driven.push({loop,solve:angle=>loop.solve(sign*(rotor.angleAt?rotor.angleAt(angle):angle*rotor.ratio)),direct:true})
+ }
+ // Keep the established single-rack path intact. A single remote crank
+ // driven by a transmission is also supported.
+ if(driven.length<2&&!(driven.length===1&&driven[0].direct&&graph.byPart.get(selected)!==driven[0].loop.crank))return null
+ const anchors=new Set([...driven.map(d=>d.loop.base),...[...rotation.spins.keys()].map(id=>graph.byPart.get(id))])
+ const bases=new Set(driven.flatMap(d=>d.loop.base.ids))
+ return {kind:'linkage',rotation,rotationAngle:angle=>angle,range:[-180,180],coupledLoops:driven.length,
+  solve(angle){
+   const transforms=new Map()
+   for(const d of driven){
+    const solved=d.solve(angle);if(!solved)return null
+    for(const [id,t] of solved){
+     if(bases.has(id))return null
+     const previous=transforms.get(id)
+     if(previous&&(previous.translation.distanceTo(t.translation)>.0001||1-Math.abs(previous.rotation.dot(t.rotation))>1e-8))return null
+     if(!previous)transforms.set(id,t)
+    }
+   }
+   extendMoves(graph,transforms,anchors)
+   // Do not override another driven body's real rotation by a conflicting
+   // four-bar transform. Check the motion at its actual axis/pivot.
+   for(const [id,t] of transforms){
+    const s=rotation.spins.get(id);if(!s)continue
+    const expected=turnPose(vector(s.start),vector(s.axis),s.angleAt?s.angleAt(angle):s.ratio*angle)
+    if(expected.translation.distanceTo(t.translation)>.02||1-Math.abs(expected.rotation.dot(t.rotation))>1e-6)return null
+   }
+   return preservesJoints(graph,transforms)?transforms:null
+  }
+ }
+}
+
 export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear) {
-  const body = graph.byPart.get(selected)
-  for (const loop of fourBars(graph)) {
+  const body = graph.byPart.get(selected),loops=fourBars(graph)
+  const coupled=coupledLinkageDrive(selected,graph,loops,racks,gears,rotation)
+  if(coupled)return coupled
+  for (const loop of loops) {
     const rack = racks.find(entry => graph.byPart.get(entry.part) === loop.coupler)
     const mesh = rack && rackMesh(rack, gears)
     const spin = mesh && rotation?.ok && rotation.spins.get(mesh.gear.part)

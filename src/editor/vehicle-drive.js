@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { portsFor } from '../mechanics/catalog.js?v=belt-drive'
-import { rotationMotion, rotationPoses } from './model.js?v=volvo-spur-gears'
+import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-1'
 import { worldPort } from './placement.js?v=belt-drive'
 import { terrainPose } from './drive-terrain.js?v=drive-scale'
 
@@ -59,7 +59,7 @@ function axisOffset(port, model) {
   return model.bounds.getCenter(new Vector3()).sub(vector(port.start)).cross(vector(port.axis).normalize()).length()
 }
 
-function wheelsIn(parts, connections, models, catalog) {
+export function wheelsIn(parts, connections, models, catalog) {
   const byId = new Map(parts.map(part => [part.id, part]))
   return parts.flatMap(rim => {
     const ports = portsFor(rim.design)
@@ -86,7 +86,7 @@ function wheelsIn(parts, connections, models, catalog) {
   })
 }
 
-function turnValue(motion, normalized) {
+export function turnValue(motion, normalized) {
   const [min, max] = motion.range ?? [-45, 45]
   const value = normalized < 0 ? -min * normalized : max * normalized
   return motion.unit === 'linear' ? value : value * rad

@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {registerHooks} from 'node:module'
+import buggy from '../examples/dune-buggy.json' with {type:'json'}
+const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url).href
+registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
+const {Vector3}=await import('three')
+const {jointBodies,linkageDrive}=await import('../src/mechanics/linkage.js')
+const {recoverVehicleConnections}=await import('../src/editor/vehicle-recovery.js')
+const {groupVehicleAxles}=await import('../src/editor/vehicle-preflight.js')
+test('pose-preserving restoration uses native validated links and leaves input unchanged',async()=>{
+ const parts=structuredClone(buggy.parts),before=JSON.stringify(parts)
+ const result=await recoverVehicleConnections(parts,[],{yieldTask:async()=>{}})
+ assert.ok(result.added>0)
+ assert.equal(result.assembly.connections.length,result.links.length)
+ assert.equal(JSON.stringify(parts),before)
+ const next=await recoverVehicleConnections(parts,result.links,{yieldTask:async()=>{}})
+ assert.equal(next.added,0)
+})
+test('recovery refuses a broken saved baseline and honors abort',async()=>{
+ const controller=new AbortController();controller.abort()
+ await assert.rejects(recoverVehicleConnections(buggy.parts,[],{signal:controller.signal}),{name:'AbortError'})
+ await assert.rejects(recoverVehicleConnections(buggy.parts,[{shaft:{part:'missing',port:'x'},socket:{part:'also-missing',port:'y'},placement:{offset:0}}]),/invalid_baseline/)
+})
+test('four axle geometry keeps paired rear tyres separate but grouped by station',()=>{
+ const contacts=[0,200,600,860].flatMap((z,i)=>Array.from({length:i<2?4:2},(_,j)=>({wheel:{id:i+'-'+j},position:new Vector3(j*30,50,z+(j%2)*.1)})))
+ const axles=groupVehicleAxles(contacts,new Vector3(0,0,1))
+ assert.deepEqual(axles.map(a=>a.wheels.length),[2,2,4,4])
+})
+test('two four-bar loops driven by the same rotation solve together',()=>{
+ const ids=['base','base2','base3','shaft','c0','r0','l0','c1','r1','l1']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed')]
+ const spins=new Map()
+ for(const i of [0,1]){
+  const z=i*200
+  joints.push(joint('base','c'+i,[0,0,z]),joint('c'+i,'l'+i,[0,0,z+20]),joint('l'+i,'r'+i,[80,0,z+20]),joint('r'+i,'base',[80,0,z]))
+  spins.set('c'+i,{start:[0,0,z],axis:[0,1,0],ratio:i===0?1:.6})
+ }
+ const graph=jointBodies(ids,joints),motion=linkageDrive('shaft',graph,[],[],{ok:true,spins})
+ assert.equal(motion.coupledLoops,2)
+ const result=motion.solve(.15)
+ assert.ok(result)
+ for(const id of ['c0','r0','l0','c1','r1','l1'])assert.ok(result.has(id),id)
+ assert.notEqual(result.get('c0').rotation.y,result.get('c1').rotation.y)
+ assert.equal(result.has('base'),false)
+})

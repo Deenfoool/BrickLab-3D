@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=volvo-spur-gears'
+import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=vehicle-reference-1'
 
 const labels = {
   ru: {
