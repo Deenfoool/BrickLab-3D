@@ -27,10 +27,10 @@ const copy={
   draftStatus:'Season in preparation',scheduledStatus:'Coming soon',submissionsStatus:'Entries open',draftDates:'Proposed dates: 7–27 December 2026',dates:'7–27 December 2026 · Moscow time',draftFree:'Free entry planned',free:'Free entry · No Plus required',prize:'Grand prize',details:'About the championship',continue:'Continue to BrickLab',never:'Do not show announcements for this season again'
  }
 }
-export function mountSeasonWelcome({dialog,getLanguage,isHome,isReady,season=seasonOne,doc=document,win=window}){
+export function mountSeasonWelcome({dialog,getLanguage,isHome,isReady,season=seasonOne,now=Date.now,doc=document,win=window}){
  let storage=null
  try{storage=win.localStorage}catch{}
- let preference=readWelcomePreference(storage),shownPhase=null
+ let preference=readWelcomePreference(storage)
  const field=name=>dialog.querySelector('[data-welcome="'+name+'"]')
  const save=()=>{
   try{
@@ -48,7 +48,7 @@ export function mountSeasonWelcome({dialog,getLanguage,isHome,isReady,season=sea
  dialog.addEventListener('close',rememberNever)
  function maybeShow(){
   if(!dialog.isConnected||typeof dialog.showModal!=='function'||dialog.open)return false
-  const phase=welcomePhase(Date.now(),season)
+  const phase=welcomePhase(now(),season)
   const stored=readWelcomePreference(storage)
   preference={never:preference.never||stored.never,seen:[...new Set([...preference.seen,...stored.seen])]}
   if(!welcomeAllowed({phase,preference,home:isHome(),ready:isReady(),visible:doc.visibilityState!=='hidden',otherDialog:!!doc.querySelector('dialog[open]')}))return false
@@ -69,8 +69,7 @@ export function mountSeasonWelcome({dialog,getLanguage,isHome,isReady,season=sea
   field('never').checked=false
   field('details').href='/championships/season-01'+(en?'/en':'')
   try{dialog.showModal()}catch{return false}
-  shownPhase=phase
-  preference.seen=[...new Set([...preference.seen,shownPhase])]
+  preference.seen=[...new Set([...preference.seen,phase])]
   save()
   return true
  }
