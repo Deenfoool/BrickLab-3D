@@ -611,7 +611,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
        if(!valid())return
        start.disabled=heading.disabled=repair.disabled=true
        try{
-        const {prepareVehicleConnections}=await import('./vehicle-prepare.js?v=stage2-differential-1')
+        const {prepareVehicleConnections}=await import('./vehicle-prepare.js?v=volvo-gear-seats-1')
         const {auditVehicle}=await import('./vehicle-preflight.js?v=stage2-crown-2')
         if(!valid())return
         const result=await prepareVehicleConnections(before.parts,before.links,{repair:repair.checked,belts:before.belts,hidden:hiddenBefore,fixed:precisionFixedParts(),signal:aborter.signal,progress:p=>{
@@ -1558,7 +1558,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=stage2-snap-1')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=volvo-gear-seats-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
