@@ -241,3 +241,28 @@ test('keyed alignment refuses an occupied shaft and preserves its original link'
  assert.ok(result.skipped[0].conflicts.some(c=>c.socket.part==='lever'&&c.overlapLdu>0))
  assert.deepEqual(result.parts.at(-1),duplicate)
 })
+
+test('rigid tie rod seats both unique balls without moving supports or stretching',async()=>{
+ const {alignImportedBallLinks}=await import('../src/editor/vehicle-ball-links.js')
+ const {createAssembly}=await import('../src/editor/model.js')
+ const link={id:'link',design:'32005',position:[.4,0,0],rotation:[0,0,0,1]}
+ const left={id:'left',design:'6628',position:[10,0,0],rotation:[0,0,0,1]}
+ const right={id:'right',design:'2736',position:[12,0,100],rotation:[0,0,0,1]}
+ const parts=[link,left,right],before=JSON.stringify(parts),opts={yieldTask:async()=>{}}
+ const result=await alignImportedBallLinks(parts,[],opts)
+ assert.equal(result.repairs.length,1)
+ assert.equal(result.links.length,2)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,2)
+ assert.equal(JSON.stringify(parts),before)
+ assert.deepEqual(result.parts.slice(1),parts.slice(1))
+ assert.ok(Math.abs(result.parts[0].position[0])<1e-6)
+ const wrong=await alignImportedBallLinks([link,left,{...right,position:[12,0,100.94]}],[],opts)
+ assert.equal(wrong.repairs.length,0)
+ assert.equal(wrong.links.length,0)
+ const locked=await alignImportedBallLinks(parts,[],{...opts,fixed:new Set(['link'])})
+ assert.equal(locked.repairs.length,0)
+ const competing=await alignImportedBallLinks([...parts,{...link,id:'other'}],[],opts)
+ assert.equal(competing.repairs.length,0)
+ const repeat=await alignImportedBallLinks(result.parts,result.links,opts)
+ assert.equal(repeat.repairs.length,0)
+})
