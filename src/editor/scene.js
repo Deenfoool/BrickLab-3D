@@ -8,8 +8,9 @@ import { createPartOutlines } from './part-outlines.js?v=transmission-map-1'
 import { isRodPort } from '../mechanics/actuators.js'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
-import { readPreference } from '../menu/preferences.js?v=service-1'
-import {createWorkbench} from './workbench-environment.js?v=room-1'
+import { readPreference } from '../menu/preferences.js?v=gallery-1'
+import {createWorkbench} from './workbench-environment.js?v=gallery-1'
+import {normalizeEnvironment,isRoomEnvironment} from './workbench-options.js?v=gallery-1'
 
 const unitScale = [1, 1, 1]
 const axesUp = new THREE.Vector3(0, 1, 0)
@@ -57,7 +58,7 @@ export function createScene(host, models) {
   controls.maxDistance = 1800
   const gridSize = 1600
   const floor = new THREE.GridHelper(gridSize, gridSize / snapGrid, 0x475267, 0x2b3039)
-  let environment=readPreference('editorEnvironment'),workbench
+  let environment=readPreference('editorEnvironment'),workbench,workbenchEnvironment
   let showGrid = readPreference('grid') !== 'off'
   let showAxes = readPreference('axes') !== 'off'
   floor.visible = showGrid
@@ -74,10 +75,20 @@ export function createScene(host, models) {
     world.add(light)
   }
   function setEnvironment(value){
-    environment=value==='table'?'table':'studio'
-    if(environment==='table'&&!workbench){workbench=createWorkbench({onBackgroundReady:()=>{if(environment==='table'&&!driveMap){world.background=workbench.sky;invalidate()}}});world.add(workbench.group)}
-    if(workbench)workbench.group.visible=environment==='table'&&!driveMap
-    world.background=driveMap?trackSky:environment==='table'?workbench.sky:editorSky
+    environment=normalizeEnvironment(value)
+    if(workbench&&workbenchEnvironment!==environment){
+      world.background=driveMap?trackSky:editorSky
+      world.remove(workbench.group);workbench.dispose();workbench=undefined;workbenchEnvironment=undefined
+    }
+    if(isRoomEnvironment(environment)&&!driveMap&&!workbench){
+      const selected=environment
+      workbench=createWorkbench({environment:selected,onBackgroundReady:()=>{
+        if(environment===selected&&workbenchEnvironment===selected&&!driveMap){world.background=workbench.sky;invalidate()}
+      }})
+      workbenchEnvironment=selected;world.add(workbench.group)
+    }
+    if(workbench)workbench.group.visible=!driveMap
+    world.background=driveMap?trackSky:workbench?.sky??editorSky
     world.fog=driveMap?trackFog:null
     floor.visible=!driveMap&&showGrid&&environment==='studio'
     invalidate()
@@ -174,7 +185,7 @@ export function createScene(host, models) {
     const size = bounds.isEmpty() ? 0 : bounds.getSize(new THREE.Vector3()).length()
     const distance = Math.max(175, size * 1.65 / Math.min(1, camera.aspect))
     controls.target.copy(center)
-    camera.position.copy(center).add(new THREE.Vector3(1, environment==='table'?.42:.83, 1.35).normalize().multiplyScalar(distance))
+    camera.position.copy(center).add(new THREE.Vector3(1, isRoomEnvironment(environment)?.42:.83, 1.35).normalize().multiplyScalar(distance))
     fitOrthographic();controls.update()
     fitted = viewportMeasured
     invalidate()
