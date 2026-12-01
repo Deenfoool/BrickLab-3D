@@ -71,7 +71,7 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
  }
  async function leave(closeRoom=false){
   if(!room)return
-  const id=room.roomId,token=++generation;paused=true;clearTimeout(timer);clearTimeout(presenceTimer);scene.remotePreview([])
+  const id=room.roomId,token=++generation;paused=true;clearTimeout(timer);clearTimeout(presenceTimer);cancelAnimationFrame(raf);clearCursors();scene.remotePreview([])
   try{await api(closeRoom?'close':'leave',{roomId:id})}catch(e){if(generation!==token||closed)return;if(closeRoom){pause(tr('Не удалось закрыть сессию.','Could not close session.'));throw e}}
   if(generation!==token||closed)return
   room=null;baseline=null;pending=null;participants=[];paused=false;cancelAnimationFrame(raf);clearCursors();updateBadge()
@@ -79,6 +79,7 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
  function open(){
   if(closed||doc.querySelector('.collaboration-dialog[open]'))return
   const dialog=el('dialog','collaboration-dialog'),body=el('div','collaboration-content'),status=el('p','collaboration-status')
+  let requestPending=false
   const b=(text,fn)=>{const n=el('button','workspace-action',text);n.type='button';n.onclick=fn;return n}
   function build(){
    body.replaceChildren()
@@ -91,9 +92,9 @@ export function mountCollaboration(root,{language,scene,signal,initial,onJoin,re
     if(room.owner)body.append(b(tr('Завершить для всех','End for everyone'),async()=>{if(!confirm(tr('Завершить сессию для всех участников?','End this session for everyone?')))return;try{await leave(true);dialog.close()}catch{status.textContent=tr('Не удалось завершить.','Could not end room.')}}))
    }else{
     body.append(el('h3',null,tr('Совместная сборка','Collaborative build')),el('p',null,tr('Вход в аккаунт обязателен. До 8 участников и 2000 деталей. Сессия временная; у каждого локальная копия.','Sign-in required. Up to 8 participants and 2000 parts. Temporary room; each participant keeps a local copy.')))
-    const start=b(tr('Создать сессию из этой сборки','Start room from this build'),async()=>{start.disabled=true;try{if(!idle())throw Error('busy');const token=generation,value=await api('create',{document:read()});if(!closed&&generation===token&&dialog.open){attach(value);build()}}catch(e){status.textContent=e.status===401?tr('Сначала войди в аккаунт.','Sign in first.'):tr('Не удалось создать сессию: ','Could not create room: ')+e.message}finally{start.disabled=false}})
+    const start=b(tr('Создать сессию из этой сборки','Start room from this build'),async()=>{if(requestPending)return;requestPending=true;start.disabled=true;try{if(!idle())throw Error('busy');const token=generation,value=await api('create',{document:read()});if(!closed&&generation===token&&dialog.open){attach(value);build()}}catch(e){status.textContent=e.status===401?tr('Сначала войди в аккаунт.','Sign in first.'):tr('Не удалось создать сессию: ','Could not create room: ')+e.message}finally{requestPending=false;start.disabled=false}})
     const input=el('input');input.placeholder=tr('Код приглашения','Invite code');input.maxLength=32
-    const join=b(tr('Присоединиться в новой копии','Join in a new copy'),async()=>{join.disabled=true;try{const value=await api('join',{code:input.value.trim().toLowerCase()});if(!closed){dialog.close();onJoin(value.document,{room:value,client})}}catch(e){status.textContent=e.status===401?tr('Сначала войди в аккаунт.','Sign in first.'):tr('Не удалось войти в сессию. Проверь код.','Could not join. Check the code.');join.disabled=false}})
+    const join=b(tr('Присоединиться в новой копии','Join in a new copy'),async()=>{if(requestPending)return;requestPending=true;join.disabled=true;const token=generation;try{const value=await api('join',{code:input.value.trim().toLowerCase()});if(!closed&&generation===token&&dialog.open&&!room){dialog.close();onJoin(value.document,{room:value,client})}}catch(e){status.textContent=e.status===401?tr('Сначала войди в аккаунт.','Sign in first.'):tr('Не удалось войти в сессию. Проверь код.','Could not join. Check the code.');}finally{requestPending=false;join.disabled=false}})
     body.append(start,input,join)
    }
   }
