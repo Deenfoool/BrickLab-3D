@@ -171,7 +171,7 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
       }
     }
     vehicle.groups.forEach(({ plan }, index) => {
-      for (const part of rotationPoses(vehicle.parts, plan, turns[index])) {
+      for (const part of rotationPoses(vehicle.parts, plan, turns[index])??[]) {
         sample.set(part.id, carryPose(vehicle.byId.get(part.id), part, sample.get(part.id)))
       }
     })
