@@ -15,10 +15,10 @@ const nearTie = .15
 const vector = value => new Vector3().fromArray(value)
 const rotation = value => new Quaternion().fromArray(value).normalize()
 
-function nearbyPairs(parts, margin, stableOrder = false) {
+function* nearbyPairs(parts, margin, stableOrder = false) {
   const entries = parts.map(part => ({ part, box: connectorEnvelope(part).clone().expandByScalar(margin) }))
     .filter(({ box }) => !box.isEmpty())
-  if(entries.length<2)return []
+  if(entries.length<2)return
   // Sweep along the widest distribution of connector envelopes. Tall or
   // long assemblies no longer degrade solely because their X coordinates agree.
   const ranges=[0,1,2].map(axis=>{
@@ -28,15 +28,13 @@ function nearbyPairs(parts, margin, stableOrder = false) {
   })
   const axis=stableOrder?0:ranges.indexOf(Math.max(...ranges))
   entries.sort((a,b)=>a.box.min.getComponent(axis)-b.box.min.getComponent(axis))
-  const pairs = []
   for (let i = 0; i < entries.length; i++) {
     const a = entries[i]
     for (let j = i + 1; j < entries.length && entries[j].box.min.getComponent(axis) <= a.box.max.getComponent(axis); j++) {
       const b = entries[j]
-      if (a.box.intersectsBox(b.box)) pairs.push([a.part, b.part])
+      if (a.box.intersectsBox(b.box)) yield [a.part, b.part]
     }
   }
-  return pairs
 }
 
 function components(parts, fixed) {
@@ -170,7 +168,14 @@ function evidenceFor(proposal,assembly){
   return {movingPort:contactEndpointKey(assembly,male?link.shaft:link.socket),
     fixedPort:contactEndpointKey(assembly,male?link.socket:link.shaft),fixed}
 }
-export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed = new Set() } = {}) {
+// The same generator powers both synchronous callers and the yielding UI path.
+function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed = new Set(), maxPairs=350000, maxRounds=64 } = {}) {
+  let tested=0,rounds=0,limited=false
+  const checkpoint=()=>++tested<=maxPairs
+  const unchanged=()=>({parts,links,added:0,adjusted:0,limited:true})
+  const known=new Set(links.map(connectionKey))
+  const acceptNew=(shaft,male,socket,female)=>!known.has(connectionKey({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
+  yield
   const original = new Map(parts.map(part => [part.id, part]))
   const repaired = repairConnectorSeats(parts, links, belts, fixed, hidden)
   const current = new Map(repaired.parts.map(part => [part.id,part]))
@@ -183,8 +188,12 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
 
   // Retain existing gear meshes as well as saved connector and belt links.
   const gears = new Map(gearPoses(parts).map(gear => [gear.part, gear]))
-  const meshPairs=nearbyPairs(parts.filter(part => gears.has(part.id)), 1)
-    .filter(([a,b])=>evaluateGearMesh(gears.get(a.id),gears.get(b.id)).ok)
+  const meshPairs=[]
+  for(const [a,b] of nearbyPairs(parts.filter(part => gears.has(part.id)),1)){
+    if(!checkpoint())return unchanged()
+    if(tested%128===0)yield
+    if(evaluateGearMesh(gears.get(a.id),gears.get(b.id)).ok)meshPairs.push([a,b])
+  }
   for(const [a,b] of meshPairs)join(a.id,b.id)
 
   // First establish the complete physically admissible topology in the
@@ -192,7 +201,9 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
   // discard valid contacts in an already assembled mechanism.
   const baselineLinks=[]
   for(const [a,b] of nearbyPairs(visible(),.015,true)){
-    for(const link of connectAligned(assembly,[a],[b])){
+    if(!checkpoint())return unchanged()
+    if(tested%128===0)yield
+    for(const link of connectAligned(assembly,[a],[b],{accept:acceptNew})){
       baselineLinks.push(link);join(a.id,b.id)
     }
   }
@@ -226,10 +237,14 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
     for(const [a,b] of meshPairs)join(a.id,b.id)
     nextLinks.push(...retained)
   }else nextLinks.push(...baselineLinks)
+  for(const l of nextLinks)known.add(connectionKey(l))
 
-  function attachAligned(preserve=false) {
+  function* attachAligned(preserve=false) {
     for (const [a, b] of nearbyPairs(visible(), .015,true)) {
+      if(!checkpoint())return false
+      if(tested%128===0)yield
       const accept = (shaft, male, socket, female) => {
+        if(!acceptNew(shaft,male,socket,female))return false
         if(preserve)return true
         const first = bodyOf(shaft.id), second = bodyOf(socket.id)
         if (first === second || (first.fixed && second.fixed) || first.ids.length+second.ids.length>2) return true
@@ -246,14 +261,20 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
       }
       for (const link of connectAligned(assembly, [a], [b], { accept })) {
         nextLinks.push(link)
+        known.add(connectionKey(link))
         join(a.id, b.id)
       }
     }
+    return true
   }
 
   for (;;) {
+    if(rounds++>=maxRounds){limited=true;break}
+    yield
     const choices = new Map()
     for (const [a, b] of nearbyPairs(visible(), maxMove)) {
+      if(!checkpoint())return unchanged()
+      if(tested%128===0)yield
       const bodyA = bodyOf(a.id), bodyB = bodyOf(b.id)
       if (bodyA === bodyB || (bodyA.fixed && bodyB.fixed)) continue
       const moveSecond = bodyA.fixed || (!bodyB.fixed && (bodyA.ids.length > bodyB.ids.length ||
@@ -309,16 +330,18 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
       if (!fit.ok) continue
       for (const member of poses) current.set(member.id, member)
       nextLinks.push({ ...link, placement: fit.placement })
+      known.add(connectionKey(link))
       join(moving.id, stationary.id)
       changed = true
     }
     if (!changed) break
-    attachAligned()
+    if(!(yield* attachAligned()))return unchanged()
   }
 
   // If a deferred pair could not be corrected unambiguously, retain its
   // mechanically valid measured joint instead of silently losing it.
-  attachAligned(true)
+  if(!(yield* attachAligned(true)))return unchanged()
+  yield
   const nextParts = parts.map(part => {
     const pose = current.get(part.id)
     return precisionSamePose(part, pose) ? part : pose
@@ -335,5 +358,26 @@ export function snapScene(parts, links, { belts = [], hidden = new Set(), fixed 
       previous.belts.length!==checked.belts.length||previous.belts.some(b=>!beltIds.has(b.record.id)))
       return {parts,links,added:0,adjusted:0,conflict:true}
   }
-  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted}
+  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted,limited}
+}
+
+export function snapScene(parts,links,options={}){
+ const iterator=snapSceneSteps(parts,links,options)
+ let step
+ do{step=iterator.next()}while(!step.done)
+ return step.value
+}
+
+export async function snapSceneAsync(parts,links,{signal,yieldTask=()=>new Promise(r=>setTimeout(r,0)),...options}={}){
+ const iterator=snapSceneSteps(parts,links,options)
+ let step,last=performance.now()
+ signal?.throwIfAborted()
+ do{
+  step=iterator.next()
+  if(!step.done&&performance.now()-last>=12){
+   await yieldTask();signal?.throwIfAborted();last=performance.now()
+  }
+ }while(!step.done)
+ signal?.throwIfAborted()
+ return step.value
 }
