@@ -8,7 +8,7 @@ export const isPfSupply = design => ['58119', '64228c01', '84599'].includes(desi
 export const compatibleSupply = (body, hub) => controlPlusBodies.has(body) && controlPlusHubs.has(hub) &&
   (body === '10089c01' || !isPfSupply(hub))
 
-export const supplyPortCount=design=>isPfSupply(design)?1:design===serviceDesign||design==='85824'?2:4
+export const supplyPortCount=design=>isPfSupply(design)?1:design===serviceDesign?2:4
 
 export function motorSettings(part) {
   const settings = part?.electric ?? {}
@@ -28,7 +28,7 @@ export function motorSupply(part, parts) {
   const hub = parts.find(candidate => candidate.id === settings.hubId && compatibleSupply(part.design, candidate.design))
   const pf = part.design === '10089c01'
   const freeRpm = pf ? 390 : 315
-  const occupied = (hub && settings.port >= supplyPortCount(hub.design)) || parts.filter(candidate => controlPlusBodies.has(candidate.design) &&
+  const occupied = Boolean(hub && settings.port >= supplyPortCount(hub.design)) || parts.filter(candidate => controlPlusBodies.has(candidate.design) &&
     motorSettings(candidate).hubId === settings.hubId && motorSettings(candidate).port === settings.port).length > 1
   const supply = hubSettings(hub)
   const powered = Boolean(hub && supply.on && supply.battery > 0 && !occupied)
