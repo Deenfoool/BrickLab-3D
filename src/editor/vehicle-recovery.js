@@ -1,6 +1,6 @@
-import {createAssembly,connectAligned} from './model.js?v=vehicle-reference-5'
+import {createAssembly,connectAligned} from './model.js?v=stage2-differential-1'
 import {connectorEnvelope} from './snap.js?v=catch-51149-1'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const abort=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
