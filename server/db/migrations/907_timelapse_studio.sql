@@ -23,6 +23,7 @@ REVOKE ALL ON bricklab.timelapse_studio_owner,bricklab.timelapse_studio_grants,b
 CREATE FUNCTION bricklab.timelapse_studio_role() RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
  SELECT CASE
+ WHEN NOT EXISTS(SELECT 1 FROM bricklab.timelapse_studio_owner o JOIN bricklab.admin_accounts a ON a.user_id=o.user_id JOIN bricklab.users u ON u.id=o.user_id WHERE u.blocked_at IS NULL) THEN 'none'
  WHEN NOT EXISTS(SELECT 1 FROM bricklab.users WHERE id=nullif(current_setting('bricklab.user_id',true),'')::uuid AND blocked_at IS NULL) THEN 'none'
  WHEN EXISTS(SELECT 1 FROM bricklab.timelapse_studio_owner o JOIN bricklab.admin_accounts a ON a.user_id=o.user_id WHERE o.user_id=nullif(current_setting('bricklab.user_id',true),'')::uuid) THEN 'owner'
  WHEN EXISTS(SELECT 1 FROM bricklab.timelapse_studio_grants g WHERE g.user_id=nullif(current_setting('bricklab.user_id',true),'')::uuid) THEN 'editor'
