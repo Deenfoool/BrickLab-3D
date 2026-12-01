@@ -1,4 +1,5 @@
 import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
+import {publicBuildCover,resultValues} from './engineering-display.js?v=1'
 // Public contest interface. All authoritative phase and ownership checks are on the server.
 const base='/api/championships/season-01'
 const root=document.getElementById('engineering-live')
@@ -81,10 +82,19 @@ async function render(){
  const gallery=el('section','engineering-gallery');gallery.append(el('h2',null,state.phase==='finished'?t('Зал славы · итоги','Hall of fame · results'):t('Конкурсные работы и предварительные оценки','Entries and provisional scores')))
  if(state.phase==='finished')gallery.append(el('p',null,state.paid?t('Организатор отметил денежный приз выплаченным.','Organizer recorded the cash prize as paid.'):t('Статус выплаты: не подтверждена.','Payment status: not confirmed.')))
  const grid=el('div','season-grid');gallery.append(grid)
+ const tableSection=el('section','engineering-table-section');tableSection.hidden=true
+ tableSection.append(el('h3',null,state.phase==='finished'?t('Таблица результатов','Final standings'):t('Таблица оценок','Provisional standings')))
+ const scroll=el('div','engineering-table-scroll');scroll.tabIndex=0;scroll.setAttribute('aria-label',t('Таблица оценок с горизонтальной прокруткой','Scrollable standings'))
+ const table=el('table','engineering-table'),head=el('thead'),header=el('tr'),rows=el('tbody')
+ for(const label of [t('Место','Rank'),t('Модель','Build'),t('Автор','Author'),...fields.map(([key,ru,eng,max])=>t(ru,eng)+' / '+max),t('Итого / 1000','Total / 1000')]){const cell=el('th',null,label);cell.scope='col';header.append(cell)}
+ head.append(header);table.append(head,rows);scroll.append(table);tableSection.append(scroll);gallery.append(tableSection)
  async function page(offset=0){
   const data=await call(base+'/gallery?offset='+offset)
   for(const item of data.items??[]){
-   const card=el('article','season-tile');card.append(el('h3',null,(item.rank?'#'+item.rank+' · ':'')+item.title),el('p',null,item.author),el('p','season-description',item.description),scoreBlock(item))
+   const card=el('article','season-tile');const cover=publicBuildCover(item.buildId)
+   if(cover){const image=el('img','engineering-entry-cover');image.alt='';image.loading='lazy';image.decoding='async';image.addEventListener('error',()=>image.remove(),{once:true});image.src=cover;card.append(image)}
+   card.append(el('h3',null,(item.rank?'#'+item.rank+' · ':'')+item.title),el('p',null,item.author),el('p','season-description',item.description),scoreBlock(item))
+   const row=el('tr');for(const value of resultValues(item))row.append(el('td',null,value===null?'·':String(value??'')));rows.append(row);tableSection.hidden=false
    if(typeof item.buildId==='string'&&/^[a-f0-9-]{36}$/i.test(item.buildId))card.append(link('/#community/build/'+item.buildId,t('Открыть опубликованную сборку','Open published build')))
    grid.append(card)
   }

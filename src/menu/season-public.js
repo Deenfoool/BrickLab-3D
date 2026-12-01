@@ -8,11 +8,11 @@ if(timer){
    const remaining=Math.max(0,Math.ceil((target-Date.now())/1000))
    if(!remaining&&timer.dataset.seasonLive){timer.textContent=en?'Deadline reached. Refresh for current status.':'Срок наступил. Обнови страницу для актуального статуса.';return false}
    if(!remaining){timer.textContent=en?'Planned start reached; registration remains closed until approval.':'Плановая дата наступила; заявки закрыты до утверждения.';return false}
-   const days=Math.floor(remaining/86400),hours=Math.floor(remaining%86400/3600),minutes=Math.floor(remaining%3600/60)
-   timer.textContent=(timer.dataset.seasonLive==='close'?(en?'Until entries close: ':'До конца приёма: '):timer.dataset.seasonLive==='start'?(en?'Until start: ':'До старта: '):(en?'Until planned start: ':'До планируемого старта: '))+days+(en?'d ':' д. ')+hours+(en?'h ':' ч. ')+minutes+(en?'m':' мин.')
+   const days=Math.floor(remaining/86400),hours=Math.floor(remaining%86400/3600),minutes=Math.floor(remaining%3600/60),seconds=remaining%60
+   timer.textContent=(timer.dataset.seasonLive==='close'?(en?'Until entries close: ':'До конца приёма: '):timer.dataset.seasonLive==='start'?(en?'Until start: ':'До старта: '):(en?'Until planned start: ':'До планируемого старта: '))+days+(en?'d ':' д. ')+hours+(en?'h ':' ч. ')+minutes+(en?'m ':' мин. ')+seconds+(en?'s':' сек.')
    return true
   }
-  if(update()){const id=setInterval(()=>{if(!update())clearInterval(id)},15000);window.addEventListener('pagehide',()=>clearInterval(id),{once:true})}
+  if(update()){const id=setInterval(()=>{if(!update())clearInterval(id)},1000);window.addEventListener('pagehide',()=>clearInterval(id),{once:true})}
  }
 }
 for(const button of document.querySelectorAll('[data-season-share]')){
