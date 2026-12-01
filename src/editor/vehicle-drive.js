@@ -4,6 +4,8 @@ import { rotationMotion, rotationPoses } from './model.js?v=vehicle-reference-5'
 import { worldPort } from './placement.js?v=belt-drive'
 import { terrainPose } from './drive-terrain.js?v=drive-scale'
 import {fitRollingAdvance} from './rolling-fit.js'
+import {fitDifferentialAdvance} from '../mechanics/differential.js'
+import {recognizeDifferentials} from './differential-recognition.js'
 
 const up = new Vector3(0, 1, 0)
 const vector = value => new Vector3().fromArray(value)
@@ -157,7 +159,8 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
       const spin = plan.spins.get(c.wheel.id)
       return spin && Math.abs(vector(spin.axis).dot(c.axis)) > .99
     })
-    const movingIds=new Set([...plan.spins.keys(),...(plan.cardans?.keys()??[])])
+    const movingIds=new Set([...plan.spins.keys(),...(plan.cardans?.keys()??[]),...(plan.differential?[plan.differential.unit.satellite.gear]:[])])
+    if(plan.differential&&![plan.differential.left,plan.differential.right].every(branch=>reached.some(c=>branch.spins.has(c.wheel.id))))return
     if (!reached.length || reached.some(c => assigned.has(c.wheel.id))||[...movingIds].some(id=>claimedParts.has(id))) return
     for(const id of movingIds)claimedParts.add(id)
     reached.forEach(c => assigned.add(c.wheel.id))
@@ -170,6 +173,9 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
     }
   }
   const driven = [...assigned]
+  // Free-rolling recognized differentials must be grouped before individual
+  // wheels so they retain one carrier and two independent angular outputs.
+  for(const unit of recognizeDifferentials(parts,assembly.connections))if(unit.status==='recognized')addDrive(unit.carrier)
   for (const wheel of wheels) {
     if (!assigned.has(wheel.id)) addDrive(wheel.rim)
   }
@@ -186,7 +192,7 @@ export function newDriveState(vehicle, terrain) {
   position.y += vehicle.lift * scale
   const yaw = terrain ? terrain.heading - Math.atan2(vehicle.forward.x, vehicle.forward.z) : 0
   return { position, yaw, tilt: new Quaternion(), scale, speed: 0, steering: 0,
-    turns: vehicle.groups.map(() => 0) }
+    turns: vehicle.groups.map(() => 0),splits:vehicle.groups.map(()=>0) }
 }
 
 export function wheelBottom(contact, origin, rotation, offset = 0) {
@@ -225,6 +231,22 @@ export function advanceRotor(spin, angle, increment) {
     next += clamp(error / slope, -1, 1)
   }
   return next
+}
+
+// Wheel increments are measured in each wheel's spin-axis convention.
+// Convert to a common carrier convention, weighting by the branch gearing.
+// No one-sided free contact is used to invent an undetermined split.
+export function advanceDriveGroup(plan,turn,split,demands){
+ if(!plan.differential)return {turn:fitRollingAdvance(turn,demands),split:0}
+ const {left,right}=plan.differential
+ const converted=demands.flatMap(d=>{
+  const side=left.spins.has(d.id)?'left':right.spins.has(d.id)?'right':null
+  const ratio=d.spin?.ratio
+  if(!side||!Number.isFinite(ratio)||Math.abs(ratio)<1e-10||d.spin.angleAt)return []
+  return [{side,increment:d.increment/ratio,radius:d.radius*Math.abs(ratio)}]
+ })
+ const result=fitDifferentialAdvance(converted)
+ return result?{turn:turn+result.carrier,split:split+result.planet}:{turn,split}
 }
 
 export function stepTestDrive(vehicle, state, controls, dt, terrain) {
@@ -275,10 +297,12 @@ export function stepTestDrive(vehicle, state, controls, dt, terrain) {
       const traveled=forward.clone().multiplyScalar(distance).addScaledVector(tangent,yawStep).dot(c.heading)
       const spin=plan.spins.get(c.wheel.id)
       const sign=Math.sign(vector(spin.axis).dot(new Vector3().crossVectors(up,member.heading)))
-      return {spin,increment:traveled*sign/(c.wheel.radius*scale),radius:c.wheel.radius*scale}
+      return {id:c.wheel.id,spin,increment:traveled*sign/(c.wheel.radius*scale),radius:c.wheel.radius*scale}
     })
-    state.turns[index]=fitRollingAdvance(state.turns[index],demands)
-    for (const part of rotationPoses(vehicle.parts, plan, state.turns[index])??[]) {
+    state.splits??=vehicle.groups.map(()=>0)
+    const advance=advanceDriveGroup(plan,state.turns[index],state.splits[index],demands)
+    state.turns[index]=advance.turn;state.splits[index]=advance.split
+    for (const part of rotationPoses(vehicle.parts, plan, state.turns[index],undefined,state.splits[index])??[]) {
       poses.set(part.id, carryPose(byId.get(part.id), part, poses.get(part.id)))
     }
   })
