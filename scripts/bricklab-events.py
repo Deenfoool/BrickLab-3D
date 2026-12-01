@@ -16,6 +16,8 @@ import urllib.request
 ROOT = "/opt/bricklab-cloud"
 CONFIG = "/etc/bricklab-backup/telegram.json"
 ORIGIN = "https://bricklab-3d.ru"
+PUBLIC_CONFIG = "/etc/bricklab-backup/community-telegram.json"
+SEASON_URL = ORIGIN + "/championships/season-01"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 KINDS = {"registration","profile","build","build_update","build_report","comment_report",
          "test_paid","test_mismatch","moderation","bug","daily","milestone","engineering_entry","engineering_appeal","engineering_finalized","referral_claim"}
@@ -34,7 +36,7 @@ def config():
         c = json.load(file)
     if not re.fullmatch(r"\d+:[A-Za-z0-9_-]{20,}", str(c.get("token",""))):
         raise RuntimeError("invalid_token")
-    if not re.fullmatch(r"-?\d+", str(c.get("chat_id",""))):
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", str(c.get("chat_id",""))):
         raise RuntimeError("invalid_chat_id")
     # Optional separate settings. Existing monitor config needs no modification.
     settings = "/etc/bricklab-backup/events.json"
@@ -176,12 +178,192 @@ def run(c):
        DELETE FROM bricklab.operator_bug_reports WHERE created_at<now()-interval '90 days';""")
     return 0
 
+
+def validate_public_config(value):
+    if not isinstance(value,dict) or set(value)!={"chat_id","builds_topic","season_topic","devlog_topic"}:
+        raise RuntimeError("invalid_public_config")
+    chat=value["chat_id"]
+    topics=[value[k] for k in ("builds_topic","season_topic","devlog_topic")]
+    if type(chat) is not int or not re.fullmatch(r"-100[0-9]{4,16}",str(chat)):
+        raise RuntimeError("public_supergroup_required")
+    if any(type(x) is not int or not 1<x<2**31 for x in topics) or len(set(topics))!=3:
+        raise RuntimeError("invalid_public_topics")
+    return dict(value)
+
+def public_config():
+    try:
+        with open(PUBLIC_CONFIG,encoding="utf-8") as file:
+            info=os.fstat(file.fileno())
+            if info.st_uid!=0 or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode)&0o077:
+                raise RuntimeError("public_config_permissions")
+            return validate_public_config(json.load(file))
+    except FileNotFoundError:
+        return None
+
+def public_clean(value, limit=120):
+    return clean(value,limit).replace("—","-").replace("–","-")
+
+def public_message(kind,p,routing):
+    # This function deliberately does not accept an administrative event or payload.
+    if kind not in {"build","entry","winner","start","reminder7","reminder3","reminder1","close","results","release"}:
+        raise RuntimeError("unsupported_public_event")
+    thread=routing["builds_topic"] if kind=="build" else routing["devlog_topic"] if kind=="release" else routing["season_topic"]
+    buttons=[]
+    def add(title,url):
+        if url: buttons.append([{"text":title,"url":url}])
+    image=None
+    if kind in {"build","entry","winner"}:
+        heading={"build":"🧱 Новая работа в BrickLab 3D","entry":"🏆 Season 01 | Новая конкурсная работа","winner":"🏆 Season 01 | Призовое место"}[kind]
+        if kind=="winner":
+            rank=int(p.get("rank") or 0)
+            if rank not in (1,2,3): raise RuntimeError("invalid_public_rank")
+            heading=["🥇","🥈","🥉"][rank-1]+f" Season 01 | {rank} место"
+        title=public_clean(p.get("title"))
+        author=public_clean(p.get("author"),80)
+        body=heading+"\n\n"+title+"\nАвтор: "+author+f"\nДеталей: {int(p.get('parts') or 0)}"
+        if kind=="build":
+            body+="\nКатегория: "+CATEGORY.get(p.get("category"),"Другое")
+        if kind=="winner":
+            body+=f"\nИтоговая оценка: {int(p.get('total') or 0)}/1000"
+        if p.get("description"):
+            body+="\n\n"+public_clean(p["description"],360)
+        build=link("/#community/build/",p.get("buildId"))
+        if build: add("Открыть сборку",build)
+        if kind!="build": add("Перейти к чемпионату",SEASON_URL)
+        add("Мастерская автора",link("/#community/profile/",p.get("profileId")))
+        if p.get("cover") is True and kind!="build":
+            url=link("/api/championships/season-01/entries/",p.get("entryId"))
+            if url: image=url+"/cover"
+        if not image and int(p.get("images") or 0)>0:
+            url=link("/api/community/build/",p.get("buildId"))
+            if url: image=url+"/image/0"
+        if image: add("Обложка модели",image)
+    elif kind=="release":
+        body="🚀 Обновление BrickLab 3D\n\n"+public_clean(p.get("title"))+"\n\n"+public_clean(p.get("description"),500)
+        add("Открыть BrickLab 3D",ORIGIN+"/")
+    elif kind=="results":
+        body="🏆 BRICKLAB ENGINEERING LEAGUE\nSEASON 01 | Итоги зафиксированы"
+        for w in p.get("winners",[])[:3]:
+            rank=int(w.get("rank") or 0)
+            if rank not in (1,2,3): continue
+            body+="\n\n"+["🥇","🥈","🥉"][rank-1]+f" {rank} место - "+public_clean(w.get("author"),80)+"\n"+public_clean(w.get("title"))+f"\n{int(w.get('total') or 0)}/1000"
+        body+="\n\nПолная таблица результатов и статус наград доступны на сайте."
+        add("Смотреть результаты",SEASON_URL)
+    else:
+        body="🏆 BRICKLAB ENGINEERING LEAGUE\nSEASON 01 | Инженерия без границ\n\n"
+        body+={"start":"Первый сезон открыт! Приём конкурсных работ начался.","reminder7":"До завершения приёма работ осталось не более 7 дней.","reminder3":"До завершения приёма работ осталось не более 3 дней.","reminder1":"До завершения приёма работ остались последние 24 часа.","close":"Приём конкурсных работ завершён. Начинается этап оценки."}[kind]
+        if kind!="close":
+            stamp=datetime.datetime.fromisoformat(p["close"]).astimezone(datetime.timezone(datetime.timedelta(hours=3)))
+            body+="\nСрок подачи: "+(stamp-datetime.timedelta(seconds=1)).strftime("%d.%m.%Y %H:%M МСК")+"\nУчастие бесплатное."
+        add("Страница чемпионата",SEASON_URL)
+    body=body.replace("—","-").replace("–","-")
+    payload={"message_thread_id":thread,"reply_markup":{"inline_keyboard":buttons}}
+    if image:
+        # Keep captions below Telegram's 1024 UTF-16 unit limit.
+        caption=body.encode("utf-16-le")[:1900].decode("utf-16-le",errors="ignore")
+        return "sendPhoto",{**payload,"photo":image,"caption":caption}
+    return "sendMessage",{**payload,"text":body,"link_preview_options":{"is_disabled":True}}
+
+def public_api(c,routing,method,payload):
+    # Never use the administrator chat ID for public delivery, nor arbitrary
+    # caller-supplied chat IDs or API methods.
+    if method not in {"sendMessage","sendPhoto"} or payload.get("message_thread_id") not in {routing[k] for k in ("builds_topic","season_topic","devlog_topic")} or "chat_id" in payload:
+        raise RuntimeError("unsafe_public_destination")
+    data=json.dumps({**payload,"chat_id":routing["chat_id"]},ensure_ascii=False).encode()
+    request=urllib.request.Request("https://api.telegram.org/bot"+c["token"]+"/"+method,data=data,headers={"Content-Type":"application/json"},method="POST")
+    try:
+        with urllib.request.urlopen(request,timeout=12) as response:
+            answer=json.load(response)
+        if answer.get("ok") is not True:
+            raise DeliveryError("network_or_response")
+        mid=answer.get("result",{}).get("message_id")
+        if type(mid) is not int or mid<=0:
+            raise DeliveryError("network_or_response")
+        return mid
+    except urllib.error.HTTPError as e:
+        delay=0
+        if e.code==429:
+            try: delay=int(json.loads(e.read(8192)).get("parameters",{}).get("retry_after",0))
+            except Exception: pass
+        raise DeliveryError("http_"+str(e.code),min(86400,max(0,delay))) from None
+    except (OSError,ValueError,TypeError,AttributeError):
+        raise DeliveryError("network_or_response") from None
+
+def public_deliver(c,routing,kind,payload):
+    method,data=public_message(kind,payload,routing)
+    try:
+        return public_api(c,routing,method,data)
+    except DeliveryError as exc:
+        # A definite 400 rejection permits a single fallback. Timeouts and 5xx
+        # are ambiguous and MUST NOT result in a second public post.
+        if method!="sendPhoto" or exc.code!="http_400": raise
+        fallback={"message_thread_id":data["message_thread_id"],"reply_markup":data["reply_markup"],"text":data["caption"],"link_preview_options":{"url":data["photo"],"prefer_large_media":True,"show_above_text":True}}
+        return public_api(c,routing,"sendMessage",fallback)
+
+def run_public(c,routing):
+    # Separate flock protects this worker; a crash between send and acknowledge
+    # leaves a sending row. Preserve it as uncertain instead of creating duplicates.
+    db("UPDATE bricklab.community_telegram_outbox SET state='uncertain',last_error='interrupted' WHERE state='sending';")
+    db("SELECT bricklab.prepare_community_telegram();")
+    rows=db("""SELECT json_build_object('id',id,'kind',kind,'attempts',attempts)::text
+      FROM bricklab.community_telegram_outbox WHERE state='pending' AND next_attempt<=now()
+      ORDER BY id LIMIT 8;""")
+    failed=False
+    for line in rows.splitlines():
+        item=json.loads(line); ident=int(item["id"]); kind=item["kind"]
+        raw=db(f"SELECT coalesce(bricklab.community_telegram_payload({ident}),'null'::jsonb)::text;")
+        p=json.loads(raw)
+        if p is None:
+            db(f"UPDATE bricklab.community_telegram_outbox SET state='skipped',last_error='not_public_or_expired' WHERE id={ident} AND state='pending';")
+            continue
+        db(f"UPDATE bricklab.community_telegram_outbox SET state='sending',attempts=attempts+1 WHERE id={ident} AND state='pending';")
+        try:
+            mid=public_deliver(c,routing,kind,p)
+        except DeliveryError as exc:
+            code=exc.code if re.fullmatch(r"[a-z0-9_]+",exc.code) else "delivery_failed"
+            if code=="http_429":
+                delay=max(60,min(86400,exc.delay))
+                db(f"UPDATE bricklab.community_telegram_outbox SET state='pending',next_attempt=now()+{delay}*interval '1 second',last_error='{code}' WHERE id={ident};")
+                return 1
+            state="failed" if code in {"http_400","http_401","http_403","http_404"} else "uncertain"
+            db(f"UPDATE bricklab.community_telegram_outbox SET state='{state}',last_error='{code}' WHERE id={ident};")
+            print("Public Telegram delivery requires review: "+code,file=sys.stderr)
+            # Do not keep sending to a misconfigured destination.
+            if state=="failed": return 1
+            failed=True
+            continue
+        db(f"UPDATE bricklab.community_telegram_outbox SET state='sent',message_id={int(mid)},last_error=NULL WHERE id={ident};")
+        time.sleep(0.1)
+    return int(failed)
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--test",action="store_true")
     parser.add_argument("--status",action="store_true")
+    parser.add_argument("--public",action="store_true")
+    parser.add_argument("--test-public",action="store_true")
+    parser.add_argument("--public-status",action="store_true")
     args=parser.parse_args()
     try:
+        if args.public_status:
+            print(db("SELECT coalesce(jsonb_object_agg(state,n),'{}'::jsonb) FROM (SELECT state,count(*) n FROM bricklab.community_telegram_outbox GROUP BY state) x;"))
+            return 0
+        if args.public or args.test_public:
+            routing=public_config()
+            if routing is None:
+                if args.test_public: raise RuntimeError("public_config_missing")
+                return 0
+            c=config()
+            with open("/run/lock/bricklab-community-telegram.lock","a") as lock:
+                try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                except BlockingIOError: return 1 if args.test_public else 0
+                if args.test_public:
+                    for key in ("builds_topic","season_topic","devlog_topic"):
+                        public_api(c,routing,"sendMessage",{"message_thread_id":routing[key],"text":"✅ BrickLab 3D: тема подключена.","disable_notification":True})
+                    print("Public Telegram test delivered")
+                    return 0
+                return run_public(c,routing)
         if args.status:
             print(db("SELECT json_build_object('pending',count(*) FILTER (WHERE sent_at IS NULL),'delivered',count(*) FILTER (WHERE sent_at IS NOT NULL AND last_error IS NULL),'disabled',count(*) FILTER (WHERE last_error='disabled'),'retrying',count(*) FILTER (WHERE sent_at IS NULL AND attempts>0),'oldestPending',min(created_at) FILTER (WHERE sent_at IS NULL)) FROM bricklab.notification_outbox;"))
             return 0

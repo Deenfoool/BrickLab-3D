@@ -434,6 +434,15 @@ def handle(update, owner, call):
             # Identical refresh commonly returns 400; do not flood chat with duplicates.
         return
     msg = update.get("message", {})
+    # Read-only forum topic discovery, restricted to the configured owner.
+    # Return the identifiers privately; never enable admin commands in groups.
+    chat=msg.get("chat",{}); sender=msg.get("from",{})
+    command=msg.get("text","")
+    if (chat.get("type")=="supergroup" and sender.get("id")==owner and msg.get("is_topic_message") is True
+        and type(chat.get("id")) is int and chat["id"]<0 and type(msg.get("message_thread_id")) is int
+        and msg["message_thread_id"]>1 and isinstance(command,str) and re.fullmatch(r"/topicid(?:@[A-Za-z0-9_]+)?",command)):
+        call("sendMessage",{"chat_id":owner,"text":"BrickLab 3D: идентификатор темы\nchat_id: "+str(chat["id"])+"\nmessage_thread_id: "+str(msg["message_thread_id"]),"protect_content":True})
+        return
     if not authorized(msg, msg.get("from", {}), owner):
         chat=msg.get("chat",{})
         sender=msg.get("from",{})
