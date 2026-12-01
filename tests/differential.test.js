@@ -100,3 +100,33 @@ test('shared torque budget redistributes capacity without exceeding tire or inpu
  near(result.outputs.get('b').left,5)
  near(result.unused,0)
 })
+
+test('28 tooth crown meshes only with a correctly installed bevel pinion',async()=>{
+ const {evaluateGearMesh}=await import('../src/mechanics/gears.js')
+ const crown={part:'crown',center:[0,0,25],axis:[0,0,1],teeth:28,radius:35,width:8,bevelFace:-1,crown:true}
+ const pinion={part:'pinion',center:[40,0,10],axis:[1,0,0],teeth:12,radius:15,width:20,doubleBevel:true}
+ const forward=evaluateGearMesh(crown,pinion),reverse=evaluateGearMesh(pinion,crown)
+ assert.equal(forward.ok,true);assert.equal(reverse.ok,true)
+ near(Math.abs(forward.ratio),7/3);near(forward.ratio*reverse.ratio,1)
+ const other=evaluateGearMesh(crown,{...pinion,center:[-40,0,10]})
+ assert.equal(other.ok,true);near(other.ratio,-forward.ratio)
+ assert.equal(evaluateGearMesh(crown,{...pinion,center:[40,2,10]}).ok,false)
+ assert.equal(evaluateGearMesh(crown,{...pinion,center:[40,0,40]}).ok,false)
+ assert.equal(evaluateGearMesh(crown,{...pinion,axis:[0,0,1]}).ok,false)
+ const spur={...pinion,doubleBevel:false}
+ assert.equal(evaluateGearMesh(crown,spur).ok,false)
+ const large={...pinion,center:[40,0,0],radius:25,teeth:20}
+ near(Math.abs(evaluateGearMesh(crown,large).ratio),28/20)
+})
+test('native rotation graph links two crowns to one shaft without forcing their output speeds equal',async()=>{
+ const {rotationalDrive}=await import('../src/mechanics/rotation.js')
+ const line={start:[60,0,10],axis:[1,0,0]}
+ const crown=(part,x)=>({part,center:[x,0,25],axis:[0,0,1],teeth:28,radius:35,width:8,bevelFace:-1,crown:true})
+ const pinion=(part,x)=>({part,center:[x,0,10],axis:[1,0,0],teeth:12,radius:15,width:20,doubleBevel:true})
+ const joints=['p1','p2'].map(b=>({a:'input',b,motion:'locked',shaftLine:line,socketLine:line}))
+ const result=rotationalDrive('input',['input','p1','p2','c1','c2'],joints,[pinion('p1',40),pinion('p2',80),crown('c1',0),crown('c2',120)],line)
+ assert.equal(result.ok,true)
+ near(Math.abs(result.spins.get('c1').ratio),3/7)
+ near(result.spins.get('c1').ratio,-result.spins.get('c2').ratio)
+ assert.equal(result.meshes.length,2)
+})
