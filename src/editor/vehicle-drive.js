@@ -49,7 +49,9 @@ function wheelGeometry(port, model) {
 
 export function wheelContact(wheel, part, forward) {
   const rotation = new Quaternion().fromArray(part.rotation)
-  const position = wheel.center.clone().applyQuaternion(rotation).add(vector(part.position))
+  const center=wheel.center.clone()
+  if(part.mirrored)center.x*=-1
+  const position = center.applyQuaternion(rotation).add(vector(part.position))
   const { axis } = worldPort(part, wheel.port)
   const heading = new Vector3().crossVectors(up, axis).normalize()
   if (heading.dot(forward) < 0) heading.negate()
@@ -91,6 +93,7 @@ export function wheelsIn(parts, connections, models, catalog) {
 }
 
 export function turnValue(motion, normalized) {
+  normalized=Number.isFinite(normalized)?clamp(normalized,-1,1):0
   const [min, max] = motion.range ?? [-45, 45]
   const value = normalized < 0 ? -min * normalized : max * normalized
   return motion.unit === 'linear' ? value : value * rad
@@ -114,13 +117,28 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
   const lift = initial.length ? -Math.min(...initial.map(c => c.position.y - c.wheel.radius)) : 0
 
   const steering = settings.steering && rotationMotion(settings.steering, parts, assembly)
-  const previewSteering = value => new Map((rotationPoses(parts, steering, value) ?? []).map(part => [part.id, part]))
-  const neutral = steering?.ok ? previewSteering(0) : new Map()
-  for (const id of neutral.keys()) neutral.set(id, byId.get(id))
+  const previewSteering = value => {
+    const poses=rotationPoses(parts,steering,value)
+    return poses?new Map(poses.map(part=>[part.id,part])):null
+  }
+  const base = steering?.ok ? previewSteering(0) : null
+  const neutral = new Map([...base?.keys()??[]].map(id=>[id,byId.get(id)]))
   const steeringParts = normalized => {
-    if (!steering?.ok || normalized === 0) return new Map(neutral)
+    if (!base || !normalized) return new Map(neutral)
     const sign = settings.invert ? -1 : 1
-    return previewSteering(turnValue(steering, normalized * sign))
+    const target=turnValue(steering,normalized*sign)
+    let result=previewSteering(target)
+    if(!result){
+      // A closed linkage can reach a singularity before the requested angle.
+      // Keep the last reachable position on the same side of neutral.
+      let lo=0,hi=1
+      result=new Map(neutral)
+      for(let i=0;i<8;i++){
+        const fraction=(lo+hi)/2,trial=previewSteering(target*fraction)
+        if(trial){lo=fraction;result=trial}else hi=fraction
+      }
+    }
+    return new Map([...neutral,...result])
   }
   const left = steeringParts(-.6)
   const right = steeringParts(.6)
@@ -130,7 +148,7 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
   })).map(c => c.wheel.id)
 
   const groups = []
-  const assigned = new Set()
+  const assigned = new Set(),claimedParts=new Set()
   function addDrive(id) {
     if (!byId.has(id)) return
     const plan = rotationMotion(id, parts, assembly)
@@ -139,7 +157,9 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
       const spin = plan.spins.get(c.wheel.id)
       return spin && Math.abs(vector(spin.axis).dot(c.axis)) > .99
     })
-    if (!reached.length || reached.some(c => assigned.has(c.wheel.id))) return
+    const movingIds=new Set([...plan.spins.keys(),...(plan.cardans?.keys()??[])])
+    if (!reached.length || reached.some(c => assigned.has(c.wheel.id))||[...movingIds].some(id=>claimedParts.has(id))) return
+    for(const id of movingIds)claimedParts.add(id)
     reached.forEach(c => assigned.add(c.wheel.id))
     groups.push({ plan, sample: reached[0], contacts: reached })
   }
@@ -258,7 +278,7 @@ export function stepTestDrive(vehicle, state, controls, dt, terrain) {
       return {spin,increment:traveled*sign/(c.wheel.radius*scale),radius:c.wheel.radius*scale}
     })
     state.turns[index]=fitRollingAdvance(state.turns[index],demands)
-    for (const part of rotationPoses(vehicle.parts, plan, state.turns[index])) {
+    for (const part of rotationPoses(vehicle.parts, plan, state.turns[index])??[]) {
       poses.set(part.id, carryPose(byId.get(part.id), part, poses.get(part.id)))
     }
   })
