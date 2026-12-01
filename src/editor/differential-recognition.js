@@ -61,6 +61,8 @@ export function recognizeDifferentials(parts,connections){
    return [shaft.id]
   }))
   if(outputs.some(s=>s.length!==1)||outputs[0][0]===outputs[1][0]){report.reason='missing_or_ambiguous_half_shafts';reports.push(report);continue}
+  const bearingIds=['differential-bearing-left','differential-bearing-right']
+  if(!outputs.every((ids,i)=>(incident.get(carrier.id)??[]).some(l=>l.socket.part===carrier.id&&l.socket.port===bearingIds[i]&&l.shaft.part===ids[0]&&l.fit?.motion?.rotation==='continuous'))){report.reason='missing_carrier_bearings';reports.push(report);continue}
   if((incident.get(planet.id)??[]).some(l=>(l.shaft.part!==carrier.id&&l.socket.part!==carrier.id)||l.fit?.motion?.rotation!=='continuous')){report.reason='constrained_satellite';reports.push(report);continue}
   report.status='recognized';report.reason=null;report.left={gear:left.id,shaft:outputs[0][0]};report.right={gear:right.id,shaft:outputs[1][0]};report.satellite={gear:planet.id,axis:planet.axis.toArray(),center:planet.center.toArray(),ratio:meshes[0].ratio*Math.sign(left.axis.dot(axis))}
   reports.push(report)
