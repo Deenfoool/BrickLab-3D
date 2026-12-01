@@ -363,6 +363,33 @@ def queue_release(previous,target):
     db("INSERT INTO bricklab.community_telegram_outbox(event_key,kind,public_payload) VALUES('release:"+target+"','release',convert_from(decode('"+encoded+"','hex'),'UTF8')::jsonb) ON CONFLICT(event_key) DO NOTHING;")
 
 
+
+def configure_public(values):
+    if os.geteuid()!=0: raise RuntimeError("root_required")
+    routing=validate_public_config(dict(zip(("chat_id","builds_topic","season_topic","devlog_topic"),map(int,values))))
+    c=config()
+    data=json.dumps({"chat_id":routing["chat_id"]}).encode()
+    request=urllib.request.Request("https://api.telegram.org/bot"+c["token"]+"/getChat",data=data,headers={"Content-Type":"application/json"},method="POST")
+    try:
+        with urllib.request.urlopen(request,timeout=12) as response:
+            answer=json.load(response)
+    except Exception:
+        raise RuntimeError("public_chat_verification_failed") from None
+    chat=answer.get("result",{})
+    if answer.get("ok") is not True or chat.get("id")!=routing["chat_id"] or chat.get("type")!="supergroup" or chat.get("is_forum") is not True or chat.get("username","").lower()!="br1icklab":
+        raise RuntimeError("expected_br1icklab_forum")
+    import tempfile
+    fd,tmp=tempfile.mkstemp(prefix=".community-telegram-",dir=os.path.dirname(PUBLIC_CONFIG))
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as file:
+            json.dump(routing,file,ensure_ascii=False)
+            file.write("\n")
+        os.replace(tmp,PUBLIC_CONFIG)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+    print("Public Telegram routing saved; verify all three topics with --test-public.")
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--test",action="store_true")
@@ -371,8 +398,12 @@ def main():
     parser.add_argument("--test-public",action="store_true")
     parser.add_argument("--public-status",action="store_true")
     parser.add_argument("--queue-release",nargs=2,metavar=("PREVIOUS","TARGET"))
+    parser.add_argument("--configure-public",nargs=4,metavar=("CHAT","BUILDS","SEASON","DEVLOG"))
     args=parser.parse_args()
     try:
+        if args.configure_public:
+            configure_public(args.configure_public)
+            return 0
         if args.queue_release:
             queue_release(*args.queue_release)
             return 0

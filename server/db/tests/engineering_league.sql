@@ -77,10 +77,10 @@ END $$;
 RESET ROLE;
 SELECT bricklab.prepare_community_telegram();
 SELECT bricklab.prepare_community_telegram();
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='entry')<>1 THEN RAISE EXCEPTION 'entry queue not idempotent or consent missing'; END IF;
  IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='reminder1')<>1 THEN RAISE EXCEPTION 'reminder not queued once'; END IF;
-END $;
+END $$;
 INSERT INTO bricklab.project_revisions(project_id,revision,author_id,document) VALUES(:'project',2,:'member','{"format":"bricklab-3d","version":1,"name":"Changed","parts":[],"connections":[]}');
 UPDATE bricklab.engineering_seasons SET closes_at=now()-interval '1 hour' WHERE id='season-01';
 SET LOCAL ROLE bricklab_app;
@@ -95,9 +95,9 @@ DO $$ DECLARE a uuid:=current_setting('bricklab.test_league_a')::uuid; b uuid:=c
  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
 END $$;
 RESET ROLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF bricklab.engineering_gallery('season-01',0)->0->>'functionality' IS NOT NULL THEN RAISE EXCEPTION 'score leaked before appeals'; END IF;
-END $;
+END $$;
 UPDATE bricklab.engineering_seasons SET appeals_at=now()-interval '30 minutes' WHERE id='season-01';
 SET LOCAL ROLE bricklab_app;
 SELECT set_config('bricklab.user_id',current_setting('bricklab.test_league_other'),true);
@@ -130,10 +130,10 @@ DO $$ BEGIN
 END $$;
 SELECT bricklab.prepare_community_telegram();
 SELECT bricklab.prepare_community_telegram();
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='results')<>1 THEN RAISE EXCEPTION 'results queue duplicated'; END IF;
  IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='winner')<>1 THEN RAISE EXCEPTION 'winner consent mismatch'; END IF;
  IF EXISTS(SELECT 1 FROM bricklab.community_telegram_outbox WHERE kind='reminder1' AND bricklab.community_telegram_payload(id) IS NOT NULL) THEN RAISE EXCEPTION 'expired reminder still public'; END IF;
-END $;
+END $$;
 ROLLBACK;
 \echo Engineering League DB checks passed; all fixtures rolled back.

@@ -97,12 +97,12 @@ ALTER TABLE bricklab.public_builds ADD COLUMN telegram_share boolean NOT NULL DE
 GRANT INSERT(telegram_share),UPDATE(telegram_share) ON bricklab.public_builds TO bricklab_app;
 
 CREATE FUNCTION bricklab.engineering_admin_cover(p_season text,p_entry uuid) RETURNS bytea
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 DECLARE actor uuid:=bricklab.engineering_actor(true); result bytea;
 BEGIN
  SELECT public_cover INTO result FROM bricklab.engineering_entries WHERE id=p_entry AND season_id=p_season AND state<>'withdrawn';
  RETURN result;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION bricklab.engineering_admin_cover(text,uuid) FROM PUBLIC,bricklab_app;
 GRANT EXECUTE ON FUNCTION bricklab.engineering_admin_cover(text,uuid) TO bricklab_app;
 
