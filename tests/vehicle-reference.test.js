@@ -409,3 +409,32 @@ test('two 62821 differentials share a real 12-tooth crown-pinion input shaft',as
  for(const a of plan.differential.axles)for(const id of [a.unit.carrier,a.unit.left.shaft,a.unit.right.shaft,a.unit.satellite.gear])assert.ok(poses.some(p=>p.id===id),id)
  assert.equal(JSON.stringify(parts),before)
 })
+
+test('native cardan graph drives both crown gears with continuous angle mapping',async()=>{
+ const {cardanCoupling}=await import('../src/mechanics/cardan.js')
+ const {rotationalDrive}=await import('../src/mechanics/rotation.js')
+ const {advanceDriveGroup}=await import('../src/editor/vehicle-drive.js')
+ const u=[1,0,0],v=[Math.cos(Math.PI/6),Math.sin(Math.PI/6),0],origin=[0,0,0]
+ const A={start:origin,axis:u},B={start:origin,axis:v}
+ const coupling=cardanCoupling('cross',{part:'input',shaftLine:A,pinLine:{start:origin,axis:[0,0,1]}},{part:'output',shaftLine:B,pinLine:{start:origin,axis:[-v[1],v[0],0]}})
+ assert.ok(coupling)
+ const pin=(part,axis,d)=>({part,axis,center:axis.map(x=>d*x),teeth:12,radius:15,width:20,doubleBevel:true})
+ const crown=(part,axis,d)=>({part,axis:[0,0,1],center:[axis[0]*d,axis[1]*d,15],teeth:28,radius:35,width:8,bevelFace:-1,crown:true})
+ const joints=[{a:'input',b:'pin1',motion:'locked',shaftLine:A,socketLine:A},{a:'output',b:'pin2',motion:'locked',shaftLine:B,socketLine:B}]
+ const motion=rotationalDrive('input',['input','output','pin1','pin2','rear1','rear2','cross'],joints,[pin('pin1',u,-80),pin('pin2',v,80),crown('rear1',u,-120),crown('rear2',v,120)],A,[coupling])
+ assert.ok(motion?.ok,motion?.reason)
+ assert.equal(motion.cardans.size,1)
+ const first=motion.spins.get('rear1'),second=motion.spins.get('rear2')
+ assert.ok(first&&second?.angleAt)
+ for(const x of [.2,.7,1.3,2.4,6.8]){
+  assert.ok(Math.abs(Math.abs(first.ratio)-3/7)<1e-10)
+  assert.ok(Math.abs(Math.abs(second.angleAt(x))-Math.abs(coupling.forward(x))*3/7)<1e-8)
+ }
+ const branches=id=>({spins:new Map([[id,{ratio:1}]])})
+ const axles=[{unit:{carrier:'rear1'},left:branches('l1'),right:branches('r1'),ratio:first.ratio,carrierAt:x=>first.ratio*x},{unit:{carrier:'rear2'},left:branches('l2'),right:branches('r2'),carrierAt:second.angleAt}]
+ const plan={differential:{axles}}
+ const turn=.9,step=.001
+ const demands=axles.flatMap((a,i)=>['left','right'].map(side=>({id:(side==='left'?'l':'r')+(i+1),spin:{ratio:1},radius:20,increment:a.carrierAt(turn+step)-a.carrierAt(turn)})))
+ const next=advanceDriveGroup(plan,turn,{},demands)
+ assert.ok(Math.abs(next.turn-turn-step)<1e-6)
+})
