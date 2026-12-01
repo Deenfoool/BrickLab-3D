@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#11151d"><title>BrickLab · Timelapse Studio</title>
+<link rel="icon" href="/assets/bricklab.svg"><link rel="stylesheet" href="/src/timelapse/studio.css?v=director-1">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.min.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+<script type="module" src="/src/timelapse/page.js?v=director-1"></script></head>
+<body><main id="studio-home" class="ts-home"><header class="ts-top"><a href="/" class="ts-brand"><img src="/assets/bricklab.svg" alt="" width="34" height="34"><span>BRICKLAB <small>STUDIO</small></span></a><span id="studio-account"></span><a href="/">В мастерскую</a></header>
+<section class="ts-intro"><p class="ts-eyebrow">PRIVATE WORKSPACE / DIRECTOR MODE</p><h1>Timelapse Studio</h1><p>Поставь сборку как фильм. Узлы, камера, освещение и движение на единой временной шкале.</p></section>
+<section class="ts-picker"><div><h2>Локальные сборки</h2><div id="studio-local" class="ts-projects"></div></div><div><h2>Облачные сборки</h2><div id="studio-cloud" class="ts-projects"></div></div><label class="ts-import">Импортировать .bricklab<input id="studio-file" type="file" accept=".bricklab,.json"></label></section>
+<section id="studio-grants" hidden><h2>Управление доступом</h2><p>Только владелец может выдавать и отзывать доступ. Укажи точный username.</p><form id="studio-grant-form"><input name="username" placeholder="username" required maxlength="35" autocomplete="off"><button type="submit">Выдать доступ</button></form><div id="studio-grant-list"></div></section>
+<p id="studio-status" role="status" aria-live="polite"></p></main></body></html>
