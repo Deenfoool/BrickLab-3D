@@ -263,10 +263,10 @@ export function assemblyJoints(parts, assembly) {
 
 // Compile an explicitly selected, geometrically recognized carrier using
 // separate native rotary branches. No fake external crown engagement.
-function carrierMotion(selected,parts,assembly,joints,gears){
- const unit=recognizeDifferentials(parts,assembly.connections).find(r=>r.carrier===selected&&r.status==='recognized')
+function carrierMotion(selected,parts,assembly,joints,gears,units){
+ const unit=units.find(r=>r.carrier===selected)
  if(!unit)return null
- const planet=unit.satellite.gear,internal=new Set([unit.left.gear,unit.right.gear,planet])
+ const planet=unit.satellite.gear,internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
  if(assembly.belts.some(b=>b.a===planet||b.b===planet))return null
  const externalGears=gears.filter(g=>!internal.has(g.part))
  // The satellite is carried by the housing and spins relative to it.
@@ -303,8 +303,10 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const driver = byId.get(selected)
   const joints = assemblyJoints(parts, assembly)
   const graph = jointBodies(byId.keys(), joints)
-  const gears = gearPoses(parts)
-  if(driver?.design==='62821')return carrierMotion(selected,parts,assembly,joints,gears)??{ok:false,reason:'incomplete-differential'}
+  const units=parts.some(p=>p.design==='62821')?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
+  const internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
+  const gears = gearPoses(parts).filter(g=>!internal.has(g.part))
+  if(driver?.design==='62821')return carrierMotion(selected,parts,assembly,joints,gears,units)??{ok:false,reason:'incomplete-differential'}
   if (linearActuators[driver?.design]) return linearActuatorMotion(selected, parts, joints)
   const engine = engineDrive(selected, byId, graph, gears, joints, assembly.belts)
   if (engine || !driver) return engine
@@ -339,6 +341,9 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     ratio: source.sign * sign * sprockets[source.wheel.design].teeth / sprockets[wheel.design].teeth,
   })))
   const rotation = rotationalDrive(selected, byId.keys(), spinJoints, gears, preferred, couplings, [...assembly.belts, ...trackEdges])
+  // Ordinary single-input rotation cannot solve an open differential. Do not
+  // silently animate its outputs as a locked ordinary bevel gear train.
+  if(rotation?.ok&&units.some(u=>[u.carrier,u.left.shaft,u.left.gear,u.right.shaft,u.right.gear,u.satellite.gear].some(id=>rotation.spins.has(id))))return {ok:false,reason:'open-differential-select-carrier'}
   if (rotation?.ok && tracks.length) {
     rotation.tracks = tracks.filter(track => {
       const wheel = track.drives[0].wheel, spin = rotation.spins.get(wheel.id)
