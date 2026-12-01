@@ -6,7 +6,7 @@ import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { rotationalDrive } from '../mechanics/rotation.js?v=stage2-crown-2'
 import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
-import { engineDrive } from '../mechanics/engine.js?v=vehicle-reference-4'
+import { engineDrive } from '../mechanics/engine.js?v=stage2-crown-2'
 import { cardanCoupling } from '../mechanics/cardan.js'
 import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js?v=vehicle-reference-5'
 import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=stage2-differential-1'
@@ -270,11 +270,18 @@ function carrierMotion(selected,parts,assembly,joints,gears,units,preferred,coup
  const native=joints.filter(j=>!planets.has(j.a)&&!planets.has(j.b))
  const ids=parts.filter(p=>!planets.has(p.id)).map(p=>p.id)
  const direct=units.find(u=>u.carrier===selected)
- const base=rotationalDrive(selected,ids,native,gears,direct?{start:direct.center,axis:direct.axis}:preferred,couplings,assembly.belts)
+ const inputLine=direct?{start:direct.center,axis:direct.axis}:preferred
+ let base=rotationalDrive(selected,ids,native,gears,inputLine,couplings,assembly.belts)
+ if(!base?.ok&&base?.reason==='constrained-joint'){
+  const byId=new Map(parts.filter(p=>!planets.has(p.id)).map(p=>[p.id,p]))
+  base=engineDrive(selected,byId,jointBodies(ids,native),gears,native,assembly.belts,{input:selected,preferred:inputLine,couplings})
+ }
  if(!base?.ok)return null
  const reached=units.filter(u=>base.spins.has(u.carrier))
  if(!reached.length)return null
- const claimed=new Set([...base.spins.keys(),...base.cardans.keys()])
+ const engineNeutral=base.solve?.(0)
+ if(base.solve&&!engineNeutral)return null
+ const claimed=new Set([...base.spins.keys(),...(base.cardans?.keys()??[]),...(engineNeutral?.keys()??[])])
  const internals=new Set(units.flatMap(u=>[u.left.gear,u.left.shaft,u.right.gear,u.right.shaft,u.satellite.gear]))
  if([...claimed].some(id=>internals.has(id)))return null
  const axles=[]
@@ -361,7 +368,10 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   if(differential)return differential
   if(driver.design==='62821')return {ok:false,reason:'incomplete-differential'}
   const engine=engineDrive(selected,byId,graph,gears,joints,assembly.belts)
-  if(engine)return engine
+  if(engine){
+    if(units.some(u=>[u.carrier,u.left.shaft,u.left.gear,u.right.shaft,u.right.gear,u.satellite.gear].some(id=>engine.spins.has(id))))return {ok:false,reason:'incomplete-differential'}
+    return engine
+  }
   const tracks = trackDrives(parts, assembly.connections)
   const trackEdges = tracks.flatMap(({ drives: [source, ...others] }) => others.map(({ wheel, sign }) => ({
     a: source.wheel.id, b: wheel.id, lineA: trackLine(source.wheel), lineB: trackLine(wheel),
