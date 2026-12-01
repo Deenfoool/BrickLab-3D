@@ -73,3 +73,20 @@ dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
 @keyframes season-spark-glow{0%,100%{opacity:.42}50%{opacity:1}}
 @media(max-height:650px){dialog.season-welcome{padding-top:18px;gap:6px}.season-welcome .season-welcome-art{height:90px}}
 @media(prefers-reduced-motion:reduce){dialog.season-welcome[open],.season-welcome-trophy,.season-welcome-sparks{animation:none}.season-welcome::backdrop{backdrop-filter:none}}
+
+/* Approved championship entry and results forms. */
+.engineering-content,.engineering-personal,.engineering-gallery,.engineering-form{display:grid;gap:14px;min-width:0}
+.engineering-gallery{margin-top:22px;border-top:1px solid #49433b;padding-top:22px}
+.engineering-form{max-width:680px;background:#24262d;border:1px solid #41434b;border-radius:12px;padding:16px}
+.engineering-field{display:grid;gap:6px;color:#e5dfd3;font-size:14px}
+.engineering-field select,.engineering-field textarea{width:100%;font:inherit;background:#15171d;border:1px solid #68605a;color:#f5f0e5;border-radius:8px;padding:10px;min-width:0}
+.engineering-field textarea{min-height:100px;resize:vertical}
+.engineering-check{display:flex;align-items:flex-start;gap:10px;color:#e3ddcf;font-size:14px;line-height:1.45}
+.engineering-check input{flex:none;width:18px;height:18px;accent-color:#e0bb70;margin:3px 0}
+.engineering-scores{display:grid;gap:3px;background:#17191f;padding:12px;border-radius:8px}
+.engineering-scores strong{font-size:23px;color:#f0c46d}
+.engineering-scores p{margin:0;font-size:13px}
+.engineering-notice:empty{display:none}
+.engineering-notice{color:#e7c787!important}
+.engineering-personal .season-button,.engineering-gallery .season-button{justify-self:start}
+.engineering-content button:disabled{opacity:.55;cursor:wait}
