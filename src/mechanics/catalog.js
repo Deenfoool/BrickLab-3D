@@ -108,6 +108,12 @@ export function portsFor(design) {
       const gear = supported.find(port => port.role === 'gear')
       gear.sections = gear.sections.map(section => ({ ...section, length: 15 }))
     }
+    // 62821.dat: cylindrical bearing bores at both ends, Z=22..30
+    // and Z=-30..-22. These are round guides, never keyed to the carrier.
+    // The external crown mesh needs its own validated pitch geometry.
+    if(design==='62821')for(const [id,z] of [['differential-bearing-left',-30],['differential-bearing-right',22]]){
+      supported.push({id,role:'bearing',gender:'F',openings:['start','end'],start:[0,0,z],axis:[0,0,1],sections:[{shape:'R',radius:6,length:8}]})
+    }
     // Single bevel pitch datums, measured from the LDraw tapered tooth bands.
     if (['6589','87407','32198a','32198b'].includes(design)) {
       const small=design==='6589', teeth=small?12:20
