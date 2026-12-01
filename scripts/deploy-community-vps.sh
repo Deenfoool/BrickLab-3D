@@ -106,7 +106,7 @@ PGPASSWORD="$POSTGRES_PASSWORD" docker run --rm --network "$NET" \
     -e PGHOST="$DB" -e PGDATABASE=bricklab_browser_test -e PGUSER=bricklab_admin \
     -e PGPASSWORD -e BRICKLAB_APP_PASSWORD -v "$TMP/server/db:/migrations:ro" \
     postgres:16 sh /migrations/setup.sh
-for check in account_security.sql community_options.sql store_orders.sql notification_events.sql unified_profile.sql telegram_hub.sql season_rehearsal.sql; do
+for check in account_security.sql community_options.sql store_orders.sql notification_events.sql unified_profile.sql telegram_hub.sql season_rehearsal.sql engineering_league.sql referral_funnel.sql; do
     docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" "$DB" \
       psql -X -v ON_ERROR_STOP=1 -U bricklab_admin -d bricklab_browser_test \
       < "$TMP/server/db/tests/$check"
