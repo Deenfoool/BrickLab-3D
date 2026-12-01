@@ -10,6 +10,8 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY src/editor/workbench-options.js ./src/editor/workbench-options.js
 COPY scripts/fetch-workbench-panorama.mjs ./scripts/fetch-workbench-panorama.mjs
 RUN node ./scripts/fetch-workbench-panorama.mjs /app/assets/environments && rm ./scripts/fetch-workbench-panorama.mjs
+COPY scripts/fetch-workbench-models.mjs ./scripts/fetch-workbench-models.mjs
+RUN node ./scripts/fetch-workbench-models.mjs /app/assets/workbench && rm ./scripts/fetch-workbench-models.mjs
 COPY --chown=node:node index.html ./
 COPY --chown=node:node server ./server
 COPY --chown=node:node src ./src
