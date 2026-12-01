@@ -377,7 +377,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
 }
 
 export function rotationPoses(parts, motion, angle, axis, split=0) {
-  if(!motion?.ok)return null
+  if(!motion||motion.ok===false)return null
   if(motion.differential){
     const {unit,carrier,left,right}=motion.differential,angles=differentialAngles(angle,split)
     if(!angles)return null
