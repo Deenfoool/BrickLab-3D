@@ -11,6 +11,7 @@ const quat = values => new Quaternion().fromArray(values).normalize()
 // This comparison is for constraint corrections only; it is not the cursor
 // dead zone, physics tolerance or a global coordinate rounding policy.
 export function precisionSamePose(a,b) {
+  if(a.design!==b.design||Boolean(a.mirrored)!==Boolean(b.mirrored)||a.actuatorExtension!==b.actuatorExtension||a.actuatorInputPhase!==b.actuatorInputPhase)return false
   const x=quat(a.rotation),y=quat(b.rotation),sign=x.dot(y)<0?-1:1
   const difference=Math.hypot(...x.toArray().map((v,i)=>v-sign*y.toArray()[i]))
   return vector(a.position).distanceTo(vector(b.position))<=precisionLinear/10 &&
