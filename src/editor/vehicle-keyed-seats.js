@@ -23,7 +23,10 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
  const targets=parts.filter(p=>supported.has(p.design)&&!protectedIds.has(p.id)&&!p.mirrored)
  const updated=new Map(),repairs=[],skipped=[],added=[]
  const limit=128
- for(const [index,part] of targets.slice(0,limit).entries()){
+ const proposals=[],contested=new Set()
+ // Never process only a prefix: an uninspected target could claim the same seat.
+ if(targets.length>limit)return {parts,links,repairs,skipped:targets.map(p=>({id:p.id,reason:'keyed_repair_limit'})),limited:true}
+ for(const [index,part] of targets.entries()){
   await yieldTask()
   cancel(signal)
   progress({done:index,total:Math.min(targets.length,limit),repairs:repairs.length})
@@ -55,8 +58,25 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
   }
   const delta=candidates.reduce((v,c)=>v.add(c.delta),new Vector3()).divideScalar(candidates.length)
   const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
-  // Test against all existing occupancy, including previous successful
-  // repairs. A failed trial must not leak its partial links into the result.
+  const intervals=[]
+  for(const c of candidates){
+   const trial=connectPlaced(createAssembly([c.shaftPart,pose],[]),c.shaftPart,pose,c.link)
+   if(trial.ok){const port=portsFor(c.shaftPart.design).find(p=>p.id===c.link.shaft.port);intervals.push({slot:JSON.stringify([c.shaftPart.id,port.slot?['slot',port.slot]:['port',port.id]]),span:trial.occupancy.shaft})}
+  }
+  if(intervals.length!==candidates.length){skipped.push({id:part.id,reason:'inconsistent_keyed_seats'});continue}
+  proposals.push({part,pose,delta,candidates,intervals})
+ }
+ // Detect competing claims before applying any proposal. Non-overlapping
+ // seats on a common shaft are independent and remain eligible.
+ for(let i=0;i<proposals.length;i++)for(let j=i+1;j<proposals.length;j++){
+  const a=proposals[i],b=proposals[j]
+  if(a.intervals.some(x=>b.intervals.some(y=>x.slot===y.slot&&Math.min(x.span[1],y.span[1])-Math.max(x.span[0],y.span[0])>.01))){contested.add(a.part.id);contested.add(b.part.id)}
+ }
+ for(const {part,pose,delta,candidates} of proposals){
+  await yieldTask();cancel(signal)
+  if(contested.has(part.id)){skipped.push({id:part.id,reason:'competing_keyed_seat'});continue}
+  // Test against the saved occupancy and other independent repairs.
+  // A failed trial must not leak partial links into the result.
   const next=parts.map(p=>p.id===part.id?pose:updated.get(p.id)??p)
   const scratch=createAssembly(next,[...links,...added],{belts})
   const proposed=[];let failure,conflicts=[]
