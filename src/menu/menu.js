@@ -6,7 +6,7 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=engineering-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=stage2-crown-2'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=timelapse-director-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -75,7 +75,7 @@ const notificationPopover = createNotificationPopover({root:byId('notification-c
   onOpen:()=>{cloudAccount.showNotifications();if(location.hash!=='#account')location.hash='#account'}
 })
 const cloudAccount = createCloudAccount({ root: byId('account-panel'), link: byId('account-link'),
-  getProjects: () => projects, createBuild:()=>addProject(newProject(strings().untitled)), openLocal:openProject, previewsEnabled:()=>readPreference('previews')!=='off', download: downloadProject, openCopy: (data, cloud) => addProject(data, null, cloud), linkLocal: linkCloudProject, onNotifications: state => {notificationPopover.update(state);brandPlus.update(state)}, onProjectsPanel:mountAccountProjects, onProjectsChanged:()=>{const signedIn=cloudAccount.projectState().signedIn;if(renderedPage&&workshopRoute(location.hash.slice(1))&&currentPage()!==renderedPage)queueMicrotask(()=>{if(currentPage()!==renderedPage)render()});document.querySelector('[data-page="projects"]').href=signedIn?'#account/projects':'#projects';if(currentPage()==='projects'){if(signedIn)location.replace('#account/projects');else renderList()}else if(dashboard.parentNode!==dashboardHome&&!dashboard.hidden)renderList();if(currentPage()==='home')renderCloudContinue()} })
+  getProjects: () => projects, createBuild:()=>addProject(newProject(strings().untitled)), openLocal:openProject, previewsEnabled:()=>readPreference('previews')!=='off', download: downloadProject, openCopy: (data, cloud) => addProject(data, null, cloud), linkLocal: linkCloudProject, onNotifications: state => {notificationPopover.update(state);brandPlus.update(state)}, onProjectsPanel:mountAccountProjects, onProjectsChanged:()=>{void refreshStudioLink();const signedIn=cloudAccount.projectState().signedIn;if(renderedPage&&workshopRoute(location.hash.slice(1))&&currentPage()!==renderedPage)queueMicrotask(()=>{if(currentPage()!==renderedPage)render()});document.querySelector('[data-page="projects"]').href=signedIn?'#account/projects':'#projects';if(currentPage()==='projects'){if(signedIn)location.replace('#account/projects');else renderList()}else if(dashboard.parentNode!==dashboardHome&&!dashboard.hidden)renderList();if(currentPage()==='home')renderCloudContinue()} })
 
 try {
   if (localStorage.getItem('bricklab.language') === 'en') language = 'en'
@@ -501,7 +501,10 @@ function currentPage() {
   return pages.includes(hash) ? hash : 'home'
 }
 
+let studioRequest=0
+async function refreshStudioLink(){const link=byId('timelapse-studio-link');if(!link)return;const token=++studioRequest;link.hidden=true;try{const response=await fetch('/api/timelapse/access',{credentials:'same-origin',cache:'no-store'});if(token===studioRequest)link.hidden=!response.ok}catch{}}
 function render(initial = false) {
+  void refreshStudioLink()
   closeMenu()
   const t = strings()
   const page = currentPage();renderedPage=page
@@ -717,7 +720,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=stage2-differential-1')
+    const { mountEditor } = await import('../editor/editor.js?v=timelapse-director-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
