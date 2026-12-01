@@ -43,8 +43,8 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  document.body.append(dialog);dialog.showModal()
  const local=new AbortController(),on=(node,event,fn)=>node.addEventListener(event,fn,{signal:local.signal})
  let renderer,controls,observer,workbench,world,cam,resolveAnimation
- const objects=new Map(),slots=[],guides=[],animated=new THREE.Group()
- const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);resolveAnimation?.();observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
+ const objects=new Map(),slots=[],guides=[],batteries=[],animated=new THREE.Group()
+ const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);resolveAnimation?.();observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true);for(const g of batteries)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
  signal?.addEventListener('abort',close,{once:true});on(dialog,'cancel',e=>{e.preventDefault();close()});on(el('cancel'),'click',close)
  if(signal?.aborted){close();return}
  try{
@@ -73,14 +73,16 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  // three cells across X, with their long axes along Z. Expose both sides with an explicit tray flip control.
  const bankY=[trayBox.max.y-18,trayBox.min.y+18],midZ=(trayBox.min.z+trayBox.max.z)/2,midX=(trayBox.min.x+trayBox.max.x)/2
  const trayOut=trayBase.clone().add(V(185,Math.max(0, -trayBox.min.y-trayBase.y+8-root.position.y),0))
- const batteries=[],slotMat=new THREE.MeshBasicMaterial({color:0x62b58c,transparent:true,opacity:.18,depthWrite:false})
+ const slotMat=new THREE.MeshBasicMaterial({color:0x62b58c,transparent:true,opacity:.18,depthWrite:false})
  for(let i=0;i<6;i++){
-  const pitch=Math.min(38,(trayBox.max.x-trayBox.min.x-35)/2)
-  const p=V(midX+(i%3-1)*pitch,bankY[Math.floor(i/3)],midZ)
-  const battery=cellMesh();battery.position.copy(p);battery.rotation.y=i%2?Math.PI/2:-Math.PI/2;battery.userData.pick='cell-'+i;tray.add(battery);batteries.push(battery)
-  const slot=mesh(new THREE.BoxGeometry(35,35,130),slotMat.clone());slot.position.copy(p);slot.userData.pick='slot-'+i;tray.add(slot);slots.push(slot)
+  const alongX=trayBox.max.x-trayBox.min.x>=trayBox.max.z-trayBox.min.z
+  const pitch=Math.max(35,Math.min(38,((alongX?trayBox.max.z-trayBox.min.z:trayBox.max.x-trayBox.min.x)-35)/2))
+  const p=V(midX+(alongX?0:(i%3-1)*pitch),bankY[Math.floor(i/3)],midZ+(alongX?(i%3-1)*pitch:0))
+  const battery=cellMesh();battery.position.copy(p);battery.rotation.y=(alongX?0:-Math.PI/2)+(i%2?Math.PI:0);battery.userData.pick='cell-'+i;tray.add(battery);batteries.push(battery)
+  const slot=mesh(new THREE.BoxGeometry(alongX?130:35,35,alongX?35:130),slotMat.clone());slot.position.copy(p);slot.userData.pick='slot-'+i;tray.add(slot);slots.push(slot)
  }
  for(let i=0;i<4;i++){const o=objects.get('screw-'+i),g=mesh(new THREE.CylinderGeometry(7,7,2,24),new THREE.MeshBasicMaterial({color:0x77ca9d,transparent:true,opacity:.55}));g.position.copy(o.position).add(V(0,3,0));g.userData.pick='hole-'+i;root.add(g);guides.push(g)}
+ slotMat.dispose()
  const screwdriver=screwdriverMesh();screwdriver.visible=false;animated.add(screwdriver)
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2()
  function draw(){if(!closed)renderer.render(world,cam)}
@@ -117,6 +119,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  function render(){
   if(closed)return
   const n=state.screws.filter(Boolean).length,count=state.cells.filter(Boolean).length
+  for(let i=0;i<2;i++){const o=objects.get('switch-'+i);o.position.fromArray(o.userData.service.position);o.position.z+=state.switches[i]*4*(i?-1:1)}
   el('progress').textContent=tr('Винты: ','Screws: ')+n+'/4 · AA '+count+'/6 · '+batteryVoltage({electric:{cells:state.cells}}).toFixed(1)+' V'
   const inventory=el('inventory');inventory.replaceChildren(inventoryButton('cell',0,tr('Новая батарейка AA','New AA cell')+' ×'+(6-count),count<6),
    ...state.screws.flatMap((v,i)=>v?[]:[inventoryButton('screw',i,tr('Винт ','Screw ')+(i+1))]),
@@ -168,6 +171,8 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
     const remove=action.type==='removeTray';if(!remove&&flipped){await tween(400,t=>tray.rotation.x=Math.PI*(1-t));flipped=false}
     const raised=trayBase.clone().add(V(0,100,0)),outRaised=trayOut.clone().add(V(0,100,0))
     await pos(tray,remove?raised:outRaised);await pos(tray,remove?outRaised:raised);await pos(tray,remove?trayOut:trayBase);sound(230)
+   }else if(action.type==='switch'){
+    const o=objects.get('switch-'+i),target=V(...o.userData.service.position);target.z+=action.value*4*(i?-1:1);await pos(o,target,160);sound(270)
    }else if(action.type==='insertCell'||action.type==='removeCell'){
     const o=batteries[i],base=slots[i].position.clone(),remove=action.type==='removeCell',anchor=tray.localToWorld(base.clone()),inv=tray.worldToLocal(destination(el('inventory'),anchor))
     const above=base.clone().add(V(0,flipped?-40:40,0));o.visible=true
@@ -181,6 +186,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  function activate(id){
   if(!id||busy)return
   const [type,raw]=id.split('-'),index=Number(raw)
+  if(type==='switch')return perform({type:'switch',index,value:state.switches[index]===1?-1:state.switches[index]+1})
   if(type==='screw')return perform({type:'unscrew',index,tool:tool?'screwdriver':'hand'})
   if(type==='hole')return perform({type:'screw',index,tool:tool?'screwdriver':'hand'})
   if(type==='housing'&&selected==='tray-0')return perform({type:'installTray'})
@@ -204,7 +210,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  on(el('hand'),'click',()=>{tool=false;selected=null;render()})
  on(el('polarity'),'click',()=>{polarity*=-1;render()})
  on(el('flip'),'click',async()=>{if(busy||state.tray)return;busy=true;render();const start=tray.rotation.x,target=flipped?0:Math.PI;await tween(450,t=>tray.rotation.x=start+(target-start)*t);flipped=!flipped;busy=false;render()})
- on(el('finish'),'click',()=>{const electric=finishService(part,state);if(!busy&&electric){onFinish(electric);close()}})
+ on(el('finish'),'click',()=>{const electric=finishService(part,state);if(!busy&&electric){const accepted=onFinish(electric);if(accepted!==false)close();else message('Сборка изменилась: отмените обслуживание и откройте его снова.','The build changed: cancel service and reopen it.')}})
  // Inventory items can also be installed with a keyboard-accessible double click.
  on(el('inventory'),'dblclick',e=>{const item=e.target.closest('[data-item]')?.dataset.item;if(item==='lid-0')perform({type:'installLid'});if(item==='tray-0')perform({type:'installTray'})})
  busy=false;actionHint();render()
