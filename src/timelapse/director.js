@@ -25,8 +25,8 @@ export function normalizeScenario(value,targets=new Set(['all'])){
 export function replayNodes(doc,ordered){
  const visible=new Set(ordered.map(p=>p.id)),nodes=[{id:'all',name:'Общий план',ids:[...visible]}],claimed=new Set(['all'])
  const add=(id,name,ids)=>{const valid=[...new Set(ids)].filter(x=>visible.has(x));if(!valid.length||claimed.has(id))return;claimed.add(id);nodes.push({id,name:String(name).slice(0,80),ids:valid})}
- for(const g of doc.sceneLayers?.groups??[])if(typeof g?.id==='string'&&Array.isArray(g.partIds))add('group:'+g.id,g.name??g.id,g.partIds)
- for(const [i,s] of (doc.customInstructions??[]).entries())if(Array.isArray(s?.ids))add('step:'+i,s.name??('Этап '+(i+1)),s.ids)
+ for(const g of Array.isArray(doc.sceneLayers?.groups)?doc.sceneLayers.groups:[])if(typeof g?.id==='string'&&Array.isArray(g.partIds))add('group:'+g.id,g.name??g.id,g.partIds)
+ for(const [i,s] of (Array.isArray(doc.customInstructions)?doc.customInstructions:[]).entries())if(Array.isArray(s?.ids))add('step:'+i,s.name??('Этап '+(i+1)),s.ids)
  return nodes
 }
 export function orderByNodes(parts,nodes,order){
@@ -61,11 +61,12 @@ export function nodeCompletion(nodes,ordered,scenario){
 // Subsequent cues move forward until the held node has landed.
 export function resolveShots(scenario,completion){
  let floor=0
- return scenario.keyframes.map(k=>{
+ return scenario.keyframes.map((k,i)=>{
   const time=Math.min(scenario.duration,Math.max(k.time,floor))
   const end=k.untilBuilt?Math.max(time,completion.get(k.target)??time):time
-  floor=Math.min(scenario.duration,end)
-  return {...k,time,end:floor}
+  const heldUntil=Math.min(scenario.duration,end)
+  floor=Math.min(scenario.duration,heldUntil+(k.untilBuilt&&i<scenario.keyframes.length-1&&scenario.keyframes[i+1].transition!=='cut'?.8:0))
+  return {...k,time,end:heldUntil,duration:scenario.duration}
  })
 }
 export function sampleShot(time,shots){
@@ -73,7 +74,7 @@ export function sampleShot(time,shots){
  let i=0
  while(i+1<shots.length&&time>=shots[i+1].time)i++
  const a=shots[i],b=shots[i+1]
- if(!b)return {...a,from:a,to:a,blend:0,azimuth:a.azimuth+a.orbit}
+ if(!b)return {...a,from:a,to:a,blend:0,azimuth:a.azimuth+a.orbit*clamp((time-a.time)/Math.max(.001,a.duration-a.time),0,1)}
  const span=b.time-a.end
  let t=span>0?clamp((time-a.end)/span,0,1):0
  if(b.transition==='cut')t=0
