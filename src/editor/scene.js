@@ -164,7 +164,7 @@ export function createScene(host, models) {
       if (!active || renderer.getContext().isContextLost()) return
       const remoteMoving=animateRemote(Math.min(50,now-(remoteFrameTime||now-16)));remoteFrameTime=now
       if (presenting) {
-        const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
+        const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
         const visibility=helpers.map(object=>object.visible)
         try { for(const object of helpers)object.visible=false;renderer.render(world,camera) }
         finally { helpers.forEach((object,index)=>object.visible=visibility[index]) }
@@ -192,7 +192,10 @@ export function createScene(host, models) {
     invalidate()
   }
 
+  const renderedRecords=new Map(),previewedIds=new Set()
+  let renderedList
   function setParts(list) {
+    if(renderedList===list&&!previewedIds.size)return
     const keep = new Map(list.map(part => [part.id, part.design]))
     for (const [id, object] of objects) {
       if (keep.get(id) === object.userData.design) continue
@@ -200,6 +203,7 @@ export function createScene(host, models) {
       outlines.untrack(id)
       object.userData.finish.dispose()
       objects.delete(id)
+      renderedRecords.delete(id);previewedIds.delete(id)
     }
     for (const part of list) {
       let object = objects.get(part.id)
@@ -211,6 +215,7 @@ export function createScene(host, models) {
         solids.add(object)
         outlines.track(part.id, object)
       }
+      if(renderedRecords.get(part.id)===part&&!previewedIds.has(part.id)){syncVisibility(part.id,object);continue}
       object.position.fromArray(part.position)
       object.quaternion.fromArray(part.rotation)
       object.scale.set(part.mirrored ? -1 : 1, 1, 1)
@@ -218,7 +223,9 @@ export function createScene(host, models) {
       object.userData.finish.color.set(part.color ?? parts[part.design].color)
       object.updateMatrixWorld(true)
       syncVisibility(part.id, object)
+      renderedRecords.set(part.id,part);previewedIds.delete(part.id)
     }
+    renderedList=list
     motorCables.set(list)
     if(wireframe)setWireframe(true)
     refreshConnectorPoints()
@@ -380,6 +387,8 @@ export function createScene(host, models) {
   function previewParts(parts) {
     for (const part of parts) {
       const object = objects.get(part.id)
+      if(!object)continue
+      previewedIds.add(part.id)
       object.position.fromArray(part.position)
       object.quaternion.fromArray(part.rotation)
       object.scale.fromArray(part.previewScale ?? unitScale)
@@ -547,9 +556,10 @@ export function createScene(host, models) {
   }
 
   function dispose() {
+    if(!active)return
+    active=false
     remotePreview([])
     for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();wireMaterial.dispose();pointGeometry.dispose();pointMale.dispose();pointFemale.dispose()
-    active = false
     canvas.removeEventListener('webglcontextrestored', invalidate)
     if (frame !== null) cancelAnimationFrame(frame)
     resize.disconnect()
@@ -561,6 +571,7 @@ export function createScene(host, models) {
     setGhost(null)
     setGroupGhost([])
     for (const object of objects.values()) object.userData.finish.dispose()
+    solids.clear();objects.clear();renderedRecords.clear();previewedIds.clear();renderedList=undefined
     for (const object of [floor, axes, marker]) {
       object.geometry.dispose()
       object.material.dispose()
@@ -573,7 +584,7 @@ export function createScene(host, models) {
 
   function capturePublication(){
     if(!active||!canvas.width||!canvas.height)return null
-    const helpers=[floor,axes,frontArrow,marker,gizmo.getHelper(),ghost,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(o=>o&&typeof o.visible==='boolean')
+    const helpers=[floor,axes,frontArrow,marker,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(o=>o&&typeof o.visible==='boolean')
     const visibility=helpers.map(o=>o.visible)
     try{
       for(const o of helpers)o.visible=false
