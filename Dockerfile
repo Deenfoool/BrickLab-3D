@@ -7,8 +7,9 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
 
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY scripts/fetch-workbench-panorama.mjs /tmp/fetch-workbench-panorama.mjs
-RUN node /tmp/fetch-workbench-panorama.mjs /app/assets/environments/kiara-interior.jpg && rm /tmp/fetch-workbench-panorama.mjs
+COPY src/editor/workbench-options.js ./src/editor/workbench-options.js
+COPY scripts/fetch-workbench-panorama.mjs ./scripts/fetch-workbench-panorama.mjs
+RUN node ./scripts/fetch-workbench-panorama.mjs /app/assets/environments && rm ./scripts/fetch-workbench-panorama.mjs
 COPY --chown=node:node index.html ./
 COPY --chown=node:node server ./server
 COPY --chown=node:node src ./src
