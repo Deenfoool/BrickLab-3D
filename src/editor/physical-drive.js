@@ -164,7 +164,7 @@ function runVehicle(rapier, world, vehicle, models, assembly, terrain) {
           const id=c.wheel.id,side=a.left.spins.has(id)?'left':a.right.spins.has(id)?'right':null
           if(!side)return []
           const force=forceById.get(id)
-          return [{id,side,ratio:plan.spins.get(id).ratio,capacity:force?.capacity??0,request:force?.request??0}]
+          return [{id,side,ratio:a[side].spins.get(id).ratio,capacity:force?.capacity??0,request:force?.request??0}]
         })
       }))
       const budget=axles.reduce((sum,a)=>sum+Math.abs(a.ratio)*a.wheels.reduce((v,w)=>v+w.request*Math.abs(w.ratio),0),0)
