@@ -1,7 +1,7 @@
 import {Vector3} from 'three'
-import {portsFor} from '../mechanics/catalog.js?v=vehicle-reference-5'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {worldPort} from './placement.js?v=catch-51149-1'
-import {createAssembly,connectPlaced,assemblyJoints} from './model.js?v=vehicle-reference-5'
+import {createAssembly,connectPlaced,assemblyJoints} from './model.js?v=stage2-differential-1'
 import {jointBodies} from '../mechanics/linkage.js?v=vehicle-reference-5'
 import {validatedRoundPistons} from '../mechanics/engine.js?v=vehicle-stage-2'
 const vec=a=>new Vector3().fromArray(a)
