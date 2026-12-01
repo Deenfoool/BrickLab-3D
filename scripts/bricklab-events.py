@@ -18,7 +18,7 @@ CONFIG = "/etc/bricklab-backup/telegram.json"
 ORIGIN = "https://bricklab-3d.ru"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 KINDS = {"registration","profile","build","build_update","build_report","comment_report",
-         "test_paid","test_mismatch","moderation","bug","daily","milestone"}
+         "test_paid","test_mismatch","moderation","bug","daily","milestone","engineering_entry","engineering_appeal","engineering_finalized","referral_claim"}
 CATEGORY = {"vehicles":"Транспорт","mechanisms":"Механизмы","architecture":"Архитектура","robots":"Роботы","other":"Другое"}
 REASON = {"spam":"Спам","abuse":"Оскорбления","copyright":"Авторские права","other":"Другое"}
 
@@ -110,6 +110,10 @@ def message(event):
     elif kind == "bug":
         body = "🐞 Новый баг-репорт\nОписание доступно только в админ-панели."
         add("Открыть отчёт",link("/#account/admin/bug/",p.get("reportId")))
+    elif kind in ("engineering_entry","engineering_appeal","engineering_finalized","referral_claim"):
+        body = {"engineering_entry":"🏆 Новая конкурсная заявка BrickLab","engineering_appeal":"⚖ Новая апелляция чемпионата","engineering_finalized":"🏁 Итоги чемпионата зафиксированы","referral_claim":"👥 Новое приглашение на проверку"}[kind]
+        body += "\nПодробности доступны только в защищённой админ-панели."
+        add("Открыть управление",ORIGIN+("/#account/admin/referrals" if kind=="referral_claim" else "/#account/admin/season"))
     elif kind == "milestone":
         body = f"🎉 BrickLab достиг {n('target')} аккаунтов!\nВсего сейчас: {n('total')}"
         add("Статистика",ORIGIN+"/#account/admin/overview")
