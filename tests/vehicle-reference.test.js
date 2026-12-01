@@ -289,3 +289,27 @@ test('piston repair refuses a nearby rod without a validated crank and cylinder'
  const controller=new AbortController();controller.abort()
  await assert.rejects(alignImportedPistons(parts,[],{signal:controller.signal}),{name:'AbortError'})
 })
+
+test('competing keyed seats are rejected independent of import order',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const shaft={id:'shaft',design:'44294',position:[-2e-05,163.4161,200.99935],rotation:[0,5.5e-06,1,0]}
+ const lever={id:'lever',design:'33299a',position:[-20.00006,163.4159,200.74925],rotation:[-3.54e-06,4.24e-06,.70710643,.70710713]}
+ const duplicate={...lever,id:'duplicate'}
+ for(const parts of [[shaft,lever,duplicate],[duplicate,lever,shaft]]){
+  const before=JSON.stringify(parts)
+  const result=await alignImportedKeyedParts(parts,[],{yieldTask:async()=>{}})
+  assert.equal(result.repairs.length,0)
+  assert.equal(result.links.length,0)
+  assert.deepEqual(result.skipped.map(x=>x.reason),['competing_keyed_seat','competing_keyed_seat'])
+  assert.equal(JSON.stringify(parts),before)
+ }
+})
+test('locked competing tie rod prevents an ambiguous repair',async()=>{
+ const {alignImportedBallLinks}=await import('../src/editor/vehicle-ball-links.js')
+ const link={id:'link',design:'32005',position:[.4,0,0],rotation:[0,0,0,1]}
+ const left={id:'left',design:'6628',position:[10,0,0],rotation:[0,0,0,1]}
+ const right={id:'right',design:'2736',position:[12,0,100],rotation:[0,0,0,1]}
+ const result=await alignImportedBallLinks([link,left,right,{...link,id:'locked'}],[],{fixed:new Set(['locked']),yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,0)
+ assert.equal(result.skipped[0].reason,'competing_ball_claim')
+})
