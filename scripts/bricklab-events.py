@@ -337,6 +337,32 @@ def run_public(c,routing):
     return int(failed)
 
 
+
+def history_at(sha):
+    if not re.fullmatch(r"[a-f0-9]{40}",sha): raise RuntimeError("invalid_release_sha")
+    r=subprocess.run(["git","show",sha+":src/menu/home-hub.js"],cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=15,check=True)
+    m=re.search(r"\bconst releaseHistory\s*=\s*(\[\s*\n[\s\S]*?\n\s*\])",r.stdout)
+    if not m: raise RuntimeError("release_history_missing")
+    data=json.loads(m.group(1))
+    if not isinstance(data,list) or any(not isinstance(e,list) or len(e)!=6 or not all(isinstance(v,str) for v in e) for e in data):
+        raise RuntimeError("invalid_release_history")
+    return data
+
+def queue_release(previous,target):
+    # The deployment script calls this only after production health/API/asset
+    # smoke checks. Refuse a branch head different from the deployed target.
+    if not all(re.fullmatch(r"[a-f0-9]{40}",s) for s in (previous,target)):
+        raise RuntimeError("invalid_release_sha")
+    head=subprocess.run(["git","rev-parse","HEAD"],cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10,check=True).stdout.strip()
+    if head!=target: raise RuntimeError("release_head_mismatch")
+    old={e[2].casefold() for e in history_at(previous)}
+    new=[e for e in history_at(target) if e[2].casefold() not in old]
+    if not new: return
+    p={"title":new[0][2][:120],"description":("\n".join(e[2]+": "+e[3] for e in new[:5]))[:500]}
+    encoded=json.dumps(p,ensure_ascii=False).encode("utf-8").hex()
+    db("INSERT INTO bricklab.community_telegram_outbox(event_key,kind,public_payload) VALUES('release:"+target+"','release',convert_from(decode('"+encoded+"','hex'),'UTF8')::jsonb) ON CONFLICT(event_key) DO NOTHING;")
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--test",action="store_true")
@@ -344,8 +370,12 @@ def main():
     parser.add_argument("--public",action="store_true")
     parser.add_argument("--test-public",action="store_true")
     parser.add_argument("--public-status",action="store_true")
+    parser.add_argument("--queue-release",nargs=2,metavar=("PREVIOUS","TARGET"))
     args=parser.parse_args()
     try:
+        if args.queue_release:
+            queue_release(*args.queue_release)
+            return 0
         if args.public_status:
             print(db("SELECT coalesce(jsonb_object_agg(state,n),'{}'::jsonb) FROM (SELECT state,count(*) n FROM bricklab.community_telegram_outbox GROUP BY state) x;"))
             return 0

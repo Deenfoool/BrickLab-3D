@@ -13,6 +13,7 @@ export function engineeringStore(sql,scope){
   async engineeringMine(uid){return run(uid,async tx=>(await tx`select bricklab.engineering_mine(${season}) as data`)[0].data)},
   async engineeringSubmit(uid,p){return run(uid,async tx=>(await tx`select bricklab.engineering_submit_public(${season},${p.projectId}::uuid,${p.revision}::integer,${p.rulesVersion},${p.description},${p.attested},${p.telegramConsent===true},${p.cover??null}::bytea) as id`)[0].id)},
   async engineeringCover(id){return (await sql`select bricklab.engineering_public_cover(${season},${id}::uuid) as data`)[0].data},
+  async engineeringAdminCover(uid,id){return run(uid,async tx=>(await tx`select bricklab.engineering_admin_cover(${season},${id}::uuid) as data`)[0].data)},
   async engineeringAdmit(uid,id){return run(uid,async tx=>{await tx`select bricklab.engineering_admit(${season},${id}::uuid)`})},
   async engineeringParticipantAction(uid,p){return run(uid,async tx=>{await tx`select bricklab.engineering_participant_action(${season},${p.action},${p.note})`})},
   async engineeringAdminList(uid,offset){return run(uid,async tx=>(await tx`select bricklab.engineering_admin_list(${season},${offset}::integer) as data`)[0].data)},

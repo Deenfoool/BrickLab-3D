@@ -49,17 +49,24 @@ BEGIN
   PERFORM bricklab.engineering_submit('season-01',q,1,rules,'Not mine',true);
   RAISE EXCEPTION 'foreign project accepted';
  EXCEPTION WHEN no_data_found THEN NULL; END;
- a:=bricklab.engineering_submit('season-01',p,1,rules,'A mechanism',true);
+ a:=bricklab.engineering_submit_public('season-01',p,1,rules,'A mechanism',true,true,NULL);
  IF a IS DISTINCT FROM bricklab.engineering_submit('season-01',p,1,rules,'A mechanism',true) THEN RAISE EXCEPTION 'replay created duplicate'; END IF;
  BEGIN
   PERFORM bricklab.engineering_submit('season-01',p,1,rules,'Different description',true);
   RAISE EXCEPTION 'second entry accepted';
  EXCEPTION WHEN unique_violation THEN NULL; END;
  IF jsonb_array_length(bricklab.engineering_gallery('season-01',0))<>0 THEN RAISE EXCEPTION 'unreviewed entry public'; END IF;
+ BEGIN
+  PERFORM bricklab.engineering_admit('season-01',a);
+  RAISE EXCEPTION 'member admitted their own entry';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('bricklab.user_id',other::text,true);
  b:=bricklab.engineering_submit('season-01',q,1,rules,'B mechanism',true);
  IF bricklab.engineering_mine('season-01')->>'id'<>b::text THEN RAISE EXCEPTION 'wrong private entry'; END IF;
  PERFORM set_config('bricklab.user_id',admin::text,true);
+ PERFORM bricklab.engineering_admit('season-01',a);
+ PERFORM bricklab.engineering_admit('season-01',a);
+ IF jsonb_array_length(bricklab.engineering_gallery('season-01',0))<>1 OR bricklab.engineering_gallery('season-01',0)->0->>'scoreVisible'<>'false' THEN RAISE EXCEPTION 'admitted gallery incorrect'; END IF;
  IF bricklab.admin_grant_achievement(member,'leagueSeason01Champion','Test bypass') THEN RAISE EXCEPTION 'exclusive medal granted early'; END IF;
  BEGIN
   PERFORM bricklab.engineering_review('season-01',a,'score',400,250,200,150,'Too early',NULL);
@@ -68,6 +75,12 @@ BEGIN
  PERFORM set_config('bricklab.test_league_a',a::text,true);PERFORM set_config('bricklab.test_league_b',b::text,true);
 END $$;
 RESET ROLE;
+SELECT bricklab.prepare_community_telegram();
+SELECT bricklab.prepare_community_telegram();
+DO $ BEGIN
+ IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='entry')<>1 THEN RAISE EXCEPTION 'entry queue not idempotent or consent missing'; END IF;
+ IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='reminder1')<>1 THEN RAISE EXCEPTION 'reminder not queued once'; END IF;
+END $;
 INSERT INTO bricklab.project_revisions(project_id,revision,author_id,document) VALUES(:'project',2,:'member','{"format":"bricklab-3d","version":1,"name":"Changed","parts":[],"connections":[]}');
 UPDATE bricklab.engineering_seasons SET closes_at=now()-interval '1 hour' WHERE id='season-01';
 SET LOCAL ROLE bricklab_app;
@@ -82,6 +95,9 @@ DO $$ DECLARE a uuid:=current_setting('bricklab.test_league_a')::uuid; b uuid:=c
  EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END;
 END $$;
 RESET ROLE;
+DO $ BEGIN
+ IF bricklab.engineering_gallery('season-01',0)->0->>'functionality' IS NOT NULL THEN RAISE EXCEPTION 'score leaked before appeals'; END IF;
+END $;
 UPDATE bricklab.engineering_seasons SET appeals_at=now()-interval '30 minutes' WHERE id='season-01';
 SET LOCAL ROLE bricklab_app;
 SELECT set_config('bricklab.user_id',current_setting('bricklab.test_league_other'),true);
@@ -112,5 +128,12 @@ DO $$ BEGIN
  IF (SELECT count(*) FROM bricklab.notification_outbox WHERE kind='engineering_entry' AND payload='{}'::jsonb)<>2 THEN RAISE EXCEPTION 'entry notice mismatch'; END IF;
  IF (SELECT count(*) FROM bricklab.notification_outbox WHERE kind='engineering_finalized')<>1 THEN RAISE EXCEPTION 'duplicate final notice'; END IF;
 END $$;
+SELECT bricklab.prepare_community_telegram();
+SELECT bricklab.prepare_community_telegram();
+DO $ BEGIN
+ IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='results')<>1 THEN RAISE EXCEPTION 'results queue duplicated'; END IF;
+ IF (SELECT count(*) FROM bricklab.community_telegram_outbox WHERE kind='winner')<>1 THEN RAISE EXCEPTION 'winner consent mismatch'; END IF;
+ IF EXISTS(SELECT 1 FROM bricklab.community_telegram_outbox WHERE kind='reminder1' AND bricklab.community_telegram_payload(id) IS NOT NULL) THEN RAISE EXCEPTION 'expired reminder still public'; END IF;
+END $;
 ROLLBACK;
 \echo Engineering League DB checks passed; all fixtures rolled back.

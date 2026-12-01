@@ -30,11 +30,11 @@ export function validatePublication(value){
  if(value.category!==undefined&&!buildCategories.includes(value.category))throw new ProjectError(400,'invalid_publication')
  const extra={}
  const invalid=()=>{throw new ProjectError(400,'invalid_publication')}
- for(const key of ['allowDownload','allowComments','allowRemix']){
+ for(const key of ['allowDownload','allowComments','allowRemix','telegramShare']){
   if(value[key]!==undefined){if(typeof value[key]!=='boolean')invalid();extra[key]=value[key]}
  }
  if(extra.allowRemix===true&&extra.allowDownload===false)invalid()
- if(value.allowDownload!==undefined&&value.rightsConfirmed!==true)invalid()
+ if((value.allowDownload!==undefined||extra.telegramShare===true)&&value.rightsConfirmed!==true)invalid()
  if(value.difficulty!==undefined){if(!['unspecified','easy','medium','hard','expert'].includes(value.difficulty))invalid();extra.difficulty=value.difficulty}
  if(value.tags!==undefined){
   if(!Array.isArray(value.tags)||value.tags.length>8||value.tags.some(t=>typeof t!=='string'||!t.trim()||t.length>32||/[\u0000-\u001f\u007f]/.test(t)))invalid()

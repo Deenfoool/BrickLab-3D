@@ -51,7 +51,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 DECLARE actor uuid:=bricklab.engineering_actor(true); result jsonb;
 BEGIN
  SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) INTO result FROM (
- SELECT id,owner_id AS "ownerId",title,description,author_label AS author,revision,state,admitted_at IS NOT NULL AS admitted,note,appeal,appeal_reply AS "appealReply",rank,submitted_at AS "submittedAt",
+ SELECT id,owner_id AS "ownerId",title,description,author_label AS author,revision,state,admitted_at IS NOT NULL AS admitted,public_cover IS NOT NULL AS "coverAvailable",note,appeal,appeal_reply AS "appealReply",rank,submitted_at AS "submittedAt",
  CASE WHEN state='scored' THEN jsonb_build_object('functionality',functionality,'complexity',complexity,'originality',originality,'appearance',appearance) END AS scores
  FROM bricklab.engineering_entries WHERE season_id=p_season ORDER BY submitted_at,id LIMIT 50 OFFSET greatest(0,least(coalesce(p_offset,0),10000))
  ) x;
@@ -92,16 +92,31 @@ $$;
 REVOKE ALL ON FUNCTION bricklab.engineering_public_cover(text,uuid) FROM PUBLIC,bricklab_app;
 GRANT EXECUTE ON FUNCTION bricklab.engineering_public_cover(text,uuid) TO bricklab_app;
 
+-- Public posts require a specific opt-in; old clients and historic builds stay private to Telegram.
+ALTER TABLE bricklab.public_builds ADD COLUMN telegram_share boolean NOT NULL DEFAULT false;
+GRANT INSERT(telegram_share),UPDATE(telegram_share) ON bricklab.public_builds TO bricklab_app;
+
+CREATE FUNCTION bricklab.engineering_admin_cover(p_season text,p_entry uuid) RETURNS bytea
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $
+DECLARE actor uuid:=bricklab.engineering_actor(true); result bytea;
+BEGIN
+ SELECT public_cover INTO result FROM bricklab.engineering_entries WHERE id=p_entry AND season_id=p_season AND state<>'withdrawn';
+ RETURN result;
+END $;
+REVOKE ALL ON FUNCTION bricklab.engineering_admin_cover(text,uuid) FROM PUBLIC,bricklab_app;
+GRANT EXECUTE ON FUNCTION bricklab.engineering_admin_cover(text,uuid) TO bricklab_app;
+
 -- An entirely separate, persistent public delivery ledger. It contains references,
 -- not private snapshots or a copy of the administrative outbox. Never purge keys
 -- on a timer: doing so would re-enqueue the same season reminders.
 CREATE TABLE bricklab.community_telegram_outbox (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  event_key text NOT NULL UNIQUE,
- kind text NOT NULL CHECK(kind IN ('build','entry','start','reminder7','reminder3','reminder1','close','results','winner')),
+ kind text NOT NULL CHECK(kind IN ('build','entry','start','reminder7','reminder3','reminder1','close','results','winner','release')),
  ref_id uuid,
  revision integer,
  season_id text,
+ public_payload jsonb CHECK(public_payload IS NULL OR (jsonb_typeof(public_payload)='object' AND octet_length(public_payload::text)<=4096)),
  state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','sending','sent','skipped','uncertain','failed')),
  attempts integer NOT NULL DEFAULT 0,
  next_attempt timestamptz NOT NULL DEFAULT now(),
@@ -115,12 +130,14 @@ CREATE INDEX community_telegram_pending ON bricklab.community_telegram_outbox(ne
 CREATE FUNCTION bricklab.queue_community_build() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 BEGIN
+ IF NOT NEW.telegram_share THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND OLD.telegram_share THEN RETURN NEW; END IF;
  INSERT INTO bricklab.community_telegram_outbox(event_key,kind,ref_id,revision)
  VALUES('build:'||NEW.public_id,'build',NEW.public_id,NEW.revision) ON CONFLICT(event_key) DO NOTHING;
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION bricklab.queue_community_build() FROM PUBLIC,bricklab_app;
-CREATE TRIGGER community_telegram_new_build AFTER INSERT ON bricklab.public_builds FOR EACH ROW EXECUTE FUNCTION bricklab.queue_community_build();
+CREATE TRIGGER community_telegram_new_build AFTER INSERT OR UPDATE OF telegram_share ON bricklab.public_builds FOR EACH ROW EXECUTE FUNCTION bricklab.queue_community_build();
 
 -- Called by the host-only public dispatcher, only with configured public topics.
 -- Generate at most the currently applicable reminder; never flood missed reminders.
@@ -160,10 +177,11 @@ DECLARE o bricklab.community_telegram_outbox%ROWTYPE; s bricklab.engineering_sea
 BEGIN
  SELECT * INTO o FROM bricklab.community_telegram_outbox WHERE id=p_id;
  IF NOT FOUND THEN RETURN NULL; END IF;
+ IF o.kind='release' THEN RETURN o.public_payload; END IF;
  IF o.kind='build' THEN
   SELECT jsonb_build_object('buildId',b.public_id,'profileId',p.public_id,'author',p.display_name,'title',b.title,'description',b.description,'parts',b.part_count,'images',cardinality(b.images),'category',b.category) INTO result
   FROM bricklab.public_builds b JOIN bricklab.public_profiles p ON p.public_id=b.author_id AND p.visible JOIN bricklab.users u ON u.id=p.user_id AND u.blocked_at IS NULL
-  WHERE b.public_id=o.ref_id AND b.revision>=o.revision;
+  WHERE b.public_id=o.ref_id AND b.revision>=o.revision AND b.telegram_share;
   RETURN result;
  END IF;
  SELECT * INTO s FROM bricklab.engineering_seasons WHERE id=o.season_id;

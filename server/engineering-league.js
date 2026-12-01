@@ -49,9 +49,9 @@ export function createEngineeringHandler({store,origin,logger=console}){
    if(active>=8)fail(429,'too_many_attempts')
    active++;acquired=true
    const isAdmin=path===admin||path.startsWith(admin+'/'),suffix=path.slice((isAdmin?admin:base).length)
-   const entry=isAdmin&&/^\/entries\/([^/]+)\/(snapshot|review|admit)$/.exec(suffix)
+   const entry=isAdmin&&/^\/entries\/([^/]+)\/(snapshot|review|admit|cover)$/.exec(suffix)
    const cover=!isAdmin&&/^\/entries\/([^/]+)\/cover$/.exec(suffix)
-   const method=isAdmin?(suffix==='/entries'?'GET':suffix==='/finalize'||suffix==='/payment'?'POST':entry&&uuid.test(entry[1])?(entry[2]==='snapshot'?'GET':'POST'):null):(suffix===''||suffix==='/gallery'||suffix==='/mine'||(cover&&uuid.test(cover[1]))?'GET':suffix==='/submit'||suffix==='/action'?'POST':null)
+   const method=isAdmin?(suffix==='/entries'?'GET':suffix==='/finalize'||suffix==='/payment'?'POST':entry&&uuid.test(entry[1])?(['snapshot','cover'].includes(entry[2])?'GET':'POST'):null):(suffix===''||suffix==='/gallery'||suffix==='/mine'||(cover&&uuid.test(cover[1]))?'GET':suffix==='/submit'||suffix==='/action'?'POST':null)
    if(!method)fail(404,'not_found')
    if(req.method!==method)fail(405,'method_not_allowed')
    const paginated=suffix==='/gallery'||(isAdmin&&suffix==='/entries')
@@ -70,6 +70,7 @@ export function createEngineeringHandler({store,origin,logger=console}){
     else if(suffix==='/finalize'){const d=await body(req);if(d.confirm!==true)fail(400,'confirmation_required');await store.engineeringFinalize(user.id);reply(res,200,{ok:true})}
     else if(suffix==='/payment'){const d=await body(req);if(d.confirm!==true||!clean(d.note,1,500))fail(400,'invalid_payment_record');await store.engineeringRecordPayment(user.id,d.note.trim());reply(res,200,{ok:true})}
     else if(entry[2]==='admit'){const d=await body(req);if(d.confirm!==true)fail(400,'confirmation_required');await store.engineeringAdmit(user.id,entry[1]);reply(res,200,{ok:true})}
+    else if(entry[2]==='cover'){const bytes=await store.engineeringAdminCover(user.id,entry[1]);if(!bytes)fail(404,'not_found');const data=Buffer.isBuffer(bytes)?bytes:Buffer.from(bytes);res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(data)}
     else if(entry[2]==='snapshot')reply(res,200,{document:await store.engineeringSnapshot(user.id,entry[1])})
     else{await store.engineeringReview(user.id,entry[1],validateReview(await body(req)));reply(res,200,{ok:true})}
    }else if(suffix==='/mine')reply(res,200,{entry:await store.engineeringMine(user.id)})

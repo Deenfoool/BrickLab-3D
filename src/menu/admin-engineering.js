@@ -50,6 +50,7 @@ export function renderEngineeringAdmin({lang='ru',signal,fetcher=globalThis.fetc
     const url=URL.createObjectURL(new Blob([JSON.stringify(result.document)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download='contest-'+entry.id+'.bricklab';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
    })))
+   if(entry.coverAvailable===true&&typeof entry.id==='string'&&/^[a-f0-9-]{36}$/i.test(entry.id)){const image=el('img','engineering-entry-cover');image.alt=t('Обложка конкурсной работы','Contest cover');image.loading='lazy';image.style.maxWidth='320px';image.src=endpoint+'/entries/'+entry.id+'/cover';image.addEventListener('error',()=>image.remove(),{once:true});row.append(image)}
    if(['submissions','review'].includes(state.phase)&&entry.state==='pending'&&!entry.admitted)row.append(button(t('Допустить и опубликовать карточку','Admit and publish card'),()=>{if(confirm(t('Проверены авторство, условия участия и обложка? Карточка станет публичной.','Checked authorship, eligibility and cover? The entry card will become public.')))void run(async()=>{await call(endpoint+'/entries/'+entry.id+'/admit','POST',{confirm:true});await refresh()})}))
    if(entry.note)row.append(el('p','community-comment-text',entry.note))
    if(entry.appeal)row.append(el('p','community-comment-text',t('Апелляция: ','Appeal: ')+entry.appeal))
