@@ -37,11 +37,11 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  key.position.set(1,3,2);fill.position.set(-2,1,-1.5);world.add(key,fill)
  const output=el('canvas'),ctx=output.getContext('2d',{alpha:false})
  viewport.append(output);output.style.width='100%';output.style.height='100%';output.style.display='block'
- let renderer,focusPass,observer,workbench,recordPending=false,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
+ let renderer,focusPass,observer,workbench,recordPending=false,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,lastRendered=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
  const buckets=[],loose=[],templates=[],center=new THREE.Vector3(),extent=new THREE.Vector3(),bounds=new THREE.Box3()
  const matrix=new THREE.Matrix4(),composed=new THREE.Matrix4(),point=new THREE.Vector3(),quat=new THREE.Quaternion(),scale=new THREE.Vector3(1,1,1),box=new THREE.Box3()
  const byKey=new Map(),partBounds=new Map(),nodeBounds=new Map()
- let audioContext,audioBuffer,audioSource,audioGain,audioDest,audioBus,lastClick=0,lastCompleted=0
+ let audioContext,audioBuffer,audioSource,audioGain,audioDest,audioBus,lastClick=0,lastCompleted=0,musicGeneration=0,previewShot,recordFailure=''
  const cool=new THREE.Color(0xb9d8ff),warm=new THREE.Color(0xffc48a),neutral=new THREE.Color(0xffffff)
  function soundGraph(){
   if(audioContext)return
@@ -50,8 +50,9 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   audioGain=audioContext.createGain();audioGain.connect(audioBus)
  }
  async function chooseMusic(file){
+  const generation=++musicGeneration
   if(!file){audioBuffer=null;stopSound();ui?.refresh();status.textContent=tr('Музыка удалена','Music removed');return}
-  try{if(file.size>25*1024*1024)throw Error('Audio file too large');soundGraph();await audioContext.resume();const buffer=await audioContext.decodeAudioData(await file.arrayBuffer());if(closed)return;if(buffer.duration>600)throw Error('Audio must be under 10 minutes');audioBuffer=buffer;ui?.refresh();status.textContent=tr('Музыка загружена: ','Audio loaded: ')+file.name}catch(e){status.textContent=e.message}
+  try{if(file.size>25*1024*1024)throw Error('Audio file too large');soundGraph();await audioContext.resume();const buffer=await audioContext.decodeAudioData(await file.arrayBuffer());if(closed||generation!==musicGeneration)return;if(buffer.duration>600)throw Error('Audio must be under 10 minutes');audioBuffer=buffer;ui?.refresh();status.textContent=tr('Музыка загружена: ','Audio loaded: ')+file.name}catch(e){status.textContent=e.message}
  }
  function stopSound(){try{audioSource?.stop()}catch{}audioSource=null}
  function startSound(){if(!audioContext)return;stopSound();audioGain.gain.value=scenario.musicVolume;lastClick=0;lastCompleted=directorFrame(current,scenario,all.length).completed;if(audioBuffer&&current<audioBuffer.duration){audioSource=audioContext.createBufferSource();audioSource.buffer=audioBuffer;audioSource.connect(audioGain);audioSource.start(0,current)}}
@@ -67,7 +68,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
    }
    const key=JSON.stringify([p.design,color,p.actuatorExtension??null,p.actuatorInputPhase??null])
    let bucket=byKey.get(key)
-   if(!bucket){bucket={entries:[],model,color,p,meshes:[]};byKey.set(key,bucket);buckets.push(bucket)}
+   if(!bucket){bucket={entries:[],model,color,p,meshes:[],settled:new Set()};byKey.set(key,bucket);buckets.push(bucket)}
    bucket.entries.push({index,p})
   }
   for(const bucket of buckets){
@@ -108,8 +109,9 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   renderer.setSize(output.width,output.height,false);camera.aspect=output.width/output.height;camera.updateProjectionMatrix();fitPreview();renderCurrent()
  }
  function recompute(next){
-  const previous=scenario;scenario=normalizeScenario(next,targets);stopPlayback();current=clamp(current,0,scenario.duration)
-  all=orderByNodes(original,nodes,scenario.order);const indices=new Map(all.map((p,i)=>[p.id,i]));for(const bucket of buckets){for(const entry of bucket.entries)entry.index=indices.get(entry.p.id);bucket.entries.sort((a,b)=>a.index-b.index)}for(const entry of loose)entry.index=indices.get(entry.p.id)
+  if(recorder||closed)return
+  const previous=scenario;scenario=normalizeScenario(next,targets);stopPlayback();previewShot=null;current=clamp(current,0,scenario.duration)
+  all=orderByNodes(original,nodes,scenario.order);const indices=new Map(all.map((p,i)=>[p.id,i]));for(const bucket of buckets){bucket.settled.clear();for(const entry of bucket.entries)entry.index=indices.get(entry.p.id);bucket.entries.sort((a,b)=>a.index-b.index)}for(const entry of loose)entry.index=indices.get(entry.p.id)
   completion=nodeCompletion(nodes,all,scenario);shots=resolveShots(scenario,completion)
   if(mechanismId!==scenario.mechanism){mechanismId=scenario.mechanism;mechanismPlan=null;if(mechanismId){try{const ids=new Set(all.map(p=>p.id)),links=doc.connections.filter(l=>ids.has(l.shaft?.part)&&ids.has(l.socket?.part)),belts=(doc.belts??[]).filter(l=>ids.has(l.a?.part)&&ids.has(l.b?.part));const plan=rotationMotion(mechanismId,all,createAssembly(all,links,{belts}));if(plan?.ok&&!plan.actuators&&plan.unit!=='linear')mechanismPlan=plan;else throw Error('Unsupported motion')}catch(e){status.textContent=tr('Механизм не подтверждён: ','Mechanism unavailable: ')+e.message}}}
   if(previous.aspect!==scenario.aspect||previous.resolution!==scenario.resolution)resize()
@@ -123,18 +125,22 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   let finale=new Map();if(mechanismPlan&&current>=f.build&&scenario.hold>0){const progress=clamp((current-f.build)/scenario.hold,0,1),angle=progress*scenario.mechanismTurns*Math.PI*2;try{const poses=rotationPoses(all,mechanismPlan,angle);if(poses)finale=new Map(poses.map(p=>[p.id,p]))}catch{mechanismPlan=null}}
   const lift=clamp(extent.length()*.18,50,260)
   for(const bucket of buckets){
-   let count=0
+   let count=0,dirty=false
    for(const entry of bucket.entries){
     if(entry.index>=f.started)break
+    const settled=entry.index<f.completed&&!finale.has(entry.p.id)
+    if(settled&&bucket.settled.has(entry.p.id)){count++;continue}
+    if(settled)bucket.settled.add(entry.p.id);else bucket.settled.delete(entry.p.id)
+    dirty=true
     const pose=finale.get(entry.p.id)??entry.p;applyEntry(pose,entry.index,f,lift)
     quat.fromArray(pose.rotation).normalize();scale.set(1,1,1);matrix.compose(point,quat,scale)
     for(const {mesh,local} of bucket.meshes)mesh.setMatrixAt(count,composed.multiplyMatrices(matrix,local))
     count++
    }
-   for(const {mesh} of bucket.meshes){mesh.count=count;mesh.instanceMatrix.needsUpdate=true}
+   for(const {mesh} of bucket.meshes){mesh.count=count;if(dirty)mesh.instanceMatrix.needsUpdate=true}
   }
   for(const {index,p,mesh} of loose){const pose=finale.get(p.id)??p;mesh.visible=index<f.started;applyEntry(pose,index,f,lift);mesh.position.copy(point);mesh.quaternion.fromArray(pose.rotation);mesh.scale.x=-1}
-  const shot=sampleShot(current,shots),from=nodeBounds.get(shot.from.target)??nodeBounds.get('all'),to=nodeBounds.get(shot.to.target)??nodeBounds.get('all')
+  const shot=previewShot??sampleShot(current,shots),from=nodeBounds.get(shot.from.target)??nodeBounds.get('all'),to=nodeBounds.get(shot.to.target)??nodeBounds.get('all')
   const target=from.center.clone().lerp(to.center,shot.blend),radius=THREE.MathUtils.lerp(from.radius,to.radius,shot.blend)
   target.add(new THREE.Vector3(shot.panX,shot.panY,shot.panZ).multiplyScalar(radius))
   const angle=THREE.MathUtils.degToRad(shot.azimuth),height=THREE.MathUtils.degToRad(shot.elevation)
@@ -159,20 +165,20 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   }}
   ui?.at(current,f);clickSound(f)
  }
- function seekTo(value){if(recorder)return;stopPlayback();current=clamp(value,0,scenario.duration);renderCurrent()}
+ function seekTo(value){if(recorder)return;previewShot=null;stopPlayback();current=clamp(value,0,scenario.duration);renderCurrent()}
  function stopPlayback(){stopSound();playing=false;if(frame)cancelAnimationFrame(frame);frame=0;play.textContent=tr('▶ Смотреть','▶ Preview')}
  function tick(now){
   if(closed||!playing)return
   current=Math.min(scenario.duration,(now-startedAt)/1000)
   if(now-lastDraw>=1000/scenario.fps-.5||current>=scenario.duration){
-   if(recorder&&Number.isFinite(lastDraw)&&now-lastDraw>250){cancelRecording=true;finishRecording();status.textContent=tr('Запись прервана: пропуск кадров. Уменьши разрешение или FPS.','Recording stopped: dropped frames. Lower resolution or FPS.');return}
-   lastDraw=now;renderCurrent()
+   if(recorder&&Number.isFinite(lastRendered)&&now-lastRendered>250){recordFailure=tr('Запись прервана: пропуск кадров. Уменьши разрешение или FPS.','Recording stopped: dropped frames. Lower resolution or FPS.');cancelRecording=true;finishRecording();return}
+   const interval=1000/scenario.fps;lastDraw=Number.isFinite(lastDraw)&&now-lastDraw<interval*3?lastDraw+interval:now;lastRendered=now;renderCurrent()
   }
   if(current>=scenario.duration){stopPlayback();if(recorder)finishRecording();return}
   frame=requestAnimationFrame(tick)
  }
  function startPlayback(recording){
-  stopPlayback();if(scenario.clicks||audioBuffer){try{soundGraph();void audioContext.resume()}catch{}}playing=true;startSound();lastDraw=-Infinity;startedAt=performance.now()-(recording?0:current*1000);play.textContent=tr('Ⅱ Пауза','Ⅱ Pause');frame=requestAnimationFrame(tick)
+  stopPlayback();if(scenario.clicks||audioBuffer){try{soundGraph();void audioContext.resume()}catch{}}playing=true;startSound();lastDraw=-Infinity;lastRendered=-Infinity;startedAt=performance.now()-(recording?0:current*1000);play.textContent=tr('Ⅱ Пауза','Ⅱ Pause');frame=requestAnimationFrame(tick)
  }
  function lock(value){ui?.lock(value);play.disabled=value;record.disabled=value;cancel.hidden=!value}
  async function beginRecord(){
@@ -183,7 +189,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  async function recordVideo(){
   if(typeof MediaRecorder!=='function'||typeof MediaRecorder.isTypeSupported!=='function'||typeof output.captureStream!=='function')throw Error('MediaRecorder unsupported')
   await verifyAccess();if(closed)return
-  stopPlayback();current=0;renderCurrent();chunks=[];cancelRecording=false
+  stopPlayback();current=0;renderCurrent();chunks=[];cancelRecording=false;recordFailure=''
   if(audioBuffer||scenario.clicks){soundGraph();await audioContext.resume()}
   if(closed)return
   const mime=['video/mp4;codecs=avc1.420034','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))
@@ -199,7 +205,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
     const type=active.mimeType||mime||'video/webm',blob=new Blob(chunks,{type}),url=URL.createObjectURL(blob),link=el('a')
     link.href=url;link.download='bricklab-timelapse.'+(type.includes('mp4')?'mp4':'webm');link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
     status.textContent=tr('Запись сохранена. Проверь видео перед публикацией.','Recording exported. Review it before publishing.')
-   }else if(!closed)status.textContent=tr('Запись отменена.','Recording cancelled.')
+   }else if(!closed)status.textContent=recordFailure||tr('Запись отменена.','Recording cancelled.')
    chunks=[];lock(false)
   }
   try{active.start(1000)}catch(e){stream.getTracks().forEach(t=>t.stop());stream=null;recorder=null;throw e}
@@ -221,6 +227,12 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   const mechanismOptions=all.filter(p=>p.design==='62821'||/axle|gear|motor|crank|shaft/i.test(parts[p.design]?.en??'')).slice(0,500).map(p=>[p.id,(parts[p.design]?.[language]??p.design)+' · '+p.id]);
   ui=mountDirectorControls({controls,timeline,doc,nodes,read:()=>scenario,change:recompute,seek:seekTo,time:()=>current,shots:()=>shots,completion:()=>completion,save:()=>{if(!storageKey)throw Error('No scenario storage');localStorage.setItem(storageKey,JSON.stringify(scenario))},load:recompute,chooseMusic,hasMusic:()=>Boolean(audioBuffer),mechanismOptions,tr,status:message=>status.textContent=message});
   recompute(scenario);resize();changeBackground();
-  let drag;output.addEventListener('pointerdown',event=>{if(recorder||playing||event.button!==0)return;drag={x:event.clientX,y:event.clientY,key:ui.selected()};output.setPointerCapture(event.pointerId)});output.addEventListener('pointerup',event=>{if(!drag)return;const deltaX=event.clientX-drag.x,deltaY=event.clientY-drag.y;const k=drag.key;drag=null;if(Math.hypot(deltaX,deltaY)>2)ui.editFrame({azimuth:k.azimuth+deltaX*.35,elevation:k.elevation-deltaY*.25})});output.addEventListener('pointercancel',()=>drag=null);output.addEventListener('wheel',event=>{if(recorder||playing)return;event.preventDefault();ui.editFrame({zoom:ui.selected().zoom*Math.exp(-event.deltaY*.001)})},{passive:false})
+  let drag
+  output.addEventListener('pointerdown',event=>{if(recorder||recordPending||playing||event.button!==0)return;ui.addFrame();drag={x:event.clientX,y:event.clientY,key:ui.selected()};output.setPointerCapture(event.pointerId)})
+  function dragged(event){const k=drag.key;return {...k,azimuth:clamp(k.azimuth+(event.clientX-drag.x)*.35,-720,720),elevation:clamp(k.elevation-(event.clientY-drag.y)*.25,-10,85)}}
+  output.addEventListener('pointermove',event=>{if(!drag||recorder)return;const k=dragged(event);previewShot={...k,from:k,to:k,blend:0};renderCurrent()})
+  output.addEventListener('pointerup',event=>{if(!drag)return;const k=dragged(event),changed=Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>2;drag=null;previewShot=null;if(changed)ui.editFrame({azimuth:k.azimuth,elevation:k.elevation});else renderCurrent()})
+  output.addEventListener('pointercancel',()=>{drag=null;previewShot=null;renderCurrent()})
+  output.addEventListener('wheel',event=>{if(recorder||recordPending||playing)return;event.preventDefault();ui.addFrame();ui.editFrame({zoom:ui.selected().zoom*Math.exp(-event.deltaY*.001)})},{passive:false})
  }catch(e){dispose();throw e}
 }
