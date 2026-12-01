@@ -7,6 +7,7 @@ import { createInstructionsHandler } from './instructions.js'
 import { seoResponse } from './seo.js'
 import { decorateSeo } from './seo-config.js'
 import { createSeasonPages } from './season-pages.js'
+import {studioPath,studioAsset} from './timelapse-access.js'
 
 const directories = new Set(['src', 'assets', 'catalog', 'examples', 'vendor'])
 const types = {
@@ -48,7 +49,7 @@ function rangeOf(header, size) {
     ? { start: first, end: last } : null
 }
 
-export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
+export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
   const base = realpathSync(root)
   const banner = existsSync(resolve(base,'assets/seo/og.jpg'))
   const seoBody=(response,path)=>response.type.startsWith('text/html')?decorateSeo(response.body,path,searchConfig,banner):response.body
@@ -61,6 +62,11 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       try { pathname = decodeURIComponent(req.url.split('?')[0]) } catch { return send(req, res, 400, 'Bad path') }
       if (!pathname.startsWith('/') || pathname.includes('\\') || /[\u0000-\u001f\u007f]/.test(pathname) ||
           pathname.split('/').some(part => part === '.' || part === '..')) return send(req, res, 400, 'Bad path')
+      if(studioPath(pathname)){
+        if(!timelapse){res.setHeader('X-Robots-Tag','noindex, nofollow');return send(req,res,403,'Studio access required')}
+        if(await timelapse(req,res,pathname))return
+        if(!studioAsset(pathname))return send(req,res,403,'Studio access required')
+      }
       if (hub && await hub(req,res,pathname)) return
       if (payments && await payments(req,res,pathname)) return
       if (pathname==='/payment/success'||pathname==='/payment/fail') {
@@ -118,7 +124,7 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       if(name==='index.html'&&(banner||searchConfig.yandex||searchConfig.google))return send(req,res,200,decorateSeo(await readFile(file,'utf8'),pathname,searchConfig,banner),'text/html; charset=utf-8')
       const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`
       res.setHeader('ETag', etag)
-      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Cache-Control', studioAsset(pathname)?'private, no-store':'no-cache')
       res.setHeader('Content-Type', types[extname(name)] ?? 'text/plain; charset=utf-8')
       res.setHeader('Accept-Ranges', 'bytes')
       if (req.headers['if-none-match']?.split(',').map(value => value.trim()).some(value => value === etag || value === '*')) {
