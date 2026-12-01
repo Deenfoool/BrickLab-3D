@@ -1,7 +1,7 @@
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
 import {recognizeDifferentials} from './differential-recognition.js'
-import {differentialAngles,differentialBranches} from '../mechanics/differential.js'
+import {differentialAngles} from '../mechanics/differential.js'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { rotationalDrive } from '../mechanics/rotation.js?v=vehicle-reference-5'
@@ -263,28 +263,45 @@ export function assemblyJoints(parts, assembly) {
 
 // Compile an explicitly selected, geometrically recognized carrier using
 // separate native rotary branches. No fake external crown engagement.
-function carrierMotion(selected,parts,assembly,joints,gears,units){
- const unit=units.find(r=>r.carrier===selected)
- if(!unit)return null
- const planet=unit.satellite.gear,internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
- if(assembly.belts.some(b=>b.a===planet||b.b===planet))return null
- const externalGears=gears.filter(g=>!internal.has(g.part))
- // The satellite is carried by the housing and spins relative to it.
- // Its verified transverse joint is solved explicitly in rotationPoses.
- const native=joints.filter(j=>j.a!==planet&&j.b!==planet)
- const ids=parts.filter(p=>p.id!==planet).map(p=>p.id)
- const preferred={start:unit.center,axis:unit.axis}
- const branches=[selected,unit.left.shaft,unit.right.shaft].map(id=>rotationalDrive(id,ids,native,externalGears,preferred,[],assembly.belts))
- const plan=differentialBranches(...branches)
- if(!plan)return null
- const sources=[selected,unit.left.shaft,unit.right.shaft]
- if(branches.some((p,i)=>{
-  const spin=p.spins.get(sources[i])
-  return !spin||spin.angleAt||Math.abs(new Vector3(...spin.axis).dot(new Vector3(...unit.axis))*spin.ratio-1)>1e-6
- }))return null
- if(!plan.left.spins.has(unit.left.gear)||!plan.right.spins.has(unit.right.gear))return null
- return {ok:true,kind:'differential',differential:{unit,...plan},range:[0,360],periodic:true,
-  spins:new Map(branches.flatMap(p=>[...p.spins])),meshes:branches.flatMap(p=>p.meshes),belts:branches.flatMap(p=>p.belts),cardans:new Map()}
+function carrierMotion(selected,parts,assembly,joints,gears,units,preferred,couplings){
+ if(!units.length)return null
+ const planets=new Set(units.map(u=>u.satellite.gear))
+ if(assembly.belts.some(b=>planets.has(b.a)||planets.has(b.b)))return null
+ const native=joints.filter(j=>!planets.has(j.a)&&!planets.has(j.b))
+ const ids=parts.filter(p=>!planets.has(p.id)).map(p=>p.id)
+ const direct=units.find(u=>u.carrier===selected)
+ const base=rotationalDrive(selected,ids,native,gears,direct?{start:direct.center,axis:direct.axis}:preferred,couplings,assembly.belts)
+ if(!base?.ok)return null
+ const reached=units.filter(u=>base.spins.has(u.carrier))
+ if(!reached.length)return null
+ const claimed=new Set([...base.spins.keys(),...base.cardans.keys()])
+ const internals=new Set(units.flatMap(u=>[u.left.gear,u.left.shaft,u.right.gear,u.right.shaft,u.satellite.gear]))
+ if([...claimed].some(id=>internals.has(id)))return null
+ const axles=[]
+ for(const unit of reached){
+  const source=base.spins.get(unit.carrier),sign=Math.sign(new Vector3(...source.axis).dot(new Vector3(...unit.axis)))
+  if(!sign||Math.abs(new Vector3(...source.axis).dot(new Vector3(...unit.axis)))<.99999)return null
+  const carrierAt=angle=>sign*(source.angleAt?source.angleAt(angle):angle*source.ratio)
+  const line={start:unit.center,axis:unit.axis}
+  const [left,right]=[unit.left.shaft,unit.right.shaft].map(id=>rotationalDrive(id,ids,native,gears,line,couplings,assembly.belts))
+  if([left,right].some(p=>!p?.ok||!p.spins?.size||p.cardans?.size))return null
+  if(!left.spins.has(unit.left.gear)||!right.spins.has(unit.right.gear))return null
+  for(const [branch,id] of [[left,unit.left.shaft],[right,unit.right.shaft]]){
+   const spin=branch.spins.get(id)
+   if(!spin||spin.angleAt||Math.abs(new Vector3(...spin.axis).dot(new Vector3(...unit.axis))*spin.ratio-1)>1e-6)return null
+   if([...branch.spins.values()].some(s=>s.angleAt||!Number.isFinite(s.ratio)))return null
+   for(const member of branch.spins.keys()){
+    if(claimed.has(member)||units.some(u=>u.carrier===member))return null
+    claimed.add(member)
+   }
+  }
+  if(claimed.has(unit.satellite.gear))return null
+  claimed.add(unit.satellite.gear)
+  axles.push({unit,left,right,carrierAt,ratio:source.angleAt?undefined:sign*source.ratio})
+ }
+ const branches=[base,...axles.flatMap(a=>[a.left,a.right])]
+ return {ok:true,kind:'differential',differential:{...axles[0],carrier:base,axles},range:[0,360],periodic:true,
+  spins:new Map(branches.flatMap(p=>[...p.spins])),meshes:branches.flatMap(p=>p.meshes),belts:branches.flatMap(p=>p.belts),cardans:base.cardans}
 }
 
 export function rotationMotion(selected, parts, assembly, linkage = linkedSelector(selected, parts, assembly)) {
@@ -306,10 +323,8 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const units=parts.some(p=>p.design==='62821')?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
   const internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
   const gears = gearPoses(parts).filter(g=>!internal.has(g.part))
-  if(driver?.design==='62821')return carrierMotion(selected,parts,assembly,joints,gears,units)??{ok:false,reason:'incomplete-differential'}
   if (linearActuators[driver?.design]) return linearActuatorMotion(selected, parts, joints)
-  const engine = engineDrive(selected, byId, graph, gears, joints, assembly.belts)
-  if (engine || !driver) return engine
+  if(!driver)return null
   const ports = portsFor(driver.design)
   const rotor = ports.some(port => spinRoles.has(port.role)) ? rotationPort(ports) : ports.find(port => port.rotor)
   const preferred = sprockets[driver.design] ? trackLine(driver) : rotor && portLine(driver, rotor)
@@ -335,6 +350,11 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     pivots.forEach(pivot => replaced.add(pivot))
   }
   const spinJoints = joints.filter(joint => !replaced.has(joint))
+  const differential=carrierMotion(selected,parts,assembly,spinJoints,gears,units,preferred,couplings)
+  if(differential)return differential
+  if(driver.design==='62821')return {ok:false,reason:'incomplete-differential'}
+  const engine=engineDrive(selected,byId,graph,gears,joints,assembly.belts)
+  if(engine)return engine
   const tracks = trackDrives(parts, assembly.connections)
   const trackEdges = tracks.flatMap(({ drives: [source, ...others] }) => others.map(({ wheel, sign }) => ({
     a: source.wheel.id, b: wheel.id, lineA: trackLine(source.wheel), lineB: trackLine(wheel),
@@ -385,18 +405,27 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
 export function rotationPoses(parts, motion, angle, axis, split=0) {
   if(!motion||motion.ok===false)return null
   if(motion.differential){
-    const {unit,carrier,left,right}=motion.differential,angles=differentialAngles(angle,split)
-    if(!angles)return null
-    const base=rotationPoses(parts,carrier,angles.carrier),a=rotationPoses(parts,left,angles.left),b=rotationPoses(parts,right,angles.right)
-    if(!base||!a||!b)return null
-    const planet=parts.find(p=>p.id===unit.satellite.gear)
-    if(!planet)return null
-    const origin=new Vector3(...unit.center),center=new Vector3(...unit.satellite.center)
-    const orbit=new Quaternion().setFromAxisAngle(new Vector3(...unit.axis),angles.carrier)
-    const spin=new Quaternion().setFromAxisAngle(new Vector3(...unit.satellite.axis),angles.planet*unit.satellite.ratio)
-    const position=new Vector3(...planet.position).sub(center).applyQuaternion(spin).add(center).sub(origin).applyQuaternion(orbit).add(origin)
-    const rotation=new Quaternion(...planet.rotation).premultiply(spin).premultiply(orbit).normalize()
-    return [...base,...a,...b,{...planet,position:position.toArray(),rotation:rotation.toArray()}]
+    const {carrier,axles}=motion.differential
+    const base=rotationPoses(parts,carrier,angle)
+    if(!base)return null
+    const result=[...base]
+    for(const axle of axles){
+      const {unit,left,right,carrierAt}=axle
+      const offset=typeof split==='number'?split:split?.[unit.carrier]??0
+      const angles=differentialAngles(carrierAt(angle),offset)
+      if(!angles)return null
+      const a=rotationPoses(parts,left,angles.left),b=rotationPoses(parts,right,angles.right)
+      if(!a||!b)return null
+      const planet=parts.find(p=>p.id===unit.satellite.gear)
+      if(!planet)return null
+      const origin=new Vector3(...unit.center),center=new Vector3(...unit.satellite.center)
+      const orbit=new Quaternion().setFromAxisAngle(new Vector3(...unit.axis),angles.carrier)
+      const spin=new Quaternion().setFromAxisAngle(new Vector3(...unit.satellite.axis),angles.planet*unit.satellite.ratio)
+      const position=new Vector3(...planet.position).sub(center).applyQuaternion(spin).add(center).sub(origin).applyQuaternion(orbit).add(origin)
+      const rotation=new Quaternion(...planet.rotation).premultiply(spin).premultiply(orbit).normalize()
+      result.push(...a,...b,{...planet,position:position.toArray(),rotation:rotation.toArray()})
+    }
+    return result
   }
   if (motion.solve) {
     const transforms = motion.solve(angle, axis)
