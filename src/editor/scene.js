@@ -9,7 +9,7 @@ import { isRodPort } from '../mechanics/actuators.js'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
 import { readPreference } from '../menu/preferences.js?v=gallery-1'
-import {createWorkbench} from './workbench-environment.js?v=gallery-1'
+import {createWorkbench} from './workbench-environment.js?v=table-1'
 import {normalizeEnvironment,isRoomEnvironment} from './workbench-options.js?v=gallery-1'
 
 const unitScale = [1, 1, 1]
@@ -90,6 +90,7 @@ export function createScene(host, models) {
     if(workbench)workbench.group.visible=!driveMap
     world.background=driveMap?trackSky:workbench?.sky??editorSky
     world.fog=driveMap?trackFog:null
+    controls.maxDistance=driveMap?8500:isRoomEnvironment(environment)?8500:1800
     floor.visible=!driveMap&&showGrid&&environment==='studio'
     invalidate()
   }
@@ -519,7 +520,7 @@ export function createScene(host, models) {
     camera.near = group ? 5 : 1
     camera.far = group ? 125000 : 14000
     camera.updateProjectionMatrix()
-    controls.maxDistance = group ? 8500 : 1800
+    controls.maxDistance = group || isRoomEnvironment(environment) ? 8500 : 1800
     invalidate()
   }
 
