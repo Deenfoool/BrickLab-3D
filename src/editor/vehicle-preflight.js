@@ -1,4 +1,5 @@
 import {auditBallLinks} from './vehicle-ball-links.js'
+import {recognizeDifferentials} from './differential-recognition.js'
 import {Vector3} from 'three'
 import {portsFor,gearRacks} from '../mechanics/catalog.js?v=vehicle-reference-5'
 import {rotationMotion,rotationPoses} from './model.js?v=vehicle-reference-5'
@@ -40,7 +41,7 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
  const mountedRims=new Set(wheels.map(w=>w.rim))
  const tyreIds=new Set(wheels.map(w=>w.id))
  const unmatched=parts.filter(p=>{const ports=portsFor(p.design);return (ports.some(x=>x.role==='rim-seat')&&!mountedRims.has(p.id))||(ports.some(x=>x.role==='tyre-seat')&&!tyreIds.has(p.id))}).map(p=>({id:p.id,design:p.design,position:p.position}))
- const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,ballLinks:auditBallLinks(parts,links),rolling:[],candidates:[],checked:0,totalCandidates:0,solverErrors:[],limited:false}
+ const report={format:'bricklab-vehicle-audit',version:1,parts:parts.length,links:links.length,heading,axles,wheels:contacts.map(c=>({id:c.wheel.id,rim:c.wheel.rim,position:c.position.toArray(),radius:c.wheel.radius,aligned:Math.abs(c.heading.dot(forward))>.65})),unmatched,ballLinks:auditBallLinks(parts,links),differentials:recognizeDifferentials(parts,links),rolling:[],candidates:[],checked:0,totalCandidates:0,solverErrors:[],limited:false}
  if(!contacts.length)return report
  const connected=new Set(links.flatMap(l=>[l.shaft.part,l.socket.part]))
  const front=Math.max(...contacts.map(c=>c.position.dot(forward))),rear=Math.min(...contacts.map(c=>c.position.dot(forward))),span=Math.max(1,front-rear)
@@ -56,6 +57,19 @@ export async function auditVehicle(parts,assembly,models,catalog,{heading=0,sele
  report.totalCandidates=candidates.length
  report.limited=candidates.length>maxCandidates
  const seen=new Set()
+ for(const unit of report.differentials){
+  if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
+  if(unit.status!=='recognized')continue
+  let motion
+  try{motion=rotationMotion(unit.carrier,parts,assembly)}catch(error){report.solverErrors.push({id:unit.carrier,phase:'differential',reason:String(error.message??error).slice(0,200)})}
+  unit.kinematics=Boolean(motion?.ok&&motion.differential)
+  unit.wheels=unit.kinematics?contacts.filter(c=>motion.spins.has(c.wheel.id)&&Math.abs(vec(motion.spins.get(c.wheel.id).axis).dot(c.axis))>.99).map(c=>c.wheel.id):[]
+  if(unit.kinematics&&unit.wheels.length){
+   unit.wheels.forEach(id=>seen.add(id))
+   report.rolling.push({source:unit.carrier,wheels:unit.wheels,reason:null,movingParts:motion.spins.size+1,differential:true})
+  }
+  await yieldTask()
+ }
  for(const wheel of wheels){
   if(seen.has(wheel.id))continue
   if(signal?.aborted)throw new DOMException('Cancelled','AbortError')
