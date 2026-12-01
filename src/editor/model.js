@@ -10,7 +10,7 @@ import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mecha
 import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=catch-51149-1'
 import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=catch-51149-1'
 import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=catch-51149-1'
-import { motorSupply } from '../mechanics/motors.js'
+import { motorSupply } from '../mechanics/motors.js?v=service-1'
 import { linearActuatorMotion, actuatorPreview } from './actuator-motion.js'
 import { linearActuators, validActuatorExtension, validActuatorPhase } from '../mechanics/actuators.js'
 

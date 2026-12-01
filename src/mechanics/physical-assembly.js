@@ -1,7 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
 import { jointBodies, movePose } from './linkage.js'
 import { assemblyBounds, gravity, metersPerLdu, physicsStep, physicsWorld, vectorFrom } from './physics-world.js'
-import { controlPlusBodies, hubSettings, motorSettings, motorSupply, motorTorque } from './motors.js'
+import { controlPlusBodies, hubSettings, motorSettings, motorSupply, motorTorque } from './motors.js?v=service-1'
+import {batteryCells,serviceDesign} from './battery-service.js?v=service-1'
 
 const units = metersPerLdu
 const vector = values => new Vector3().fromArray(values)
@@ -181,7 +182,9 @@ function simulateAssembly(rapier, world, parts, joints, models, pinned, gravityE
       const hub = electricParts.find(part => part.id === supply.hubId)
       if (hub && supply.powered) {
         const amps = Math.abs(supply.power) > 0 ? .05 + .65 * Math.abs(torque) / .18 : .65 * Math.abs(torque) / .18
-        hub.electric.battery = Math.max(0, hubSettings(hub).battery - amps * physicsStep / (2 * 3600) * 100)
+        const spent=amps*physicsStep/(2*3600)*100
+        if(hub.design===serviceDesign)hub.electric.cells=batteryCells(hub).map(c=>c?{charge:Math.max(0,c.charge-spent)}:null)
+        hub.electric.battery = hub.design===serviceDesign?hubSettings(hub).battery:Math.max(0, hubSettings(hub).battery-spent)
       }
       const impulse = axis.multiplyScalar(torque * physicsStep)
       if (motor.housing === motor.output) continue

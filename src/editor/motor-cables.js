@@ -2,7 +2,7 @@ import { CatmullRomCurve3, CubicBezierCurve3, Group, Mesh, MeshStandardMaterial,
 import { portsFor } from '../mechanics/catalog.js?v=gear-selector'
 import { joinedPose } from './placement.js'
 import { loadPartModel, parts as catalog, partMesh } from './parts.js?v=system-complete'
-import { isPfSupply, compatibleSupply, controlPlusBodies, motorSettings } from '../mechanics/motors.js'
+import { isPfSupply, compatibleSupply, controlPlusBodies, motorSettings } from '../mechanics/motors.js?v=service-1'
 
 export function createMotorCables(parent, poseOf, invalidate = () => {}) {
   const group = new Group()
