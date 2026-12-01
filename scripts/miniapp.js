@@ -58,6 +58,7 @@ async function load(){
     tiles('server',[['API',v.api],['HTTPS',v.https],['CPU',v.cpu],['RAM',v.ram],['Диск',v.disk],['PostgreSQL',o.sql]]);
     tiles('stats',[['Аккаунты',s.users],['Новые 24 ч',s.new_users],['Сборки',s.builds],['Профили',s.profiles],['Реакции',a.likes],['Скачивания',a.downloads]]);
     chart(Array.isArray(a.days)?a.days:[]);
+    const funnel=d.funnel??{};tiles('funnel-tiles',[['Согласие на аналитику',funnel.visit],['Редактор',funnel.editor],['Добавили деталь',funnel.part],['Запустили механизм',funnel.mechanism],['Регистрация',funnel.registration],['Сохранили модель',funnel.save],['Конкурсная заявка',funnel.entry]]);
     const tr=d.traffic??{},sr=tr.sources??{},rt=tr.routes??{};
     const val=x=>tr.available&&Number.isSafeInteger(x)&&x>=0?x:null;
     const knownCount=x=>tr.available?val(x??0):null;
