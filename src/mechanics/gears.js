@@ -64,7 +64,11 @@ export function evaluateBevelMesh(a,b){
 // 5 LDU toward the common axis intersection, rather than its mid-plane.
 // Retain ordinary parallel spur engagement for the same pinion.
 export function evaluateCrownMesh(crown,pinion){
- if(!crown.crown||!pinion.doubleBevel)return {ok:false,reason:'unsupported-crown-pinion'}
+ if(!crown.crown)return {ok:false,reason:'unsupported-crown-pinion'}
+ if(!pinion.doubleBevel){
+  if(pinion.bevelFace&&pinion.teeth===12){const result=evaluateBevelMesh(crown,pinion);return result.ok?{...result,kind:'crown-bevel'}:result}
+  return {ok:false,reason:'unsupported-crown-pinion'}
+ }
  const u=unit(crown.axis),v=unit(pinion.axis)
  if(!u||!v||!isVector(crown.center)||!isVector(pinion.center))return {ok:false,reason:'invalid-gear-pose'}
  const alignment=dot(u,v),d=subtract(pinion.center,crown.center)
