@@ -141,7 +141,7 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
   viewItem('axes','axes',tr('Оси координат','Axes'),()=>axesBtn.click())
   viewItem('connections','link',tr('Точки соединений','Connection points'),()=>{pointsOn=!pointsOn;scene.setConnectorPoints(pointsOn);apply()})
   viewItem('wireframe','box',tr('Каркасный режим','Wireframe'),()=>{wireframeOn=!wireframeOn;scene.setWireframe(wireframeOn);apply()})
-  section(displayItems,tr('Окружение','Environment'))
+  section(displayItems,tr('Окружение · Poly Haven','Environment · Poly Haven'))
   for(const {id,ru,en} of environmentOptions)viewItem(id,'view',tr(ru,en),()=>{scene.setEnvironment(id);changePreference('editorEnvironment',id);apply()})
   section(displayItems,tr('Камера','Camera'))
   viewItem('perspective','view',tr('Перспективная','Perspective'),()=>{scene.setCameraMode('perspective');apply()})
