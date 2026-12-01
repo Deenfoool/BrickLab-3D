@@ -7,7 +7,7 @@ import { node, control } from '../sets/catalog.js'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=service-1'
+import { mountWorkspace } from './workspace.js?v=gallery-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
@@ -21,7 +21,7 @@ import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=service-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=room-1'
+import { createScene } from './scene.js?v=gallery-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=live-polish-1'
@@ -37,7 +37,7 @@ import { upgradeInlineEngineFan } from './inline-engine.js'
 import { beltTravel, promoteLegacyBelts } from '../mechanics/belts.js?v=belt-drive'
 import { componentBundle, expandComponents } from './components.js?v=belt-drive'
 import { editorLabels } from './labels.js?v=precision-auto-1'
-import { readPreference, writePreference } from '../menu/preferences.js?v=service-1'
+import { readPreference, writePreference } from '../menu/preferences.js?v=gallery-1'
 import { mountTutorial, showEditorTip } from './tutorial.js?v=academy-1'
 
 const X = new Vector3(1, 0, 0)
@@ -1916,7 +1916,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     stopAnimation();releaseMotor()
     const original=state
     try{
-      const {openBatteryService}=await import('./battery-service-ui.js?v=room-1')
+      const {openBatteryService}=await import('./battery-service-ui.js?v=gallery-1')
       if(signal.aborted||state!==original)return
       await openBatteryService({part,catalogPart:parts[part.design],language,signal,environment:scene.environment,
         onFinish:electric=>{
