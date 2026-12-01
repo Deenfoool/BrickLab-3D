@@ -21,7 +21,7 @@ import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
 import { loadCoreModels, loadPartModel, parts, sections } from './parts.js?v=service-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=service-1'
+import { createScene } from './scene.js?v=room-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=live-polish-1'
@@ -1916,7 +1916,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     stopAnimation();releaseMotor()
     const original=state
     try{
-      const {openBatteryService}=await import('./battery-service-ui.js?v=service-1')
+      const {openBatteryService}=await import('./battery-service-ui.js?v=room-1')
       if(signal.aborted||state!==original)return
       await openBatteryService({part,catalogPart:parts[part.design],language,signal,environment:scene.environment,
         onFinish:electric=>{
