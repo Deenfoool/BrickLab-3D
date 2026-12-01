@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {loadServiceComponents,partMesh} from './parts.js?v=service-1'
-import {createWorkbench} from './workbench-environment.js?v=room-1'
+import {createWorkbench} from './workbench-environment.js?v=table-1'
+import {isRoomEnvironment} from './workbench-options.js?v=gallery-1'
+import {loadWorkbenchAsset,prepareBattery,prepareScrewdriver,disposeWorkbenchAsset} from './workbench-models.js?v=table-1'
 import {startService,serviceAction,serviceComplete,finishService,batteryVoltage} from '../mechanics/battery-service.js?v=service-1'
 
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z)
@@ -36,25 +38,27 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  const ru=language==='ru',tr=(a,b)=>ru?a:b
  let state=startService(part),busy=true,closed=false,tool=false,selected=null,polarity=1,flipped=false,frame=0,drag=null,soundContext
  const dialog=document.createElement('dialog');dialog.className='bricklab-service'
- dialog.innerHTML=`<header class="service-header"><div><strong>BrickLab · Service Mode</strong><small>85825 · Powered Up 2 Port</small></div><span data-progress></span><button type="button" data-cancel>${tr('Отмена','Cancel')} ×</button></header>
+ dialog.innerHTML=`<header class="service-header"><div><strong>BrickLab · Service Mode</strong><small>85825 · Powered Up 2 Port · 3D assets: Poly Haven / Innerscene</small></div><span data-progress></span><button type="button" data-cancel>${tr('Отмена','Cancel')} ×</button></header>
  <aside class="service-inventory"><h3>${tr('Инвентарь','Inventory')}</h3><small>${tr('Перетащи компонент на место или выбери его и нажми на подсвеченную точку.','Drag a component into place or select it and click its highlighted target.')}</small><div data-inventory></div><button data-polarity type="button"></button><button data-flip type="button" hidden>${tr('Перевернуть держатель','Flip holder')}</button><div data-cells class="service-cells"></div></aside>
  <div class="service-stage"><div data-viewport class="service-viewport"></div><div class="service-instruction"><span data-message role="status">${tr('Загрузка компонентов…','Loading components…')}</span></div><footer><button data-finish type="button" disabled>${tr('Завершить обслуживание','Finish service')}</button><div class="service-tools"><button data-hand type="button" aria-pressed="true">✋ <span>${tr('Рука','Hand')}</span></button><button data-tool type="button" aria-pressed="false">${toolIcon}<span>${tr('Отвёртка','Screwdriver')}</span></button></div><small>${tr('ЛКМ — действие · ПКМ — вращение · колесо — масштаб','Left click — action · Right drag — orbit · Wheel — zoom')}</small></footer></div>`
  const el=n=>dialog.querySelector('[data-'+n+']')
  document.body.append(dialog);dialog.showModal()
  const local=new AbortController(),on=(node,event,fn)=>node.addEventListener(event,fn,{signal:local.signal})
  let renderer,controls,observer,workbench,world,cam,resolveAnimation
+ const serviceAssets=[],assetVisuals=[]
+ const releaseAssets=()=>{for(const visual of assetVisuals)visual.removeFromParent();for(const source of serviceAssets)disposeWorkbenchAsset(source);assetVisuals.length=0;serviceAssets.length=0}
  const objects=new Map(),slots=[],guides=[],batteries=[],animated=new THREE.Group()
- const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);resolveAnimation?.();observer?.disconnect();controls?.dispose();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true);for(const g of batteries)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
+ const close=()=>{if(closed)return;closed=true;local.abort();signal?.removeEventListener('abort',close);cancelAnimationFrame(frame);resolveAnimation?.();observer?.disconnect();controls?.dispose();releaseAssets();if(world){if(workbench){world.remove(workbench.group);workbench.dispose()};for(const o of objects.values()){o.userData.finish?.dispose();disposeTree(o)};disposeTree(animated,true);for(const g of guides)disposeTree(g,true);for(const g of slots)disposeTree(g,true);for(const g of batteries)disposeTree(g,true)}renderer?.dispose();soundContext?.close().catch(()=>{});dialog.close();dialog.remove()}
  signal?.addEventListener('abort',close,{once:true});on(dialog,'cancel',e=>{e.preventDefault();close()});on(el('cancel'),'click',close)
  if(signal?.aborted){close();return}
  try{
  const components=await loadServiceComponents(catalogPart)
  if(closed){for(const c of components)for(const g of c.model.meshes)g.dispose();return}
  world=new THREE.Scene();world.background=new THREE.Color('#161b22')
- cam=new THREE.PerspectiveCamera(42,1,1,4000);cam.position.set(350,environment==='table'?220:390,490)
+ cam=new THREE.PerspectiveCamera(42,1,1,14000);cam.position.set(350,isRoomEnvironment(environment)?220:390,490)
  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.6,window.devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace
  const host=el('viewport');host.append(renderer.domElement)
- controls=new OrbitControls(cam,renderer.domElement);controls.target.set(40,40,0);controls.mouseButtons={LEFT:null,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};controls.minDistance=95;controls.maxDistance=1400;controls.update()
+ controls=new OrbitControls(cam,renderer.domElement);controls.target.set(40,40,0);controls.mouseButtons={LEFT:null,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};controls.minDistance=95;controls.maxDistance=isRoomEnvironment(environment)?8500:1400;controls.update()
  observer=new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()});observer.observe(host)
  world.add(new THREE.HemisphereLight(0xfff1de,0x535e73,2.2))
  for(const [x,y,z,p] of [[220,360,200,2.6],[-160,180,-260,1.3]]){const light=new THREE.DirectionalLight(0xfff3e5,p);light.position.set(x,y,z);world.add(light)}
@@ -65,7 +69,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
   bounds.union(c.model.bounds.clone().translate(o.position))
  }
  root.position.y=-bounds.min.y+2
- if(environment==='table'){workbench=createWorkbench({width:1200,depth:1000,onBackgroundReady:()=>{if(!closed){world.background=workbench.sky;draw()}}});world.add(workbench.group);world.background=workbench.sky;world.fog=null}
+ if(isRoomEnvironment(environment)){workbench=createWorkbench({environment,onBackgroundReady:()=>{if(!closed){world.background=workbench.sky;draw()}}});world.add(workbench.group);world.background=workbench.sky;world.fog=null}
  else{const grid=new THREE.GridHelper(900,45,0x4a5261,0x303743);world.add(grid);guides.push(grid)}
  const tray=objects.get('tray-0'),lid=objects.get('lid-0'),trayBase=tray.position.clone(),lidBase=lid.position.clone()
  const trayBox=tray.userData.service.model.bounds
@@ -84,6 +88,18 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  for(let i=0;i<4;i++){const o=objects.get('screw-'+i),g=mesh(new THREE.CylinderGeometry(7,7,2,24),new THREE.MeshBasicMaterial({color:0x77ca9d,transparent:true,opacity:.55}));g.position.copy(o.position).add(V(0,3,0));g.userData.pick='hole-'+i;root.add(g);guides.push(g)}
  slotMat.dispose()
  const screwdriver=screwdriverMesh();screwdriver.visible=false;animated.add(screwdriver)
+ // Imported visuals leave the interactive roots, slot coordinates, and animations unchanged.
+ function replaceVisual(root,visual){disposeTree(root,true);root.clear();root.add(visual);assetVisuals.push(visual)}
+ loadWorkbenchAsset('aa-battery.glb').then(source=>{
+  if(closed){disposeWorkbenchAsset(source);return}
+  try{const visual=prepareBattery(source);serviceAssets.push(source);for(const battery of batteries)replaceVisual(battery,visual.clone(true));draw()}
+  catch(error){if(!serviceAssets.includes(source))disposeWorkbenchAsset(source);console.warn('BrickLab AA asset fallback',error)}
+ }).catch(error=>{if(!closed)console.warn('BrickLab AA asset fallback',error)})
+ loadWorkbenchAsset('screwdrivers_02/model.gltf').then(source=>{
+  if(closed){disposeWorkbenchAsset(source);return}
+  try{const visual=prepareScrewdriver(source);if(!visual)throw Error('Phillips screwdriver could not be isolated confidently');serviceAssets.push(source);replaceVisual(screwdriver,visual);draw()}
+  catch(error){if(!serviceAssets.includes(source))disposeWorkbenchAsset(source);console.warn('BrickLab screwdriver asset fallback',error)}
+ }).catch(error=>{if(!closed)console.warn('BrickLab screwdriver asset fallback',error)})
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2()
  function draw(){if(!closed)renderer.render(world,cam)}
  controls.addEventListener('change',draw)

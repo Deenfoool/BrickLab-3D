@@ -1,3 +1,4 @@
+import {environmentOptions} from './workbench-options.js?v=gallery-1'
 // Workspace chrome only. Geometry, placement, persistence and drive controls
 // remain owned by editor.js. Preferences are independent of build documents.
 const KEY = 'bricklab.workspace.v2.1'
@@ -140,9 +141,8 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
   viewItem('axes','axes',tr('Оси координат','Axes'),()=>axesBtn.click())
   viewItem('connections','link',tr('Точки соединений','Connection points'),()=>{pointsOn=!pointsOn;scene.setConnectorPoints(pointsOn);apply()})
   viewItem('wireframe','box',tr('Каркасный режим','Wireframe'),()=>{wireframeOn=!wireframeOn;scene.setWireframe(wireframeOn);apply()})
-  section(displayItems,tr('Окружение','Environment'))
-  viewItem('studio','view',tr('Студия','Studio'),()=>{scene.setEnvironment('studio');changePreference('editorEnvironment','studio');apply()})
-  viewItem('table','view',tr('Деревянный стол','Wooden table'),()=>{scene.setEnvironment('table');changePreference('editorEnvironment','table');apply()})
+  section(displayItems,tr('Окружение · Poly Haven','Environment · Poly Haven'))
+  for(const {id,ru,en} of environmentOptions)viewItem(id,'view',tr(ru,en),()=>{scene.setEnvironment(id);changePreference('editorEnvironment',id);apply()})
   section(displayItems,tr('Камера','Camera'))
   viewItem('perspective','view',tr('Перспективная','Perspective'),()=>{scene.setCameraMode('perspective');apply()})
   viewItem('orthographic','view',tr('Ортографическая','Orthographic'),()=>{scene.setCameraMode('orthographic');apply()})
@@ -241,7 +241,7 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
     dividerRight.hidden=floating||!right
     scene.setWorkspaceHelpers(gridOn&&!presentation,axesOn&&!presentation)
     scene.setWorkspacePresentation(presentation)
-    const active={library:left,inspector:rightIds.includes('inspector'),'scene-parts':rightIds.includes('scene-parts'),instruction:rightIds.includes('instruction'),grid:gridOn,axes:axesOn,connections:pointsOn,wireframe:wireframeOn,studio:scene.environment==='studio',table:scene.environment==='table',perspective:scene.cameraMode==='perspective',orthographic:scene.cameraMode==='orthographic',fullscreen:Boolean(doc.fullscreenElement)}
+    const active={library:left,inspector:rightIds.includes('inspector'),'scene-parts':rightIds.includes('scene-parts'),instruction:rightIds.includes('instruction'),grid:gridOn,axes:axesOn,connections:pointsOn,wireframe:wireframeOn,...Object.fromEntries(environmentOptions.map(({id})=>[id,scene.environment===id])),perspective:scene.cameraMode==='perspective',orthographic:scene.cameraMode==='orthographic',fullscreen:Boolean(doc.fullscreenElement)}
     for(const [id,b] of viewButtons){pressed(b,active[id]);b.disabled=['library','inspector','scene-parts','instruction'].includes(id)&&!panelMode||['perspective','orthographic','connections','wireframe'].includes(id)&&(mode==='testDrive'||!canPresent)}
   }
   function openPanel(id){
