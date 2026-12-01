@@ -17,3 +17,12 @@ test('reject external references and cycles',()=>{const p=pack();p.files['b.dat'
 test('reject invalid coordinates, excessive expansion, and arbitrary directives',()=>{const p=pack();p.files['b.dat']='3 16 Infinity 0 0 0 1 0 0 0 1';assert.throws(()=>validateStudioGeometry(p));p.files['b.dat']='0 !TEXMAP START PLANAR https://invalid.example/a\n3 16 0 0 0 10 0 0 0 10 0';assert.doesNotMatch(studioModelText(validateStudioGeometry(p),'studio-demo'),/TEXMAP/)})
 
 test('last part lands before the final hold',()=>{const f=replayFrame(51.99,60,2833);assert.equal(f.started,2833);assert.ok(f.offset(2832)<.01);assert.equal(replayFrame(52,60,2833).offset(2832),0)})
+
+test('Studio accepts canonical LDraw commands and mixed line endings without weakening field counts',()=>{
+ const p=pack()
+ p.files['b.dat']='0 BFC CERTIFY CCW\r2 24 0 0 0 10 0 0\r\n3 16 0 0 0 10 0 0 0 10 0\n4 16 0 0 0 10 0 0 10 10 0 0 10 0\r5 24 0 0 0 10 0 0 0 10 0 10 10 0'
+ const validated=validateStudioGeometry(p)
+ assert.equal(validated.files['b.dat'].split('\n').length,5)
+ p.files['b.dat']+='\n3 16 0 0 0 10 0 0 0 10'
+ assert.throws(()=>validateStudioGeometry(p),/invalid_studio_geometry \(b\.dat:6; type 3; expected 11 fields; got 10\)/)
+})

@@ -16,21 +16,25 @@ export function validateStudioGeometry(pack){
   if(!filename.test(name)||name.length>100||typeof body!=='string')throw Error('invalid_studio_file')
   bytes+=body.length;if(bytes>1_500_000)throw Error('studio_pack_limit')
   const rows=[],refs=[];let faces=0
-  for(const raw of body.split(/\r?\n/)){
+  let line=0
+  for(const raw of body.split(/\r\n|\n|\r/)){
+   line++
+   const invalid=(code,detail='')=>{throw Error(code+' ('+name+':'+line+(detail?'; '+detail:'')+')')}
    const row=raw.trim();if(!row)continue
-   if(row.length>1200)throw Error('studio_line_limit')
+   if(row.length>1200)invalid('studio_line_limit')
    const f=row.split(/\s+/),kind=Number(f[0])
    if(f[0]==='0'){
     if(/^0 BFC (?:CERTIFY(?: CCW| CW)?|NOCERTIFY|CLIP(?: CCW| CW)?|NOCLIP|CCW|CW|INVERTNEXT)$/.test(row))rows.push(row)
     continue
    }
-   if(!/^[1-5]$/.test(f[0])||!['16','24'].includes(f[1]))throw Error('invalid_studio_geometry')
-   if(f.length!==({1:15,2:8,3:11,4:14,5:14})[kind])throw Error('invalid_studio_geometry')
+   if(!/^[1-5]$/.test(f[0])||!['16','24'].includes(f[1]))invalid('invalid_studio_geometry','unsupported command or colour')
+   const expected=({1:15,2:8,3:11,4:14,5:14})[kind]
+   if(f.length!==expected)invalid('invalid_studio_geometry','type '+kind+'; expected '+expected+' fields; got '+f.length)
    const values=f.slice(2,kind===1?14:undefined).map(Number)
-   if(values.some(v=>!Number.isFinite(v)||Math.abs(v)>100000))throw Error('invalid_studio_coordinates')
+   if(values.some(v=>!Number.isFinite(v)||Math.abs(v)>100000))invalid('invalid_studio_coordinates')
    if(kind===1){
     const target=f[14]
-    if(!filename.test(target)||!own(pack.files,target))throw Error('external_studio_reference')
+    if(!filename.test(target)||!own(pack.files,target))invalid('external_studio_reference')
     refs.push(target)
    }else faces+=kind===4?2:1
    rows.push(f.join(' '))

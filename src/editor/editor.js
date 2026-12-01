@@ -20,7 +20,7 @@ import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=catch-51149-1'
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=studio-replay-1'
-import {validateStudioGeometry,studioModelText} from './studio-geometry.js'
+import {validateStudioGeometry,studioModelText} from './studio-geometry.js?v=diagnostics-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=table-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
