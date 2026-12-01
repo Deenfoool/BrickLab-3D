@@ -1,0 +1,96 @@
+// Public contest interface. All authoritative phase and ownership checks are on the server.
+const base='/api/championships/season-01'
+const root=document.getElementById('engineering-live')
+const en=document.documentElement.lang==='en',t=(ru,eng)=>en?eng:ru
+const el=(tag,cls,label)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(label!==undefined)n.textContent=label;return n}
+const fields=[['functionality','Работоспособность','Functionality',400],['complexity','Сложность','Complexity',250],['originality','Оригинальность','Originality',200],['appearance','Внешний вид','Appearance',150]]
+async function call(path,method='GET',data){
+ const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json',...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})})
+ const result=await res.json();if(!res.ok)throw Error(result.error||'request_failed');return result
+}
+function button(label,fn){const b=el('button','season-button secondary',label);b.type='button';b.onclick=fn;return b}
+function link(path,label){const a=el('a','season-button secondary',label);a.href=path;return a}
+function label(text,input){const n=el('label','engineering-field');n.append(el('span',null,text),input);return n}
+const errors={
+ unauthenticated:t('Войди в BrickLab.','Sign in to BrickLab.'),
+ ineligible:t('Нужны подтверждённая почта и публичный профиль. Администраторы не участвуют.','Verified email and public profile are required. Administrators are excluded.'),
+ entry_exists_or_duplicate:t('Одна заявка на участника; точные дубликаты запрещены.','One entry per participant; exact duplicates are prohibited.'),
+ invalid_entry:t('Проверь данные и версию правил.','Check the details and rules version.'),
+ season_action_closed:t('Действие недоступно на текущем этапе. Обнови страницу.','Action unavailable in this phase. Refresh the page.'),
+ empty_document:t('Сборка должна содержать детали.','Your build must contain parts.')
+}
+let busy=false
+const notice=el('p','engineering-notice')
+notice.setAttribute('role','status')
+const main=el('div','engineering-content')
+async function run(fn){
+ if(busy)return
+ busy=true;notice.textContent=t('Выполняется…','Working…');root.setAttribute('aria-busy','true')
+ const controls=[...main.querySelectorAll('button,input,textarea,select')].filter(n=>!n.disabled);for(const n of controls)n.disabled=true
+ try{await fn();notice.textContent=''}catch(e){notice.textContent=errors[e.message]??t('Не удалось выполнить запрос.','Request failed.')}
+ finally{busy=false;root.removeAttribute('aria-busy');for(const n of controls)n.disabled=false}
+}
+function scoreBlock(scores){
+ const box=el('div','engineering-scores')
+ if(!scores)return box
+ let total=0
+ for(const [key,ru,eng,max] of fields){const n=Number(scores[key]);if(!Number.isInteger(n)||n<0||n>max)return el('div');total+=n;box.append(el('p',null,t(ru,eng)+' · '+n+'/'+max))}
+ box.prepend(el('strong',null,total+'/1000'));return box
+}
+async function render(){
+ const state=await call(base)
+ const content=el('div','engineering-content')
+ if(state.approved!==true){content.append(el('p',null,t('Конкурс ещё не утверждён.','Competition is not approved yet.')));main.replaceChildren(content);return}
+ let mine
+ try{mine=(await call(base+'/mine')).entry}catch(e){if(e.message!=='unauthenticated'&&e.message!=='ineligible')throw e;mine=undefined}
+ const personal=el('section','engineering-personal')
+ personal.append(el('h2',null,t('Моя заявка','My entry')))
+ if(mine===undefined)personal.append(link('/#account',t('Войти или зарегистрироваться','Sign in or register')))
+ else if(mine){
+  personal.append(el('h3',null,mine.title),el('p',null,'v'+mine.revision+' · '+({pending:t('Ожидает проверки','Pending'),scored:t('Оценена','Scored'),rejected:t('Отклонена','Rejected'),withdrawn:t('Отозвана','Withdrawn')}[mine.state]??mine.state)),scoreBlock(mine.scores))
+  if(mine.rank)personal.append(el('strong',null,t('Место: ','Place: ')+mine.rank))
+  if(mine.note)personal.append(el('p','season-description',mine.note))
+  if(mine.appeal)personal.append(el('p','season-description',t('Апелляция: ','Appeal: ')+mine.appeal))
+  if(mine.appealReply)personal.append(el('p','season-description',t('Ответ: ','Reply: ')+mine.appealReply))
+  if(state.phase!=='finished'&&mine.state!=='withdrawn')personal.append(button(t('Отозвать заявку','Withdraw entry'),()=>{if(confirm(t('Отозвать заявку без повторной подачи?','Withdraw without resubmitting?')))void run(async()=>{await call(base+'/action','POST',{action:'withdraw',confirm:true});await render()})}))
+  if(state.phase==='appeals'&&['scored','rejected'].includes(mine.state)&&!mine.appeal){
+   const form=el('form','engineering-form'),note=el('textarea');note.required=true;note.maxLength=1000
+   const send=el('button','season-button',t('Отправить замечание к оценке','Send appeal'));send.type='submit';form.append(label(t('Обоснование апелляции','Appeal reason'),note),send)
+   form.onsubmit=e=>{e.preventDefault();void run(async()=>{await call(base+'/action','POST',{action:'appeal',note:note.value});await render()})};personal.append(form)
+  }
+ }else if(state.phase==='submissions'){
+  const projects=(await call('/api/projects')).projects??[]
+  if(!projects.length)personal.append(el('p',null,t('Сначала сохрани собственную сборку в облако.','Save your own build to the cloud first.')),link('/#projects',t('К сборкам','My builds')))
+  else{
+   const form=el('form','engineering-form'),select=el('select'),description=el('textarea')
+   for(const p of projects){const o=el('option',null,p.name+' · v'+p.revision);o.value=p.id;o.dataset.revision=String(p.revision);select.append(o)}
+   description.required=true;description.maxLength=1000
+   form.append(label(t('Сохранённая сборка','Saved build'),select),label(t('Описание работающего механизма','Description of the working mechanism'),description))
+   const checks={}
+   for(const [key,ru,eng] of [['acceptRules','Я прочитал и принимаю официальные правила этой редакции.','I read and accept this version of the official rules.'],['adultResident','Мне исполнилось 18 лет, я проживаю в РФ.','I am 18 or older and live in Russia.'],['originalAuthor','Работа моя, не скопирована и не является готовым набором.','This is my original work, not a copied or prebuilt set.'],['publicationConsent','Согласен на публикацию конкурсного имени, названия, описания и оценок.','I agree to publication of my contest name, title, description and scores.']]){
+    const input=el('input');input.type='checkbox';input.required=true;checks[key]=input;const l=el('label','engineering-check');l.append(input,el('span',null,t(ru,eng)));form.append(l)
+   }
+   form.append(link('/championships/season-01/rules'+(en?'/en':''),t('Открыть правила','Open rules')))
+   const submit=el('button','season-button',t('Подать конкурсную работу','Submit entry'));submit.type='submit';form.append(submit)
+   form.onsubmit=e=>{e.preventDefault();const choice=select.selectedOptions[0];if(!choice||!Object.values(checks).every(c=>c.checked))return;void run(async()=>{await call(base+'/submit','POST',{projectId:choice.value,revision:Number(choice.dataset.revision),description:description.value,rulesVersion:state.rulesVersion,...Object.fromEntries(Object.keys(checks).map(k=>[k,true]))});await render()})}
+   personal.append(form)
+  }
+ }else personal.append(el('p',null,t('Приём работ закрыт.','Submissions are closed.')))
+ content.append(personal)
+ const gallery=el('section','engineering-gallery');gallery.append(el('h2',null,state.phase==='finished'?t('Зал славы · итоги','Hall of fame · results'):t('Конкурсные работы и предварительные оценки','Entries and provisional scores')))
+ if(state.phase==='finished')gallery.append(el('p',null,state.paid?t('Организатор отметил денежный приз выплаченным.','Organizer recorded the cash prize as paid.'):t('Статус выплаты: не подтверждена.','Payment status: not confirmed.')))
+ const grid=el('div','season-grid');gallery.append(grid)
+ async function page(offset=0){
+  const data=await call(base+'/gallery?offset='+offset)
+  for(const item of data.items??[]){
+   const card=el('article','season-tile');card.append(el('h3',null,(item.rank?'#'+item.rank+' · ':'')+item.title),el('p',null,item.author),el('p','season-description',item.description),scoreBlock(item))
+   if(typeof item.buildId==='string'&&/^[a-f0-9-]{36}$/i.test(item.buildId))card.append(link('/#community/build/'+item.buildId,t('Открыть опубликованную сборку','Open published build')))
+   grid.append(card)
+  }
+  if(!grid.children.length)grid.append(el('p',null,t('Пока нет опубликованных оценок.','No published scores yet.')))
+  if(data.nextOffset!==null){const more=button(t('Ещё работы','More entries'),()=>run(async()=>{await page(data.nextOffset);more.remove()}));gallery.append(more)}
+ }
+ await page()
+ content.append(gallery);main.replaceChildren(content)
+}
+if(root){root.replaceChildren(notice,main);void run(render)}
