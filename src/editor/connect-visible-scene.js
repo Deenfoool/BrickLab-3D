@@ -6,6 +6,7 @@ import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 import {previewPrecisionRepair} from './precision-inspector.js?v=catch-51149-1'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
 import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
+import {repairLooseGearSeats} from './loose-gear-seats.js?v=volvo-gear-seats-1'
 
 const ends=l=>[l.shaft.part,l.socket.part]
 const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x))
@@ -72,6 +73,10 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
     const recovery=previewImportRecovery(current,currentLinks,rejected,{belts,hidden,fixed:anchors})
     if(recovery.applicable)accept('recovery',recovery.result)
   }
+  yield {phase:'gear-seats'}
+  const gearSeats=repairLooseGearSeats(current,currentLinks,{belts,hidden,fixed:anchors,...snapOptions})
+  limited||=gearSeats.limited
+  if(gearSeats.repairs.length)accept('gear-seats',gearSeats)
   yield {phase:'precision'}
   const corrected=repair('precision')
   // Preserve the corrected supports and rows while discovering additional
