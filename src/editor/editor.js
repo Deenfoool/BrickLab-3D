@@ -1050,7 +1050,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       next.parts.some((part, index) => {
         const previous = state.parts[index]
         return part.id !== previous.id || part.design !== previous.design ||
-          part.position !== previous.position || part.rotation !== previous.rotation || part.actuatorExtension!==previous.actuatorExtension || part.actuatorInputPhase!==previous.actuatorInputPhase
+          part.position !== previous.position || part.rotation !== previous.rotation || Boolean(part.mirrored)!==Boolean(previous.mirrored) || part.actuatorExtension!==previous.actuatorExtension || part.actuatorInputPhase!==previous.actuatorInputPhase
       }))
     const mechanicalChange = geometryChanged || state.links !== next.links || state.belts !== next.belts
     state = next
@@ -2053,7 +2053,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
       if(checked.blocked){paintCollision(checked.contact,hinge);return}
     }
     const placed = hingePoses(state.parts, hinge, target)
-    commit({ parts: placed, links: transformLinks(placed, [...hinge.moving]) })
+    const nextLinks=transformLinks(placed,[...hinge.moving])
+    const checked=createAssembly(placed,nextLinks,{belts:state.belts})
+    if(nextLinks.length!==state.links.length||checked.connections.length!==state.links.length||checked.belts.length!==state.belts.length){
+      setMessage(tr('Положение шарнира не сохранено: нарушается соединение или ременная передача.','Hinge position not applied: a connection or belt would be lost.'),true);render();return
+    }
+    commit({ ...state, parts: placed, links: nextLinks })
   })
   on(el('selector'), 'click', event => {
     const button = event.target.closest('[data-shift]')
