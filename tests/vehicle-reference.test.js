@@ -141,3 +141,20 @@ test('standard round piston follows a crank through its actual ball joint and cy
  const wrong=new Map(parts);wrong.set('cylinder',p('cylinder','2850b',[4,0,0]))
  assert.equal(engineDrive('crank',wrong,graph,[],joints,[]),null)
 })
+
+test('steering passes through a shared arm into a second closed linkage in both directions',()=>{
+ const ids=['base','base2','base3','a','b','c','d','e']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed'),joint('base','a',[0,0,0]),joint('a','b',[0,0,20]),joint('b','c',[80,0,20],'ball'),joint('c','base',[80,0,0]),joint('c','d',[80,0,-20],'ball'),joint('d','e',[160,0,-20]),joint('e','base',[160,0,0])]
+ const graph=jointBodies(ids,joints)
+ for(const driver of ['a','e'])for(const angle of [-.35,-.15,0,.15,.35]){
+  const pose=linkageDrive(driver,graph,[],[],null).solve(angle)
+  assert.ok(pose)
+  assert.equal(pose.has('base'),false)
+  for(const id of ['a','b','c','d','e'])assert.ok(pose.has(id),id)
+  for(const {a,b,socketLine:{start}} of joints){
+   const point=id=>{const v=new Vector3().fromArray(start),t=pose.get(id);return t?v.applyQuaternion(t.rotation).add(t.translation):v}
+   assert.ok(point(a).distanceTo(point(b))<.02,a+' ↔ '+b)
+  }
+ }
+})

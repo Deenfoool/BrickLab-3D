@@ -151,6 +151,58 @@ function extendMoves(graph, transforms, anchors) {
   return transforms
 }
 
+// A steering arm may be the output of one linkage and the input of another.
+// Re-solve each connected loop using its already-known pivot displacement.
+// Never rigidly drag a second coupler through its stationary bearing.
+function reverseLoop(loop){
+  const [a,b,c,d]=loop.edges
+  return planarLoop(loop.base,loop.rocker,loop.coupler,loop.crank,d,c,b,a)
+}
+function mergeLoopTransforms(target,source,anchors){
+  if(!source)return false
+  for(const [id,t] of source){
+    if(anchors.has(id))return false
+    const prior=target.get(id)
+    if(prior&&(prior.translation.distanceTo(t.translation)>.0001||
+        1-Math.abs(prior.rotation.dot(t.rotation))>1e-8))return false
+    if(!prior)target.set(id,t)
+  }
+  return true
+}
+function propagateLinkedLoops(loops,transforms,solved,anchors){
+  const active=new Set(solved),stationary=new Set([...active].map(loop=>loop.base))
+  const fixedIds=new Set([...stationary].flatMap(body=>body.ids))
+  // Each successful pass adds at least one loop. Do not iterate indefinitely.
+  for(let pass=0;pass<loops.length;pass++){
+    let changed=false
+    for(const original of loops){
+      if(active.has(original))continue
+      if(original.base.ids.some(id=>transforms.has(id)))continue
+      const crank=transforms.get(original.crank.ids[0])
+      const rocker=transforms.get(original.rocker.ids[0])
+      const coupler=transforms.get(original.coupler.ids[0])
+      if(!crank&&!rocker&&!coupler)continue
+      const loop=!crank&&rocker?reverseLoop(original):original
+      if(!loop)return false
+      const pose=transforms.get(loop.crank.ids[0])??coupler
+      if(!pose)return false
+      const start=loop.edges[0].start,point=loop.edges[1].start
+      const rest=planar(point.clone().sub(start),loop.axis)
+      const next=planar(transformedPoint(point,pose).sub(start),loop.axis)
+      if(Math.abs(rest.length()-next.length())>.0001)return false
+      const angle=signedAngle(rest,next,loop.axis)
+      // Both the known transform and every other shared moving body must
+      // agree with the new solution. No independent invented steering angle.
+      for(const id of original.base.ids)fixedIds.add(id)
+      if(!mergeLoopTransforms(transforms,loop.solve(angle),fixedIds))return false
+      stationary.add(original.base);anchors.add(original.base)
+      active.add(original);changed=true
+    }
+    if(!changed)break
+  }
+  return true
+}
+
 const maxAngle = Math.PI
 
 function solveAt(loop, sampler, target) {
@@ -242,7 +294,9 @@ function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
      if(!previous)transforms.set(id,t)
     }
    }
-   extendMoves(graph,transforms,anchors)
+   const localAnchors=new Set(anchors)
+   if(!propagateLinkedLoops(loops,transforms,driven.map(d=>d.loop),localAnchors))return null
+   extendMoves(graph,transforms,localAnchors)
    // Do not override another driven body's real rotation by a conflicting
    // four-bar transform. Check the motion at its actual axis/pivot.
    for(const [id,t] of transforms){
@@ -292,7 +346,9 @@ export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear
         const target = input(angle)
         const transforms = sample ? solveAt(loop, sample, target) : loop.solve(target)
         if (!transforms || (mesh && Math.abs(mesh.along - rackTravel(transforms)) >= rack.length / 2)) return null
-        extendMoves(graph, transforms, new Set([loop.base, ...(drive ? [...drive.spins.keys()].map(id => graph.byPart.get(id)) : [])]))
+        const anchors=new Set([loop.base,...(drive?[...drive.spins.keys()].map(id=>graph.byPart.get(id)):[])])
+        if(!propagateLinkedLoops(loops,transforms,[loop],anchors))return null
+        extendMoves(graph,transforms,anchors)
         return preservesJoints(graph, transforms) ? transforms : null
       },
     }
