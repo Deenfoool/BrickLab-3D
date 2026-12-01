@@ -25,8 +25,11 @@ export async function alignVehicleWheelSeats(parts,links,{belts=[],hidden=new Se
  for(const l of links)for(const id of [l.shaft.part,l.socket.part]){if(!adjacency.has(id))adjacency.set(id,[]);adjacency.get(id).push(l)}
  const shafts=parts.flatMap(p=>hidden.has(p.id)?[]:portsFor(p.design).filter(m=>!m.legacy&&m.gender==='M'&&m.role==='axle').map(m=>({p,m,w:worldPort(p,m)})))
  const rims=parts.filter(p=>portsFor(p.design).some(port=>port.role==='rim-seat'))
+ const proposals=[],contested=new Set()
  let checked=0
  for(const rim of rims){
+  await yieldTask()
+  progress({done:++checked,total:rims.length,repairs:repairs.length})
   cancelled()
   const rimPorts=portsFor(rim.design),rimSeat=rimPorts.find(p=>p.role==='rim-seat')
   const touching=adjacency.get(rim.id)??[]
@@ -66,13 +69,23 @@ export async function alignVehicleWheelSeats(parts,links,{belts=[],hidden=new Se
    if(scratch.connections.length!==1)continue
    const fit=connectPlaced(scratch,shaft,pose,{shaft:source,socket})
    if(!fit.ok)continue
-   candidates.push({pose,movedTyre,link:{shaft:source,socket,placement:fit.placement},distance,angle})
+   const occupied=before.previewInsertion(source,socket,fit.placement,{seated:true})
+   if(!occupied.ok)continue
+   candidates.push({pose,movedTyre,link:{shaft:source,socket,placement:fit.placement},distance,angle,slot:JSON.stringify([shaft.id,male.slot?['slot',male.slot]:['port',male.id]]),span:fit.occupancy.shaft})
   }
   if(candidates.length!==1){skipped.push({rim:rim.id,reason:candidates.length?'ambiguous_shaft':'no_valid_shaft',candidates:candidates.length});continue}
-  const c=candidates[0]
+  proposals.push({rim,tyre,c:candidates[0]})
+ }
+ for(let i=0;i<proposals.length;i++)for(let j=i+1;j<proposals.length;j++){
+  const a=proposals[i],b=proposals[j]
+  if(a.c.slot===b.c.slot&&Math.min(a.c.span[1],b.c.span[1])-Math.max(a.c.span[0],b.c.span[0])>.01){contested.add(a.rim.id);contested.add(b.rim.id)}
+ }
+ for(const {rim,tyre,c} of proposals){
+  cancelled()
+  if(contested.has(rim.id)){skipped.push({rim:rim.id,reason:'competing_wheel_seat'});continue}
   updated.set(rim.id,c.pose);updated.set(tyre.id,c.movedTyre);add.push(c.link)
   repairs.push({rim:rim.id,tyre:tyre.id,shaft:c.link.shaft.part,translationLdu:c.distance,rotationDeg:c.angle/rad})
-  progress({done:++checked,total:rims.length,repairs:repairs.length})
+  progress({done:checked,total:rims.length,repairs:repairs.length})
   await yieldTask()
  }
  cancelled()
