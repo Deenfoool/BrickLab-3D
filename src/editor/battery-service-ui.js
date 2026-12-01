@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {loadServiceComponents,partMesh} from './parts.js?v=service-1'
-import {createWorkbench} from './workbench-environment.js?v=service-1'
+import {createWorkbench} from './workbench-environment.js?v=room-1'
 import {startService,serviceAction,serviceComplete,finishService,batteryVoltage} from '../mechanics/battery-service.js?v=service-1'
 
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z)
@@ -51,7 +51,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
  const components=await loadServiceComponents(catalogPart)
  if(closed){for(const c of components)for(const g of c.model.meshes)g.dispose();return}
  world=new THREE.Scene();world.background=new THREE.Color('#161b22')
- cam=new THREE.PerspectiveCamera(42,1,1,4000);cam.position.set(350,390,490)
+ cam=new THREE.PerspectiveCamera(42,1,1,4000);cam.position.set(350,environment==='table'?220:390,490)
  renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(1.6,window.devicePixelRatio||1));renderer.outputColorSpace=THREE.SRGBColorSpace
  const host=el('viewport');host.append(renderer.domElement)
  controls=new OrbitControls(cam,renderer.domElement);controls.target.set(40,40,0);controls.mouseButtons={LEFT:null,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};controls.minDistance=95;controls.maxDistance=1400;controls.update()
@@ -65,7 +65,7 @@ export async function openBatteryService({part,catalogPart,language,signal,envir
   bounds.union(c.model.bounds.clone().translate(o.position))
  }
  root.position.y=-bounds.min.y+2
- if(environment==='table'){workbench=createWorkbench();world.add(workbench.group);world.background=workbench.sky;world.fog=workbench.fog}
+ if(environment==='table'){workbench=createWorkbench({width:1200,depth:1000,onBackgroundReady:()=>{if(!closed){world.background=workbench.sky;draw()}}});world.add(workbench.group);world.background=workbench.sky;world.fog=null}
  else{const grid=new THREE.GridHelper(900,45,0x4a5261,0x303743);world.add(grid);guides.push(grid)}
  const tray=objects.get('tray-0'),lid=objects.get('lid-0'),trayBase=tray.position.clone(),lidBase=lid.position.clone()
  const trayBox=tray.userData.service.model.bounds
