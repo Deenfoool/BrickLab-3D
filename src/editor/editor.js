@@ -427,7 +427,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let links = assembly.connections
   let message = ''
   let messageTimer
-  let snappingScene = false
+  let snappingScene = false, snapAllTask = null
   let pendingPart
   const mapUI=mountTransmissionMap(el('transmissionMap'),{language,signal,onChange:()=>{refreshTransmissionMap();updateHighlights()},onFocus:ids=>scene.focus(ids)})
   const estimateUI=mountDriveEstimate(el('driveEstimate'),{language,signal,onFocus:ids=>scene.focus(ids),onReport:value=>{driveReport=value}})
@@ -1279,8 +1279,11 @@ export async function mountEditor(root, { document, projectId, language, save, d
     for (const name of modes) el(name).setAttribute('aria-pressed', String(mode === name))
     setPalette?.setEnabled(mode === 'build')
     library.setPlacement(!movesExisting ? moving?.design : undefined, pendingPart?.part.design, building)
-    el('snapAll').disabled = !building || snappingScene || dragActive() || Boolean(pendingPart) ||
-      state.parts.filter(part => !hidden.has(part.id)).length < 2
+    el('snapAll').disabled = !snappingScene && (!building || dragActive() || Boolean(pendingPart) ||
+      state.parts.filter(part => !hidden.has(part.id)).length < 2)
+    el('snapAll').title=snappingScene?tr('Отменить соединение деталей','Cancel connecting parts'):t.snapAllTitle
+    el('snapAll').setAttribute('aria-label',el('snapAll').title)
+    el('snapAll').setAttribute('aria-busy',String(snappingScene))
     el('snap').disabled = !building
     el('snap').setAttribute('aria-pressed', String(snapEnabled))
     el('undo').disabled = simulating(mode) || !undo.length
@@ -1544,16 +1547,19 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   async function snapAllParts() {
+    if(snappingScene){snapAllTask?.abort();return}
     if (el('snapAll').disabled) return
     const before = state
     const hiddenBefore = hidden
     snappingScene = true
+    const task = new AbortController()
+    snapAllTask=task
     setMessage(t.snapAllWorking, true)
     render()
     try {
       const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=stage2-snap-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      if (signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
+      if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
         return
       }
@@ -1562,8 +1568,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...unknownLinks.flatMap(link => [link.shaft?.part, link.socket?.part]),
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
-      const task = new AbortController()
-      const valid=()=>!signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
+      const valid=()=>!signal.aborted&&!task.signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
       const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, signal:AbortSignal.any([signal,task.signal]),yieldTask:async()=>{
         await new Promise(resolve=>setTimeout(resolve,0))
         if(!valid())task.abort()
@@ -1579,11 +1584,13 @@ export async function mountEditor(root, { document, projectId, language, save, d
         setMessage((result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch) + remaining + partial)
       }
     } catch (error) {
-      if (signal.aborted || error?.name==='AbortError') return
+      if (signal.aborted) return
+      if(error?.name==='AbortError'){setMessage(tr('Автоматическое соединение отменено.','Automatic connection cancelled.'));return}
       console.error(error)
       setMessage(t.snapAllError)
     } finally {
       snappingScene = false
+      snapAllTask=null
       if (!signal.aborted) render()
     }
   }
@@ -2313,6 +2320,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   })
   on(window, 'keydown', event => {
     if (event.defaultPrevented || root.ownerDocument.querySelector('dialog[open]')) return
+    if(event.key==='Escape'&&snappingScene){event.preventDefault();snapAllTask?.abort();return}
     if((event.ctrlKey||event.metaKey)&&event.code==='KeyK'){event.preventDefault();if(!event.repeat)openCommands();return}
     if (root.hasAttribute('data-workspace-presentation')) {
       if(event.key==='Escape'){event.preventDefault();workspaceUI.exitPresentation()}
