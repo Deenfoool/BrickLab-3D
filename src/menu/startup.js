@@ -150,12 +150,13 @@ function loadingScreen(root, language, intro, onClose) {
   return { field, signal, display, finish, close }
 }
 
-export function startStartup(root, language, background, renderDestination) {
+export function startStartup(root, language, background, renderDestination, onReady) {
   const text = copy[language]
   let restoreFocus = false
   const screen = loadingScreen(root, language, firstIntro, () => {
     for (const node of background) node.inert = false
     if (restoreFocus) background.find(node => !node.hidden)?.querySelector('a, button')?.focus()
+    onReady?.()
   })
   const { signal, field, display } = screen
   const retry = field('retry')
