@@ -238,5 +238,6 @@ test('keyed alignment refuses an occupied shaft and preserves its original link'
  assert.equal(result.repairs.length,0)
  assert.equal(result.links.length,1)
  assert.equal(result.skipped[0].reason,'shaft-occupied')
+ assert.ok(result.skipped[0].conflicts.some(c=>c.socket.part==='lever'&&c.overlapLdu>0))
  assert.deepEqual(result.parts.at(-1),duplicate)
 })
