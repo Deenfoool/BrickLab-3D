@@ -566,3 +566,16 @@ test('wheel contacts reflect asymmetric wheel centers and preserve forward direc
  assert.equal(turnValue({range:[-20,30],unit:'linear'},-2),-20)
  assert.equal(turnValue({range:[-20,30],unit:'linear'},NaN),0)
 })
+
+test('rolling differential follows signed wheel travel and retains its split across frames',async()=>{
+ const {advanceDriveGroup}=await import('../src/editor/vehicle-drive.js')
+ const a={ratio:1},b={ratio:-1},plan={differential:{left:{spins:new Map([['a',a]])},right:{spins:new Map([['b',b]])}}}
+ const demands=[{id:'a',spin:a,increment:.8,radius:20},{id:'b',spin:b,increment:-1.2,radius:20}]
+ let next=advanceDriveGroup(plan,0,0,demands)
+ assert.ok(Math.abs(next.turn-1)<1e-10)
+ assert.ok(Math.abs(next.split+.2)<1e-10)
+ next=advanceDriveGroup(plan,next.turn,next.split,demands)
+ assert.ok(Math.abs(next.turn-2)<1e-10)
+ assert.ok(Math.abs(next.split+.4)<1e-10)
+ assert.deepEqual(advanceDriveGroup(plan,next.turn,next.split,[demands[0]]),next)
+})
