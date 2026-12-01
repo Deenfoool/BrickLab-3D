@@ -1,4 +1,4 @@
-import {normalizeShot,presets,autoShots,buildProgress} from './director.js'
+import {normalizeShot,presets,autoShots,sampleShot} from './director.js'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function mountDirectorControls({controls,timeline,doc,nodes,read,change,seek,time,shots,completion,save,load,chooseMusic,mechanismOptions,hasMusic=()=>false,tr,status}){
  const d=controls.ownerDocument
@@ -25,7 +25,7 @@ export function mountDirectorControls({controls,timeline,doc,nodes,read,change,s
  const frames=el('div','ts-keyframes');camera.append(frames)
  const actions=el('div','ts-button-row')
  function editFrame(patch){const s=read(),old=s.keyframes[selected];if(!old)return;const next={...old,...patch};const list=s.keyframes.filter((k,i)=>i===selected||k.time!==next.time).map(k=>k===old?next:k);update({keyframes:list});selected=read().keyframes.findIndex(k=>Math.abs(k.time-next.time)<1e-8);if(selected<0)selected=0;refresh();seek(shots()[selected]?.time??next.time)}
- function addFrame(){const s=read(),at=Math.round(time()*100)/100,existing=s.keyframes.findIndex(k=>k.time===at);if(existing>=0){selected=existing;refresh();return}if(s.keyframes.length>=100){status(tr('Не более 100 ключей','Maximum 100 keyframes'));return}const current=s.keyframes[selected]??s.keyframes[0];update({keyframes:[...s.keyframes,{...current,time:at,untilBuilt:false}]});selected=read().keyframes.findIndex(k=>k.time===at);refresh()}
+ function addFrame(){const s=read(),at=Math.round(time()*100)/100,existing=s.keyframes.findIndex(k=>k.time===at);if(existing>=0){selected=existing;refresh();return}if(s.keyframes.length>=100){status(tr('Не более 100 ключей','Maximum 100 keyframes'));return}const sampled=sampleShot(at,shots()),current={...normalizeShot({...sampled,target:sampled.blend<.5?sampled.from.target:sampled.to.target},targets),orbit:0};update({keyframes:[...s.keyframes,{...current,time:at,untilBuilt:false}]});selected=read().keyframes.findIndex(k=>k.time===at);refresh()}
  actions.append(button(tr('+ Ключ в позиции','+ Key at playhead'),addFrame),button(tr('Удалить','Delete'),()=>{if(selected===0)return;update({keyframes:read().keyframes.filter((_,i)=>i!==selected)});selected=Math.max(0,selected-1);refresh()}));camera.append(actions)
  const nominal=number(camera,tr('Время ключа, с','Key time, s'),0,120,.05,v=>{if(selected!==0)editFrame({time:Math.min(read().duration,v)})})
  const target=select(camera,tr('Узел / точка фокуса','Focus target'),nodeOptions,v=>editFrame({target:v}))
