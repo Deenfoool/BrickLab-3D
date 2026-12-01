@@ -7,7 +7,7 @@ export function batteryCells(part){
  const raw=part?.electric?.cells
  return Array.from({length:6},(_,i)=>raw?.length===6?
   raw[i]&&typeof raw[i]==='object'?{charge:clamp(raw[i].charge)}:null:
-  {charge:clamp(part?.electric?.battery)})
+  null)
 }
 export function batterySwitches(part){
  return Array.from({length:2},(_,i)=>[-1,0,1].includes(part?.electric?.switches?.[i])?part.electric.switches[i]:0)
