@@ -5,6 +5,7 @@ import {orderedReplayParts} from './timelapse-plan.js'
 import {normalizeScenario,replayNodes,orderByNodes,directorFrame,nodeCompletion,resolveShots,sampleShot} from '../timelapse/director.js'
 import {mountDirectorControls} from '../timelapse/director-ui.js'
 import {createFocusPass} from '../timelapse/focus-pass.js'
+import {exportOfflineVideo} from '../timelapse/webm-export.js'
 import {createAssembly,rotationMotion,rotationPoses} from './model.js?v=stage2-crown-2'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function openTimelapseStudio({document:doc,models,hidden,language,signal,scenarioKey,onClose=()=>{},verifyAccess=async()=>{}}){
@@ -26,9 +27,10 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  controls.append(hint)
  const play=button(tr('▶ Смотреть','▶ Preview'),()=>{if(playing){stopPlayback();return}if(current>=scenario.duration)current=0;startPlayback(false)})
  const record=button(tr('● Записать видео','● Record video'),()=>void beginRecord().catch(e=>{status.textContent=tr('Запись недоступна: ','Recording unavailable: ')+e.message}))
- const cancel=button(tr('Отменить запись','Cancel recording'),()=>{cancelRecording=true;finishRecording()});cancel.hidden=true
+ const offline=button(tr('Экспорт по кадрам','Frame export'),()=>void beginOffline());offline.hidden=typeof VideoEncoder!=='function'||typeof VideoFrame!=='function'
+ const cancel=button(tr('Отменить запись','Cancel recording'),()=>{if(offlineTask){offlineTask.abort();return}cancelRecording=true;finishRecording()});cancel.hidden=true
  const close=button(tr('К списку сборок','Back to builds'),()=>dialog.close())
- header.append(el('strong',null,'TIMELAPSE STUDIO · '+doc.name),play,record,cancel,settingsButton,close)
+ header.append(el('strong',null,'TIMELAPSE STUDIO · '+doc.name),play,record,offline,cancel,settingsButton,close)
  stage.append(viewport);dialog.append(header,stage,controls,timeline,status)
  const world=new THREE.Scene(),group=new THREE.Group(),camera=new THREE.PerspectiveCamera(42,9/16,1,30000)
  const ambient=new THREE.HemisphereLight(0xe4efff,0x6a6055,2.1)
@@ -37,7 +39,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  key.position.set(1,3,2);fill.position.set(-2,1,-1.5);world.add(key,fill)
  const output=el('canvas'),ctx=output.getContext('2d',{alpha:false})
  viewport.append(output);output.style.width='100%';output.style.height='100%';output.style.display='block'
- let renderer,focusPass,observer,workbench,recordPending=false,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,lastRendered=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
+ let renderer,focusPass,observer,workbench,offlineTask,recordPending=false,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,lastRendered=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
  const buckets=[],loose=[],templates=[],center=new THREE.Vector3(),extent=new THREE.Vector3(),bounds=new THREE.Box3()
  const matrix=new THREE.Matrix4(),composed=new THREE.Matrix4(),point=new THREE.Vector3(),quat=new THREE.Quaternion(),scale=new THREE.Vector3(1,1,1),box=new THREE.Box3()
  const byKey=new Map(),partBounds=new Map(),nodeBounds=new Map()
@@ -103,7 +105,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   viewport.style.width=w+'px';viewport.style.height=w/ratio+'px'
  }
  function resize(){
-  if(!renderer||closed||recorder)return
+  if(!renderer||closed||recorder||offlineTask)return
   const [a,b]=scenario.aspect.split(':').map(Number),requested=scenario.resolution
   const max=renderer.capabilities.maxTextureSize,short=Math.min(requested,Math.floor(max*Math.min(a,b)/Math.max(a,b)))
   if(short<requested)status.textContent=tr('Разрешение ограничено GPU: ','Resolution limited by GPU: ')+short
@@ -111,7 +113,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   renderer.setSize(output.width,output.height,false);camera.aspect=output.width/output.height;camera.updateProjectionMatrix();fitPreview();renderCurrent()
  }
  function recompute(next){
-  if(recorder||closed)return
+  if(recorder||offlineTask||closed)return
   const previous=scenario;scenario=normalizeScenario(next,targets);stopPlayback();previewShot=null;current=clamp(current,0,scenario.duration)
   all=orderByNodes(original,nodes,scenario.order);const indices=new Map(all.map((p,i)=>[p.id,i]));for(const bucket of buckets){bucket.settled.clear();for(const entry of bucket.entries)entry.index=indices.get(entry.p.id);bucket.entries.sort((a,b)=>a.index-b.index)}for(const entry of loose)entry.index=indices.get(entry.p.id)
   completion=nodeCompletion(nodes,all,scenario);shots=resolveShots(scenario,completion)
@@ -167,7 +169,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   }}
   ui?.at(current,f);clickSound(f)
  }
- function seekTo(value){if(recorder)return;previewShot=null;stopPlayback();current=clamp(value,0,scenario.duration);renderCurrent()}
+ function seekTo(value){if(recorder||offlineTask)return;previewShot=null;stopPlayback();current=clamp(value,0,scenario.duration);renderCurrent()}
  function stopPlayback(){stopSound();playing=false;if(frame)cancelAnimationFrame(frame);frame=0;play.textContent=tr('▶ Смотреть','▶ Preview')}
  function tick(now){
   if(closed||!playing)return
@@ -182,9 +184,23 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  function startPlayback(recording){
   stopPlayback();if(scenario.clicks||audioBuffer){try{soundGraph();void audioContext.resume()}catch{}}playing=true;startSound();lastDraw=-Infinity;lastRendered=-Infinity;startedAt=performance.now()-(recording?0:current*1000);play.textContent=tr('Ⅱ Пауза','Ⅱ Pause');frame=requestAnimationFrame(tick)
  }
- function lock(value){ui?.lock(value);play.disabled=value;record.disabled=value;cancel.hidden=!value}
+ function lock(value){ui?.lock(value);play.disabled=value;record.disabled=value;offline.disabled=value;cancel.hidden=!value}
+ async function beginOffline(){
+  if(offlineTask||recorder||recordPending||closed)return
+  if(audioBuffer||scenario.clicks){status.textContent=tr('Экспорт по кадрам пока без звука. Для музыки и щелчков используй обычную запись.','Frame export is currently video only. Use real-time recording for audio.');return}
+  const task=new AbortController();offlineTask=task;stopPlayback();lock(true)
+  const frozen=structuredClone(scenario),before=current
+  try{
+   await verifyAccess();task.signal.throwIfAborted()
+   const blob=await exportOfflineVideo({canvas:output,scenario:frozen,signal:task.signal,render:t=>{current=t;renderCurrent()},progress:(i,n)=>{status.textContent=tr('Экспорт кадра ','Export frame ')+i+' / '+n}})
+   await verifyAccess();task.signal.throwIfAborted();if(closed)return
+   const url=URL.createObjectURL(blob),link=el('a');link.href=url;link.download='bricklab-timelapse-fixed.webm';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
+   status.textContent=tr('Экспорт по кадрам завершён','Frame export complete')
+  }catch(e){if(!closed)status.textContent=e.name==='AbortError'?tr('Экспорт отменён','Export cancelled'):tr('Экспорт недоступен: ','Export unavailable: ')+e.message}
+  finally{offlineTask=null;if(!closed){current=before;lock(false);renderCurrent()}}
+ }
  async function beginRecord(){
-  if(recorder||recordPending||closed)return
+  if(recorder||offlineTask||recordPending||closed)return
   recordPending=true;record.disabled=true
   try{await recordVideo()}finally{recordPending=false;if(!recorder&&!closed)record.disabled=false}
  }
@@ -216,7 +232,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  function finishRecording(){stopPlayback();if(recorder&&recorder.state!=='inactive')recorder.stop()}
  function visibility(){if(d.hidden&&recorder){cancelRecording=true;finishRecording()}}
  function dispose(){
-  if(closed)return;closed=true;cancelRecording=true;finishRecording();stream?.getTracks().forEach(t=>t.stop())
+  if(closed)return;closed=true;offlineTask?.abort();cancelRecording=true;finishRecording();stream?.getTracks().forEach(t=>t.stop())
   observer?.disconnect();d.removeEventListener('visibilitychange',visibility)
   workbench?.dispose();for(const bucket of buckets)for(const {mesh} of bucket.meshes)mesh.dispose()
   for(const template of templates)template.userData.finish?.dispose()
@@ -230,11 +246,11 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
   ui=mountDirectorControls({controls,timeline,doc,nodes,read:()=>scenario,change:recompute,seek:seekTo,time:()=>current,shots:()=>shots,completion:()=>completion,save:()=>{if(!storageKey)throw Error('No scenario storage');localStorage.setItem(storageKey,JSON.stringify(scenario))},load:recompute,chooseMusic,hasMusic:()=>Boolean(audioBuffer),mechanismOptions,tr,status:message=>status.textContent=message});
   recompute(scenario);resize();changeBackground();
   let drag
-  output.addEventListener('pointerdown',event=>{if(recorder||recordPending||playing||event.button!==0)return;ui.addFrame();drag={x:event.clientX,y:event.clientY,key:ui.selected()};output.setPointerCapture(event.pointerId)})
+  output.addEventListener('pointerdown',event=>{if(recorder||offlineTask||recordPending||playing||event.button!==0)return;ui.addFrame();drag={x:event.clientX,y:event.clientY,key:ui.selected()};output.setPointerCapture(event.pointerId)})
   function dragged(event){const k=drag.key;return {...k,azimuth:clamp(k.azimuth+(event.clientX-drag.x)*.35,-720,720),elevation:clamp(k.elevation-(event.clientY-drag.y)*.25,-10,85)}}
-  output.addEventListener('pointermove',event=>{if(!drag||recorder)return;const k=dragged(event);previewShot={...k,from:k,to:k,blend:0};renderCurrent()})
+  output.addEventListener('pointermove',event=>{if(!drag||recorder||offlineTask)return;const k=dragged(event);previewShot={...k,from:k,to:k,blend:0};renderCurrent()})
   output.addEventListener('pointerup',event=>{if(!drag)return;const k=dragged(event),changed=Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>2;drag=null;previewShot=null;if(changed)ui.editFrame({azimuth:k.azimuth,elevation:k.elevation});else renderCurrent()})
   output.addEventListener('pointercancel',()=>{drag=null;previewShot=null;renderCurrent()})
-  output.addEventListener('wheel',event=>{if(recorder||recordPending||playing)return;event.preventDefault();ui.addFrame();ui.editFrame({zoom:ui.selected().zoom*Math.exp(-event.deltaY*.001)})},{passive:false})
+  output.addEventListener('wheel',event=>{if(recorder||offlineTask||recordPending||playing)return;event.preventDefault();ui.addFrame();ui.editFrame({zoom:ui.selected().zoom*Math.exp(-event.deltaY*.001)})},{passive:false})
  }catch(e){dispose();throw e}
 }
