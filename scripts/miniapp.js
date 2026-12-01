@@ -255,3 +255,30 @@ async function loadCampaigns(){
 }
 document.getElementById('campaign-load').onclick=loadCampaigns;
 document.getElementById('campaign-create').onsubmit=async e=>{e.preventDefault();try{const body=document.getElementById('campaign-body').value.trim(),raw=document.getElementById('campaign-time').value,sendAt=raw?new Date(raw).toISOString():new Date().toISOString();await promoRequest('campaign-create',{body,sendAt,audience:document.getElementById('campaign-audience').value});document.getElementById('campaign-body').value='';await loadCampaigns()}catch(err){campaignStatus.textContent=err.message}};
+
+/* Reuse the same admin panels, rechecking signed Telegram owner access on every call.
+   The server still requires a genuine BrickLab administrator cookie and same-origin writes. */
+let leagueController=null
+async function leagueFetch(path,options){
+ if(dashboard.hidden||!tg?.initData)throw Error('Telegram authorization required')
+ if(!/^\/api\/(?:admin\/(?:engineering\/season-01|referrals)(?:[/?].*)?|championships\/season-01|referrals\/status)$/.test(path))throw Error('invalid_route')
+ const auth=await fetch('api',{headers:{'X-Telegram-Init-Data':tg.initData},cache:'no-store',credentials:'omit',signal:options.signal})
+ if(!auth.ok)throw Error('Telegram authorization required')
+ return fetch(path,options)
+}
+async function mountLeaguePanel(kind){
+ leagueController?.abort()
+ const controller=new AbortController();leagueController=controller
+ const host=document.getElementById('league-admin'),notice=document.getElementById('league-status')
+ host.replaceChildren();notice.textContent='Проверяем доступ…'
+ try{
+  // Reject before mounting any privileged controls.
+  await adminRequest(kind==='season'?'/engineering/season-01/entries?offset=0':'/referrals?offset=0')
+  const module=kind==='season'?await import('/src/menu/admin-engineering.js?v=2'):await import('/src/menu/admin-referrals.js?v=1')
+  if(controller.signal.aborted)return
+  const render=kind==='season'?module.renderEngineeringAdmin:module.renderReferralAdmin
+  host.append(render({lang:'ru',signal:controller.signal,fetcher:leagueFetch}));notice.textContent=''
+ }catch(e){if(!controller.signal.aborted)notice.textContent='Не удалось открыть управление. Проверь сессию Telegram и аккаунт администратора BrickLab.'}
+}
+document.getElementById('league-load').onclick=()=>void mountLeaguePanel('season')
+document.getElementById('referral-load').onclick=()=>void mountLeaguePanel('referrals')
