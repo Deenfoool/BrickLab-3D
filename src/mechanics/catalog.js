@@ -114,6 +114,10 @@ export function portsFor(design) {
     if(design==='62821')for(const [id,z] of [['differential-bearing-left',-30],['differential-bearing-right',22]]){
       supported.push({id,role:'bearing',gender:'F',openings:['start','end'],start:[0,0,z],axis:[0,0,1],sections:[{shape:'R',radius:6,length:8}]})
     }
+    // 62821: crown tooth datum Z=26 in LDraw, working pitch plane
+    // approximated at Z=25. Only perpendicular bevel engagement is allowed.
+    if(design==='62821')supported.push({id:'differential-crown-28',role:'gear',gender:'M',openings:[],
+      start:[0,0,21],axis:[0,0,1],sections:[{shape:'G',radius:35,length:8,teeth:28}],bevelFace:-1,crown:true})
     // Single bevel pitch datums, measured from the LDraw tapered tooth bands.
     if (['6589','87407','32198a','32198b'].includes(design)) {
       const small=design==='6589', teeth=small?12:20
@@ -219,6 +223,8 @@ export function gearAt(part, design, center, axis) {
   if (!section) throw new Error(`Design has no supported spur gear: ${design}`)
   return { part, center, axis, teeth: section.teeth, radius: section.radius, width: section.length,
     ...(port.bevelFace&&{bevelFace:port.bevelFace}),
+    ...(port.crown&&{crown:true}),
+    ...(['32270','32269'].includes(design)&&{doubleBevel: true}),
     ...(['94925', '18946', '69778', '69779'].includes(design) && { pressureAngle: Math.PI / 9 }) }
 }
 
