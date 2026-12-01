@@ -132,7 +132,8 @@ CREATE FUNCTION bricklab.engineering_gallery(p_season text,p_offset integer DEFA
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
  SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) FROM (
  SELECT e.id,e.title,e.description,e.author_label AS author,e.rank,e.functionality,e.complexity,e.originality,e.appearance,
- e.functionality+e.complexity+e.originality+e.appearance AS total
+ e.functionality+e.complexity+e.originality+e.appearance AS total,
+ (SELECT b.public_id FROM bricklab.public_builds b WHERE b.project_id=e.project_id AND b.author_id=p.public_id AND b.revision=e.revision AND b.document=e.document LIMIT 1) AS "buildId"
  FROM bricklab.engineering_entries e JOIN bricklab.engineering_seasons s ON s.id=e.season_id
  JOIN bricklab.public_profiles p ON p.user_id=e.owner_id AND p.visible JOIN bricklab.users u ON u.id=e.owner_id AND u.blocked_at IS NULL
  WHERE e.season_id=p_season AND e.state='scored' AND (s.finalized_at IS NOT NULL OR statement_timestamp()>=s.appeals_at)
