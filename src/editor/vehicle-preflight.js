@@ -2,8 +2,8 @@ import {auditBallLinks} from './vehicle-ball-links.js'
 import {recognizeDifferentials} from './differential-recognition.js'
 import {Vector3} from 'three'
 import {portsFor,gearRacks} from '../mechanics/catalog.js?v=stage2-differential-1'
-import {rotationMotion,rotationPoses} from './model.js?v=stage2-differential-1'
-import {forwardVector,wheelContact,wheelsIn,turnValue} from './vehicle-drive.js?v=stage2-differential-1'
+import {rotationMotion,rotationPoses} from './model.js?v=stage2-crown-2'
+import {forwardVector,wheelContact,wheelsIn,turnValue} from './vehicle-drive.js?v=stage2-crown-2'
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const up=new Vector3(0,1,0)
 const vec=a=>new Vector3().fromArray(a)
