@@ -55,21 +55,27 @@ function components(parts, fixed) {
   return { bodyOf: id => bodies.get(id), join }
 }
 
+// Pose records are immutable within a snap transaction. Cache transformed
+// connector coordinates once per record, rather than once per neighbor pair.
+const seatPorts=new WeakMap()
+function portsAt(part){
+  let ports=seatPorts.get(part)
+  if(!ports){ports=portsFor(part.design).filter(port=>!port.legacy&&port.role!=='gear').map(port=>({port,world:worldPort(part,port)}));seatPorts.set(part,ports)}
+  return ports
+}
 function proposedSeats(moving, fixed, assembly, accept) {
-  const movers = portsFor(moving.design).filter(port => !port.legacy && port.role !== 'gear')
-  const targets = portsFor(fixed.design).filter(port => !port.legacy && port.role !== 'gear')
+  const movers = portsAt(moving)
+  const targets = portsAt(fixed)
   const movingPosition = vector(moving.position)
   const movingRotation = rotation(moving.rotation)
-  for (const own of movers) {
-    const ownWorld = worldPort(moving, own)
+  for (const {port:own,world:ownWorld} of movers) {
     const movingShaft = own.gender === 'M'
-    for (const target of targets) {
+    for (const {port:target,world:targetWorld} of targets) {
       const male = movingShaft ? own : target
       const female = movingShaft ? target : own
       const mode = connectionMode(male, female)
       // Selector contacts change with the mechanism's state, not with assembly pose.
       if (!mode || own.shift !== undefined || target.shift !== undefined) continue
-      const targetWorld = worldPort(fixed, target)
       const shaftWorld = movingShaft ? ownWorld : targetWorld
       const socketWorld = movingShaft ? targetWorld : ownWorld
       const alignment = shaftWorld.axis.dot(socketWorld.axis)
