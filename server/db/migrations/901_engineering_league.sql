@@ -3,7 +3,7 @@
 CREATE TABLE bricklab.engineering_seasons (
  id text PRIMARY KEY CHECK (id ~ '^season-[0-9]{2,6}$'),
  rules_text text NOT NULL CHECK (length(rules_text) BETWEEN 200 AND 30000),
- rules_version text GENERATED ALWAYS AS (encode(sha256(convert_to(rules_text,'UTF8')),'hex')) STORED,
+ rules_version text NOT NULL CHECK (rules_version=encode(sha256(convert_to(rules_text,'UTF8')),'hex')),
  organizer_approval text NOT NULL CHECK (length(trim(organizer_approval)) BETWEEN 1 AND 500),
  starts_at timestamptz NOT NULL,
  closes_at timestamptz NOT NULL,
@@ -76,13 +76,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
   'entries',(SELECT count(*) FROM bricklab.engineering_entries e WHERE e.season_id=s.id AND e.state='scored' AND e.owner_id IS NOT NULL))
  FROM bricklab.engineering_seasons s WHERE s.id=p_season),jsonb_build_object('id',p_season,'approved',false,'phase','draft'))
 $$;
-CREATE FUNCTION bricklab.engineering_submit(p_season text,p_project uuid,p_revision integer,p_rules text,p_description text)
+CREATE FUNCTION bricklab.engineering_submit(p_season text,p_project uuid,p_revision integer,p_rules text,p_description text,p_attested boolean)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 DECLARE actor uuid:=bricklab.engineering_actor(); s bricklab.engineering_seasons%ROWTYPE; doc jsonb; label text; result uuid; fingerprint text; existing bricklab.engineering_entries%ROWTYPE;
 BEGIN
  SELECT * INTO s FROM bricklab.engineering_seasons WHERE id=p_season FOR UPDATE;
  IF NOT FOUND OR s.finalized_at IS NOT NULL OR clock_timestamp()<s.starts_at OR clock_timestamp()>=s.closes_at THEN RAISE EXCEPTION 'entries closed' USING ERRCODE='55000'; END IF;
- IF p_rules IS DISTINCT FROM s.rules_version OR p_revision IS NULL OR p_revision<1 OR p_description IS NULL OR length(trim(p_description)) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'invalid submission' USING ERRCODE='22023'; END IF;
+ IF p_attested IS DISTINCT FROM true OR p_rules IS DISTINCT FROM s.rules_version OR p_revision IS NULL OR p_revision<1 OR p_description IS NULL OR length(trim(p_description)) NOT BETWEEN 1 AND 1000 THEN RAISE EXCEPTION 'invalid submission' USING ERRCODE='22023'; END IF;
  IF EXISTS(SELECT 1 FROM bricklab.admin_accounts WHERE user_id=actor) OR NOT EXISTS(SELECT 1 FROM bricklab.users WHERE id=actor AND blocked_at IS NULL AND email_verified_at IS NOT NULL) THEN RAISE EXCEPTION 'ineligible' USING ERRCODE='42501'; END IF;
  SELECT display_name INTO label FROM bricklab.public_profiles WHERE user_id=actor AND visible;
  IF label IS NULL THEN RAISE EXCEPTION 'public profile required' USING ERRCODE='42501'; END IF;
@@ -167,7 +167,7 @@ BEGIN
  IF NOT FOUND OR s.finalized_at IS NOT NULL OR clock_timestamp()<s.closes_at THEN RAISE EXCEPTION 'review closed' USING ERRCODE='55000'; END IF;
  SELECT * INTO e FROM bricklab.engineering_entries WHERE season_id=p_season AND id=p_entry FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'not found' USING ERRCODE='P0002'; END IF;
- IF e.state='withdrawn' OR (clock_timestamp()>=s.appeals_at AND (e.appeal IS NULL OR e.appeal_reply IS NOT NULL)) THEN RAISE EXCEPTION 'review closed' USING ERRCODE='55000'; END IF;
+ IF e.state='withdrawn' OR (clock_timestamp()>=s.appeals_at AND (e.appeal IS NULL OR e.appeal_reply IS NOT NULL) AND NOT (p_action='reject' AND NOT EXISTS(SELECT 1 FROM bricklab.users u JOIN bricklab.public_profiles p ON p.user_id=u.id AND p.visible WHERE u.id=e.owner_id AND u.blocked_at IS NULL))) THEN RAISE EXCEPTION 'review closed' USING ERRCODE='55000'; END IF;
  IF p_action IS NULL OR p_action NOT IN ('score','reject') OR p_note IS NULL OR length(trim(p_note)) NOT BETWEEN 1 AND 500
  OR (e.appeal IS NOT NULL AND (p_reply IS NULL OR length(trim(p_reply)) NOT BETWEEN 1 AND 500)) OR (e.appeal IS NULL AND p_reply IS NOT NULL)
  OR (p_action='score' AND (p_f IS NULL OR p_c IS NULL OR p_o IS NULL OR p_a IS NULL OR p_f NOT BETWEEN 0 AND 400 OR p_c NOT BETWEEN 0 AND 250 OR p_o NOT BETWEEN 0 AND 200 OR p_a NOT BETWEEN 0 AND 150)) THEN RAISE EXCEPTION 'invalid review' USING ERRCODE='22023'; END IF;
@@ -200,5 +200,5 @@ BEGIN
  UPDATE bricklab.engineering_seasons SET paid_at=clock_timestamp(),payout_note=trim(p_note) WHERE id=p_season;
  INSERT INTO bricklab.engineering_audit(season_id,actor_id,action) VALUES(p_season,actor,'payment_recorded');
 END $$;
-REVOKE ALL ON FUNCTION bricklab.engineering_actor(boolean),bricklab.engineering_status(text),bricklab.engineering_submit(text,uuid,integer,text,text),bricklab.engineering_mine(text),bricklab.engineering_participant_action(text,text,text),bricklab.engineering_gallery(text,integer),bricklab.engineering_admin_list(text,integer),bricklab.engineering_snapshot(text,uuid),bricklab.engineering_review(text,uuid,text,integer,integer,integer,integer,text,text),bricklab.engineering_finalize(text),bricklab.engineering_record_payment(text,text) FROM PUBLIC,bricklab_app;
-GRANT EXECUTE ON FUNCTION bricklab.engineering_status(text),bricklab.engineering_submit(text,uuid,integer,text,text),bricklab.engineering_mine(text),bricklab.engineering_participant_action(text,text,text),bricklab.engineering_gallery(text,integer),bricklab.engineering_admin_list(text,integer),bricklab.engineering_snapshot(text,uuid),bricklab.engineering_review(text,uuid,text,integer,integer,integer,integer,text,text),bricklab.engineering_finalize(text),bricklab.engineering_record_payment(text,text) TO bricklab_app;
+REVOKE ALL ON FUNCTION bricklab.engineering_actor(boolean),bricklab.engineering_status(text),bricklab.engineering_submit(text,uuid,integer,text,text,boolean),bricklab.engineering_mine(text),bricklab.engineering_participant_action(text,text,text),bricklab.engineering_gallery(text,integer),bricklab.engineering_admin_list(text,integer),bricklab.engineering_snapshot(text,uuid),bricklab.engineering_review(text,uuid,text,integer,integer,integer,integer,text,text),bricklab.engineering_finalize(text),bricklab.engineering_record_payment(text,text) FROM PUBLIC,bricklab_app;
+GRANT EXECUTE ON FUNCTION bricklab.engineering_status(text),bricklab.engineering_submit(text,uuid,integer,text,text,boolean),bricklab.engineering_mine(text),bricklab.engineering_participant_action(text,text,text),bricklab.engineering_gallery(text,integer),bricklab.engineering_admin_list(text,integer),bricklab.engineering_snapshot(text,uuid),bricklab.engineering_review(text,uuid,text,integer,integer,integer,integer,text,text),bricklab.engineering_finalize(text),bricklab.engineering_record_payment(text,text) TO bricklab_app;
