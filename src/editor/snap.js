@@ -8,6 +8,15 @@ import { bottomSeatOffset, candidateOffsets, joinedPose, precisionSeatOffset, sa
 
 import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=catch-51149-1'
 
+import {createSpatialIndex} from './spatial-index.js'
+
+const groupIndexes=new WeakMap()
+function groupIndex(parts){
+  let index=groupIndexes.get(parts)
+  if(!index){index=createSpatialIndex(parts,connectorEnvelope);groupIndexes.set(parts,index)}
+  return index
+}
+
 const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
 const pinPitch = 20
@@ -442,11 +451,12 @@ export function connectorEnvelope(part) {
 
 export function translationSnaps(members, parts, assembly, scene, axes, insertionDepth) {
   const ids = new Set(members.map(member => member.id))
-  const targets = parts.filter(part => !ids.has(part.id))
+  const targets = members.length===1?parts.filter(part => !ids.has(part.id)):null
+  const index = members.length>1?groupIndex(parts):null
   const project = scene.snapProjector?.()
   const options = members.flatMap(member => {
     const envelope = members.length > 1 && connectorEnvelope(member).clone().expandByScalar(12.01)
-    const nearby = envelope ? targets.filter(target => envelope.intersectsBox(connectorEnvelope(target))) : targets
+    const nearby = envelope ? index.query(envelope).filter(target=>!ids.has(target.id)) : targets
     if (!nearby.length) return []
 
     const ownPorts = portsFor(member.design)
