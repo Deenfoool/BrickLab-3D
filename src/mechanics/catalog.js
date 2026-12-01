@@ -109,10 +109,12 @@ export function portsFor(design) {
       gear.sections = gear.sections.map(section => ({ ...section, length: 15 }))
     }
     // Single bevel pitch datums, measured from the LDraw tapered tooth bands.
-    if (design === '6589' || design === '87407') {
+    if (['6589','87407','32198a','32198b'].includes(design)) {
       const small=design==='6589', teeth=small?12:20
+      // 32198a/b share 32198s01.dat: tapered tooth band Z=-7…0.
+      const center=small?2:design==='87407'?-4.5:-3.5
       supported.push({id:'bevel-teeth',role:'gear',gender:'M',openings:[],
-        start:[0,0,(small?2:-4.5)-3.5],axis:[0,0,1],
+        start:[0,0,center-3.5],axis:[0,0,1],
         sections:[{shape:'G',radius:1.25*teeth,length:7,teeth}],
         bevelFace:small?1:-1})
     }

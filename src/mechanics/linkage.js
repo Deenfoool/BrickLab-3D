@@ -254,6 +254,9 @@ function rackMesh(rack, gears) {
 // the whole pose rather than silently steering only the first axle.
 function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
  if(!rotation?.ok||!rotation.spins)return null
+ const deferred=Boolean(rotation.deferredJoints?.length)
+ // Cross-joint poses and track translation need their own closed solver.
+ if(deferred&&(rotation.cardans?.size||rotation.tracks?.length))return null
  const driven=[]
  for(const loop of loops){
   const rack=racks.find(r=>graph.byPart.get(r.part)===loop.coupler)
@@ -262,7 +265,7 @@ function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
   const travel=rack&& (transforms=>transformedPoint(rack.start,transforms.get(rack.part)).sub(rack.start).dot(rack.axis))
   if(spin){
    const gain=vector(spin.axis).dot(vector(mesh.gear.axis))*mesh.direction*mesh.gear.radius
-   driven.push({loop,solve:angle=>{
+   driven.push({loop,original:loop,solve:angle=>{
     const distance=gain*(spin.angleAt?spin.angleAt(angle):spin.ratio*angle)
     const transforms=solveAt(loop,travel,distance)
     return transforms&&Math.abs(mesh.along-travel(transforms))<rack.length/2?transforms:null
@@ -270,16 +273,20 @@ function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
    continue
   }
   // Rotary crank is driven directly through a coaxial shaft or gear.
-  const pivot=loop.edges[0].start
-  const rotor=loop.crank.ids.map(id=>rotation.spins.get(id)).find(s=>s&&
-    Math.abs(vector(s.axis).dot(loop.axis))>.99999&&vector(s.start).sub(pivot).cross(loop.axis).length()<.02)
+  const findRotor=candidate=>{
+    const pivot=candidate.edges[0].start
+    return candidate.crank.ids.map(id=>rotation.spins.get(id)).find(s=>s&&
+      Math.abs(vector(s.axis).dot(candidate.axis))>.99999&&vector(s.start).sub(pivot).cross(candidate.axis).length()<.02)
+  }
+  let oriented=loop,rotor=findRotor(loop)
+  if(!rotor){const reversed=reverseLoop(loop);if(reversed){oriented=reversed;rotor=findRotor(reversed)}}
   if(!rotor)continue
-  const sign=Math.sign(vector(rotor.axis).dot(loop.axis))
-  driven.push({loop,solve:angle=>loop.solve(sign*(rotor.angleAt?rotor.angleAt(angle):angle*rotor.ratio)),direct:true})
+  const sign=Math.sign(vector(rotor.axis).dot(oriented.axis))
+  driven.push({loop:oriented,original:loop,solve:angle=>oriented.solve(sign*(rotor.angleAt?rotor.angleAt(angle):angle*rotor.ratio)),direct:true})
  }
  // Keep the established single-rack path intact. A single remote crank
  // driven by a transmission is also supported.
- if(driven.length<2&&!(driven.length===1&&driven[0].direct&&graph.byPart.get(selected)!==driven[0].loop.crank))return null
+ if(!driven.length||(!deferred&&driven.length<2&&!(driven[0].direct&&graph.byPart.get(selected)!==driven[0].loop.crank)))return null
  const anchors=new Set([...driven.map(d=>d.loop.base),...[...rotation.spins.keys()].map(id=>graph.byPart.get(id))])
  const bases=new Set(driven.flatMap(d=>d.loop.base.ids))
  return {kind:'linkage',rotation,rotationAngle:angle=>angle,range:[-180,180],coupledLoops:driven.length,
@@ -295,16 +302,21 @@ function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
     }
    }
    const localAnchors=new Set(anchors)
-   if(!propagateLinkedLoops(loops,transforms,driven.map(d=>d.loop),localAnchors))return null
+   if(!propagateLinkedLoops(loops,transforms,driven.map(d=>d.original),localAnchors))return null
    extendMoves(graph,transforms,localAnchors)
    // Do not override another driven body's real rotation by a conflicting
    // four-bar transform. Check the motion at its actual axis/pivot.
-   for(const [id,t] of transforms){
-    const s=rotation.spins.get(id);if(!s)continue
+   const combined=new Map(transforms)
+   for(const [id,s] of rotation.spins){
     const expected=turnPose(vector(s.start),vector(s.axis),s.angleAt?s.angleAt(angle):s.ratio*angle)
-    if(expected.translation.distanceTo(t.translation)>.02||1-Math.abs(expected.rotation.dot(t.rotation))>1e-6)return null
+    const actual=transforms.get(id)
+    if(actual&&(expected.translation.distanceTo(actual.translation)>.02||1-Math.abs(expected.rotation.dot(actual.rotation))>1e-6))return null
+    if(deferred&&bases.has(id)&&(expected.translation.length()>.02||1-Math.abs(expected.rotation.w)>1e-6))return null
+    if(!actual)combined.set(id,expected)
    }
-   return preservesJoints(graph,transforms)?transforms:null
+   // A deferred rotational candidate is accepted ONLY when the actual
+   // combined gear/linkage pose preserves the full original joint graph.
+   return preservesJoints(graph,deferred?combined:transforms)?transforms:null
   }
  }
 }
@@ -313,6 +325,7 @@ export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear
   const body = graph.byPart.get(selected),loops=fourBars(graph)
   const coupled=coupledLinkageDrive(selected,graph,loops,racks,gears,rotation)
   if(coupled)return coupled
+  if(rotation?.deferredJoints?.length)return null
   for (const loop of loops) {
     const rack = racks.find(entry => graph.byPart.get(entry.part) === loop.coupler)
     const mesh = rack && rackMesh(rack, gears)

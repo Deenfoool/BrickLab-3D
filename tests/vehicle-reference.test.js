@@ -158,3 +158,50 @@ test('steering passes through a shared arm into a second closed linkage in both 
   }
  }
 })
+
+test('remote gear-driven closed steering loops solve without weakening strict rotation',async()=>{
+ const {rotationalDrive}=await import('../src/mechanics/rotation.js')
+ const ids=['base','base2','base3','a','b','c','d','e','drive']
+ const joint=(a,b,start,motion='continuous')=>({a,b,motion,shaftLine:{start,axis:[0,1,0]},socketLine:{start,axis:[0,1,0]}})
+ const joints=[joint('base','base2',[0,0,0],'fixed'),joint('base','base3',[0,0,0],'fixed'),joint('base','a',[0,0,0]),joint('a','b',[0,0,20]),joint('b','c',[80,0,20],'ball'),joint('c','base',[80,0,0]),joint('c','d',[80,0,-20],'ball'),joint('d','e',[160,0,-20]),joint('e','base',[160,0,0]),joint('drive','base',[-40,0,0])]
+ const gear=(part,center)=>({part,center,axis:[0,1,0],teeth:16,radius:20,width:8})
+ const gears=[gear('drive',[-40,0,0]),gear('a',[0,0,0])]
+ const preferred={start:[-40,0,0],axis:[0,1,0]}
+ assert.equal(rotationalDrive('drive',ids,joints,gears,preferred).reason,'constrained-joint')
+ const candidate=rotationalDrive('drive',ids,joints,gears,preferred,[],[],{deferLinkageJoints:true})
+ assert.ok(candidate.deferredJoints.length)
+ const motion=linkageDrive('drive',jointBodies(ids,joints),[],gears,candidate)
+ for(const angle of [-.35,-.15,0,.15,.35]){
+  const pose=motion.solve(angle)
+  assert.ok(pose)
+  assert.equal(pose.has('base'),false)
+  for(const id of ['a','b','c','d','e'])assert.ok(pose.has(id),id)
+ }
+ const jammed=[...joints,joint('a','base',[0,0,20],'ball')]
+ const blocked=rotationalDrive('drive',ids,jammed,gears,preferred,[],[],{deferLinkageJoints:true})
+ assert.ok(!linkageDrive('drive',jointBodies(ids,jammed),[],gears,blocked)?.solve(.15))
+})
+test('actual Arocs 20T and 12T bevel gear coordinates are compatible',async()=>{
+ const {portsFor,gearAt}=await import('../src/mechanics/catalog.js')
+ const {worldPort}=await import('../src/editor/placement.js')
+ const {evaluateGearMesh}=await import('../src/mechanics/gears.js')
+ const poses=[
+  ['large1','32198a',[62.49999,142.9202,341.05178],[.70613752,-.03701085,-.70613752,.03701085]],
+  ['small1','6589',[79.53643,170.9175,340.81196],[.39540876,-.58621581,.58621925,.39541109]],
+  ['large2','32198a',[17.50052,182.9427,-258.83235],[.69689362,.11974675,.69689362,.11974675]],
+  ['small2','6589',[.08136,182.9231,-231.49975],[.99539639,.09584372,.0000005,0]],
+  ['small3','6589',[.00076,187.4597,-286.20465],[-.0000005,-.08280837,.99656549,0]]
+ ]
+ const gears=poses.map(([id,design,position,rotation])=>{
+  const port=portsFor(design).find(p=>p.role==='gear'),{start,axis}=worldPort({position,rotation},port)
+  return gearAt(id,design,start.addScaledVector(axis,port.sections[0].length/2).toArray(),axis.toArray())
+ })
+ for(const [a,b] of [[0,1],[2,3],[2,4]]){
+  const mesh=evaluateGearMesh(gears[a],gears[b])
+  assert.equal(mesh.ok,true)
+  assert.equal(mesh.kind,'bevel')
+  assert.equal(mesh.ratio,20/12)
+ }
+ assert.equal(portsFor('32198b').find(p=>p.role==='gear').sections[0].teeth,20)
+ assert.equal(evaluateGearMesh(gears[0],{...gears[1],center:[1000,0,0]}).ok,false)
+})
