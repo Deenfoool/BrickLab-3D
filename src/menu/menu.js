@@ -14,7 +14,7 @@ import { createCommunityClient } from './community-client.js?v=community-options
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
 import { createCloudAccount } from './account.js?v=engineering-3'
 import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
-import { readPreference, writePreference, resetPreferences } from './preferences.js?v=full-settings'
+import { readPreference, writePreference, resetPreferences } from './preferences.js?v=gallery-1'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
@@ -717,7 +717,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=room-1')
+    const { mountEditor } = await import('../editor/editor.js?v=gallery-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
