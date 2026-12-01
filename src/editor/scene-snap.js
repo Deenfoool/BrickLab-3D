@@ -28,10 +28,14 @@ function* nearbyPairs(parts, margin, stableOrder = false) {
   })
   const axis=stableOrder?0:ranges.indexOf(Math.max(...ranges))
   entries.sort((a,b)=>a.box.min.getComponent(axis)-b.box.min.getComponent(axis))
+  let comparisons=0
   for (let i = 0; i < entries.length; i++) {
     const a = entries[i]
     for (let j = i + 1; j < entries.length && entries[j].box.min.getComponent(axis) <= a.box.max.getComponent(axis); j++) {
       const b = entries[j]
+      // Even an almost empty sweep can compare millions of non-overlapping
+      // boxes on the other axes. Emit a bounded checkpoint for that work too.
+      if(++comparisons%128===0)yield null
       if (a.box.intersectsBox(b.box)) yield [a.part, b.part]
     }
   }
@@ -170,9 +174,10 @@ function evidenceFor(proposal,assembly){
 }
 // The same generator powers both synchronous callers and the yielding UI path.
 function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed = new Set(), maxPairs=350000, maxRounds=64 } = {}) {
-  let tested=0,rounds=0,limited=false
+  let tested=0,rounds=0,limited=false,scans=0
   const checkpoint=()=>++tested<=maxPairs
-  const unchanged=()=>({parts,links,added:0,adjusted:0,limited:true})
+  const unchanged=()=>({parts,links,added:0,adjusted:0,limited:true,stats:{tested,rounds,scans}})
+  const scanAllowed=()=>++scans<=Math.max(1,Math.ceil(maxPairs*16/128))
   const known=new Set(links.map(connectionKey))
   const acceptNew=(shaft,male,socket,female)=>!known.has(connectionKey({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
   yield
@@ -189,7 +194,9 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
   // Retain existing gear meshes as well as saved connector and belt links.
   const gears = new Map(gearPoses(parts).map(gear => [gear.part, gear]))
   const meshPairs=[]
-  for(const [a,b] of nearbyPairs(parts.filter(part => gears.has(part.id)),1)){
+  for(const pair of nearbyPairs(parts.filter(part => gears.has(part.id)),1)){
+    if(!pair){if(!scanAllowed())return unchanged();yield;continue}
+    const [a,b]=pair
     if(!checkpoint())return unchanged()
     if(tested%128===0)yield
     if(evaluateGearMesh(gears.get(a.id),gears.get(b.id)).ok)meshPairs.push([a,b])
@@ -200,7 +207,9 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
   // original deterministic occupancy order. Precision must not silently
   // discard valid contacts in an already assembled mechanism.
   const baselineLinks=[]
-  for(const [a,b] of nearbyPairs(visible(),.015,true)){
+  for(const pair of nearbyPairs(visible(),.015,true)){
+    if(!pair){if(!scanAllowed())return unchanged();yield;continue}
+    const [a,b]=pair
     if(!checkpoint())return unchanged()
     if(tested%128===0)yield
     for(const link of connectAligned(assembly,[a],[b],{accept:acceptNew})){
@@ -240,7 +249,9 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
   for(const l of nextLinks)known.add(connectionKey(l))
 
   function* attachAligned(preserve=false) {
-    for (const [a, b] of nearbyPairs(visible(), .015,true)) {
+    for (const pair of nearbyPairs(visible(), .015,true)) {
+      if(!pair){if(!scanAllowed())return false;yield;continue}
+      const [a,b]=pair
       if(!checkpoint())return false
       if(tested%128===0)yield
       const accept = (shaft, male, socket, female) => {
@@ -272,7 +283,9 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
     if(rounds++>=maxRounds){limited=true;break}
     yield
     const choices = new Map()
-    for (const [a, b] of nearbyPairs(visible(), maxMove)) {
+    for (const pair of nearbyPairs(visible(), maxMove)) {
+      if(!pair){if(!scanAllowed())return unchanged();yield;continue}
+      const [a,b]=pair
       if(!checkpoint())return unchanged()
       if(tested%128===0)yield
       const bodyA = bodyOf(a.id), bodyB = bodyOf(b.id)
@@ -358,7 +371,7 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
       previous.belts.length!==checked.belts.length||previous.belts.some(b=>!beltIds.has(b.record.id)))
       return {parts,links,added:0,adjusted:0,conflict:true}
   }
-  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted,limited}
+  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted,limited,stats:{tested,rounds,scans}}
 }
 
 export function snapScene(parts,links,options={}){
