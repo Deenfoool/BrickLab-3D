@@ -551,3 +551,18 @@ test('kinematic terrain contact uses the scaled wheel footprint', () => {
   assert.equal(frame.scale, .55)
   assert.ok(frame.position.z + rig.origin.z > 350)
 })
+
+test('wheel contacts reflect asymmetric wheel centers and preserve forward direction',async()=>{
+ const {wheelContact,turnValue}=await import('../src/editor/vehicle-drive.js')
+ const wheel={center:new Vector3(12,0,0),port:{start:[0,0,0],axis:[1,0,0]}}
+ const part={id:'wheel',design:'test',position:[100,20,30],rotation:[0,0,0,1]}
+ const forward=new Vector3(0,0,1)
+ const normal=wheelContact(wheel,part,forward),mirrored=wheelContact(wheel,{...part,mirrored:true},forward)
+ assert.deepEqual(normal.position.toArray(),[112,20,30])
+ assert.deepEqual(mirrored.position.toArray(),[88,20,30])
+ assert.ok(normal.heading.dot(forward)>.99)
+ assert.ok(mirrored.heading.dot(forward)>.99)
+ assert.equal(turnValue({range:[-20,30],unit:'linear'},2),30)
+ assert.equal(turnValue({range:[-20,30],unit:'linear'},-2),-20)
+ assert.equal(turnValue({range:[-20,30],unit:'linear'},NaN),0)
+})
