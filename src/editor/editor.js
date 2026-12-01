@@ -676,6 +676,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     return collisionScene
   }
   function paintCollision(contact,motion){
+    if(!contact&&!collisionContact)return
     collisionContact=contact;collisionMotion=motion
     const status=el('collisionStatus')
     status.hidden=!collisionEnabled||!contact
@@ -763,9 +764,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
       el('applyHinge').disabled = limited.blocked||Math.abs(angle*Math.PI/180 - hinge.roll) < 1e-8
       if (audible) audio.advanceRotation(angle - previous, true)
     } else if (transmission?.ok) {
-      const limited=limitedRotation(transmission,previous,angle+wrappedAngle,Number(el('motionAxis').value))
+      const limited=limitedRotation(transmission,previous,collisionEnabled?angle+wrappedAngle:angle,Number(el('motionAxis').value))
       angle=limited.value
-      if(wrappedAngle&&transmission.periodic){const max=Number(el('angle').max);angle=((angle%max)+max)%max}
+      if(collisionEnabled&&wrappedAngle&&transmission.periodic){const max=Number(el('angle').max);angle=((angle%max)+max)%max}
       const value=transmission.unit==='linear'?limited.value:limited.value*Math.PI/180
       const poses=limited.poses
       if(collisionEnabled)paintCollision(limited.contact,transmission)
@@ -781,7 +782,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         scene.belts.travel(new Map(transmission.belts?.map(belt =>
           [belt.record.id, beltTravel(belt, transmission.spins, value)])))
         scene.select(selected)
-        if (audible && transmission.unit !== 'linear') audio.advanceRotation(limited.value-previous)
+        if (audible && transmission.unit !== 'linear') audio.advanceRotation(limited.value-previous+(collisionEnabled?0:wrappedAngle))
       }
     }
     if(!transmission?.actuators?.length)showActuatorState(null)
@@ -1147,6 +1148,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     el('collisionState').textContent=collisionEnabled?tr('Вкл','On'):tr('Выкл','Off')
     el('collisionStatus').hidden=!collisionEnabled||!collisionContact
     el('collisionLoad').hidden=!collisionEnabled
+    if(!collisionContact)el('collisionEstimate').textContent=tr('Нагрузка появится при механическом упоре.','Load estimate appears at a mechanical stop.')
     el('play').hidden = Boolean(hinge || (transmission?.actuators && transmission.unit==='linear') || (transmission?.solve && !transmission.playback))
     el('speedControl').hidden=el('play').hidden&&!runningMotor
     el('motionAxis').hidden = !transmission?.spherical
@@ -1908,6 +1910,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   for(const name of ['collisionTorque','collisionForce','collisionStiffness'])on(el(name),'input',()=>{if(collisionEnabled&&collisionContact)paintCollision(collisionContact,collisionMotion)})
   on(el('motionAxis'), 'change', () => {
     clearCollision()
+    updateHighlights()
     angle = 0
     lastPreview = 0
     audio.resetRotation()
@@ -1968,7 +1971,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
           rotation:new Quaternion().fromArray(p.rotation).slerp(new Quaternion().fromArray(target.rotation),t).toArray()}
       })
       const checked=limitMotion(collisionWorld(),solve,0,1,{maxStep:.05})
-      if(checked.blocked){paintCollision(checked.contact,transmission);return}
+      if(checked.blocked){paintCollision({...checked.contact,lduPerUnit:undefined},transmission);return}
     }
     const placed = state.parts.map(part => edits.get(part.id) ?? part)
     const shifted = [...edits.values()]
@@ -1989,7 +1992,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function finishSelectorDrag() {
-    if (transmission?.kind !== 'selector' || !angle || !selectorLinkage) return
+    if (transmission?.kind !== 'selector' || !angle || !selectorLinkage || (collisionEnabled&&collisionContact)) return
     const id = selectorLinkage.ring.id
     const preview = rotationPoses(state.parts, transmission, angle * Math.PI / 180)?.find(part => part.id === id)
     if (!preview) return
