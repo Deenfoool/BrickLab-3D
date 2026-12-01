@@ -265,7 +265,9 @@ export function previewActuatorMesh(group,part){
 }
 
 export async function loadStudioGeometryModel(content) {
-  const loader=await newLoader();loader.addDefaultMaterials();loader.smoothNormals=false
+  const fileMap=Object.create(null)
+  for(const match of content.matchAll(/^0 FILE (.+\.dat)$/gm))fileMap[match[1]]=match[1]
+  const loader=(await newLoader()).setFileMap(fileMap);loader.addDefaultMaterials();loader.smoothNormals=false
   const group=await new Promise((resolve,reject)=>loader.parse(content,resolve,reject))
   const model=extractModel(group)
   if(!model)throw Error('empty_studio_geometry')

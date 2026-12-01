@@ -63,7 +63,9 @@ let clipboard
 export async function mountEditor(root, { document, projectId, language, save, download, publish, signal, reportLoad, collaboration, onJoinCollaboration, projectActions, reportFunnel=()=>{} }) {
   await loadPartIndex()
   if (signal.aborted) return
-  const source = upgradeInlineEngineFan(promoteLegacyBelts(expandComponents(normalizeDocumentDesigns(document, parts), parts)))
+  const normalized=normalizeDocumentDesigns(document,parts)
+  // Studio exports may already contain the individual components of shortcuts.
+  const source = upgradeInlineEngineFan(promoteLegacyBelts(document.studioSource?.format==='BrickLink Studio'?normalized:expandComponents(normalized,parts)))
   let buildingSet = instructionState(source.buildingSet)
   const resolvedInventory = buildingSet ? enrichInventory(buildingSet.set.inventory, parts, { signal }) : null
   const pdf = buildingSet ? createInstructionPdfReader() : undefined

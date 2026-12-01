@@ -62,7 +62,7 @@ export function studioModelText(pack,id){
  const pending=[part.file],seen=new Set(),sections=[]
  while(pending.length){
   const name=pending.pop();if(seen.has(name))continue;seen.add(name)
-  sections.push('0 FILE '+name+'\n'+pack.files[name]+'\n')
+  sections.push('0 FILE '+name+'\n0 !LDRAW_ORG '+(name===part.file?'Part':'Subpart')+'\n'+pack.files[name]+'\n')
   pending.push(...pack.graph.get(name).refs)
  }
  return '0 FILE bricklab-studio-root.ldr\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 '+part.file+'\n'+sections.join('')

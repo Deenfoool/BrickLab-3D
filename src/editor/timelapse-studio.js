@@ -36,7 +36,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal}
  viewport.append(output);output.style.width='100%';output.style.height='100%';output.style.display='block'
  let renderer,observer,workbench,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
  const buckets=[],loose=[],templates=[],center=new THREE.Vector3(),extent=new THREE.Vector3(),bounds=new THREE.Box3()
- const matrix=new THREE.Matrix4(),point=new THREE.Vector3(),quat=new THREE.Quaternion(),scale=new THREE.Vector3(1,1,1),box=new THREE.Box3()
+ const matrix=new THREE.Matrix4(),composed=new THREE.Matrix4(),point=new THREE.Vector3(),quat=new THREE.Quaternion(),scale=new THREE.Vector3(1,1,1),box=new THREE.Box3()
  const byKey=new Map()
  function initMeshes(){
   for(const [index,p] of all.entries()){
@@ -65,7 +65,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal}
   bounds.getCenter(center);bounds.getSize(extent)
  }
  const floorGeometry=new THREE.PlaneGeometry(16000,16000),floorMaterial=new THREE.MeshStandardMaterial({color:0x303743,roughness:.85})
- const floor=new THREE.Mesh(floorGeometry,floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=bounds.min.y;world.add(floor)
+ const floor=new THREE.Mesh(floorGeometry,floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=0;world.add(floor)
  function changeBackground(){
   if(!renderer||closed)return
   if(workbench){world.remove(workbench.group);workbench.dispose();workbench=null}
@@ -98,7 +98,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal}
     if(entry.index>=f.started)break
     point.fromArray(entry.p.position);point.y+=lift*f.offset(entry.index)
     quat.fromArray(entry.p.rotation).normalize();scale.set(1,1,1);matrix.compose(point,quat,scale)
-    for(const {mesh,local} of bucket.meshes)mesh.setMatrixAt(count,matrix.clone().multiply(local))
+    for(const {mesh,local} of bucket.meshes)mesh.setMatrixAt(count,composed.multiplyMatrices(matrix,local))
     count++
    }
    for(const {mesh} of bucket.meshes){mesh.count=count;mesh.instanceMatrix.needsUpdate=true}
@@ -134,7 +134,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal}
  function lock(value){for(const node of controls.querySelectorAll('select,input'))node.disabled=value;play.disabled=value;record.disabled=value;cancel.hidden=!value}
  async function beginRecord(){
   if(recorder||closed)return
-  if(typeof MediaRecorder!=='function'||typeof output.captureStream!=='function')throw Error('MediaRecorder unsupported')
+  if(typeof MediaRecorder!=='function'||typeof MediaRecorder.isTypeSupported!=='function'||typeof output.captureStream!=='function')throw Error('MediaRecorder unsupported')
   stopPlayback();current=0;renderCurrent();chunks=[];cancelRecording=false
   const mime=['video/mp4;codecs=avc1.420034','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(x=>MediaRecorder.isTypeSupported(x))
   stream=output.captureStream(30)

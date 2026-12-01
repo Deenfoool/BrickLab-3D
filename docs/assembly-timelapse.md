@@ -1,0 +1,7 @@
+# Assembly Timelapse Studio (experimental)
+
+Open an editable local project, select Project → Builder Studio → Assembly timelapse. Default 60 seconds, 9:16, 1080 × 1920, target 30fps. The last eight seconds show the completed model. Preview or record directly in the browser, which must stay visible; export format depends on MediaRecorder support. Test recording and actual duration on a supported device before publishing. No server-side video rendering or upload. Large builds use instanced meshes; actual performance depends on GPU and geometry.
+
+Saved instruction steps have priority; otherwise the order of the stored parts is used. This is a presentation animation, not proof of correct instruction order, collision-free installation, or functional mechanics. Native geometry packs are restricted to local closed LDraw graphs and reserved studio- IDs; do not assume public previews or collaboration support. Imported author models are not bundled in the repository. Preserve attribution and obtain any required rights before public distribution.
+
+For Arocs 42043, the supplied Studio export had 2833 placements and no STEP commands. A separately provided .bricklab file preserves positions and source order, resolves two exact alternate IDs, and embeds geometry for eight unavailable designs (36 placements). No automatic connection inference is performed. Browser verification of the full scene and recording is required before release.

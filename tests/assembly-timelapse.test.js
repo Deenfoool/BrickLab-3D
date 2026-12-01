@@ -15,3 +15,5 @@ const pack=()=>({version:1,parts:{'studio-demo':{file:'a.dat',sourceDesign:'demo
 test('closed geometry pack emits an embedded model',()=>{const p=validateStudioGeometry(pack());assert.match(studioModelText(p,'studio-demo'),/0 FILE b.dat/)})
 test('reject external references and cycles',()=>{const p=pack();p.files['b.dat']='1 16 0 0 0 1 0 0 0 1 0 0 0 1 external.dat';assert.throws(()=>validateStudioGeometry(p));p.files['b.dat']='1 16 0 0 0 1 0 0 0 1 0 0 0 1 a.dat';assert.throws(()=>validateStudioGeometry(p))})
 test('reject invalid coordinates, excessive expansion, and arbitrary directives',()=>{const p=pack();p.files['b.dat']='3 16 Infinity 0 0 0 1 0 0 0 1';assert.throws(()=>validateStudioGeometry(p));p.files['b.dat']='0 !TEXMAP START PLANAR https://invalid.example/a\n3 16 0 0 0 10 0 0 0 10 0';assert.doesNotMatch(studioModelText(validateStudioGeometry(p),'studio-demo'),/TEXMAP/)})
+
+test('last part lands before the final hold',()=>{const f=replayFrame(51.99,60,2833);assert.equal(f.started,2833);assert.ok(f.offset(2832)<.01);assert.equal(replayFrame(52,60,2833).offset(2832),0)})
