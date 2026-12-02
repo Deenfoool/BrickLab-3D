@@ -10,6 +10,7 @@ import buggyParts from '../../catalog/dune-buggy-parts.json?v=rotation' with { t
 import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'json' }
 
 import { linearActuators, actuatorMounts } from './actuators.js'
+import { studioPorts } from './studio-profiles.js'
 
 export { technic }
 
@@ -79,6 +80,7 @@ const suspensionPorts = Object.fromEntries(shockFamilies.flatMap(({ group, rod, 
 ]))
 
 export function hasConnectors(design) {
+  if (studioPorts(design)?.length) return true
   // LDraw 62821.dat is the BrickLink/Rebrickable 62821b design.
   if (design === '62821b') return hasConnectors('62821')
   return Object.hasOwn(technic, design) || Object.hasOwn(turntables, design) ||
@@ -86,6 +88,8 @@ export function hasConnectors(design) {
 }
 
 export function portsFor(design) {
+  const local = studioPorts(design)
+  if (local) return local
   // Keep the imported design ID; use the canonical geometry and stable port IDs.
   if (design === '62821b') return portsFor('62821')
   if (Object.hasOwn(technic, design)) return technic[design]
