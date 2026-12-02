@@ -25,6 +25,7 @@ const {registerStudioProfiles}=await import('../src/mechanics/studio-profiles.js
 const {normalizeDocumentDesigns,loadPartIndex}=await import('../src/catalog/part-resolver.js')
 const {prepareVehicleConnections}=await import('../src/editor/vehicle-prepare.js')
 const {auditVehicle}=await import('../src/editor/vehicle-preflight.js')
+const {auditVehicleConflicts}=await import('../src/editor/vehicle-conflict-audit.js')
 await loadPartIndex()
 const doc=normalizeDocumentDesigns(parseProject(await readFile(input,'utf8')),catalog)
 if(doc.studioGeometry)await registerStudioProfiles(validateStudioGeometry(doc.studioGeometry),{needed:new Set(doc.parts.map(p=>p.design))})
@@ -41,7 +42,8 @@ report.wheelSeats=result.wheelSeats
 report.keyedSeats=result.keyedSeats
 report.ballSeats=result.ballSeats
 report.pistonSeats=result.pistonSeats
+report.connectionAudit=auditVehicleConflicts(result.parts,result.assembly,{designs:['6632']})
 report.recovery={added:result.added,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,unloaded}
 await writeFile(prefix+'.audit.json',JSON.stringify(report,null,2)+'\n',{flag:'wx'})
 await writeFile(prefix+'.bricklab',JSON.stringify({...doc,parts:result.parts,connections:result.links})+'\n',{flag:'wx'})
-console.log(JSON.stringify({parts:report.parts,links:report.links,added:result.added,wheels:report.wheels.length,axles:report.axles.map(a=>a.wheels.length),rolling:new Set(report.rolling.flatMap(g=>g.wheels)).size,steering:report.candidates.slice(0,5).map(c=>({id:c.id,design:c.design,wheels:c.wheels.length,axles:c.axles})),unmatched:report.unmatched.length,seatRepairs:{wheel:result.wheelSeats.repairs.length,keyed:result.keyedSeats.repairs.length,ball:result.ballSeats.repairs.length,ballSkipped:result.ballSeats.skipped,piston:result.pistonSeats.repairs.length,pistonSkipped:result.pistonSeats.skipped,skipped:result.keyedSeats.skipped},ballLinks:report.ballLinks.map(l=>({id:l.part,design:l.design,status:l.status,lengthErrorLdu:l.lengthErrorLdu})),solverErrors:report.solverErrors.length,unsupported:result.unsupported},null,2))
+console.log(JSON.stringify({parts:report.parts,links:report.links,added:result.added,wheels:report.wheels.length,axles:report.axles.map(a=>a.wheels.length),rolling:new Set(report.rolling.flatMap(g=>g.wheels)).size,steering:report.candidates.slice(0,5).map(c=>({id:c.id,design:c.design,wheels:c.wheels.length,axles:c.axles})),unmatched:report.unmatched.length,seatRepairs:{wheel:result.wheelSeats.repairs.length,keyed:result.keyedSeats.repairs.length,ball:result.ballSeats.repairs.length,ballSkipped:result.ballSeats.skipped,piston:result.pistonSeats.repairs.length,pistonSkipped:result.pistonSeats.skipped,skipped:result.keyedSeats.skipped},ballLinks:report.ballLinks.map(l=>({id:l.part,design:l.design,status:l.status,lengthErrorLdu:l.lengthErrorLdu})),solverErrors:report.solverErrors.length,connectionConflicts:report.connectionAudit.conflicts.length,isolated:report.connectionAudit.isolated.length,connectionAuditLimited:report.connectionAudit.limited,unsupported:result.unsupported},null,2))
