@@ -83,7 +83,7 @@ export function extractModel(group, preserveColors = false, preserveMaterials = 
 }
 
 function getPack(assetPath, pack, revision) {
-  const key = `${assetPath}/${pack}.json.gz?v=${revision}`
+  const key = `${assetPath}/${pack}.${assetPath==='technic-supplement'?'json':'json.gz'}?v=${revision}`
   let request = packCache.get(key)
   if (request) packCache.delete(key)
   else {

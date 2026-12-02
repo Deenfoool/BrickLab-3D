@@ -21,6 +21,7 @@ import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=stage2-differential-1'
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=studio-replay-1'
 import {validateStudioGeometry,studioModelText} from './studio-geometry.js?v=diagnostics-1'
+import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=stage2-differential-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
@@ -97,7 +98,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
   if(source.studioGeometry){
     const pack=validateStudioGeometry(source.studioGeometry)
     const needed=new Set(source.parts.map(part=>String(part?.design??'')))
-    const cleanup=()=>{for(const [id,value] of embeddedParts){if(parts[id]===value)delete parts[id];for(const g of models.get(id)?.meshes??[])g.dispose();models.delete(id)}}
+    const releaseProfiles=await registerStudioProfiles(pack,{needed})
+    if(signal.aborted){releaseProfiles();return}
+    const cleanup=()=>{releaseProfiles();for(const [id,value] of embeddedParts){if(parts[id]===value)delete parts[id];for(const g of models.get(id)?.meshes??[])g.dispose();models.delete(id)}}
     signal.addEventListener('abort',cleanup,{once:true})
     for(const [id,spec] of Object.entries(pack.parts)){
       if(!needed.has(id)||signal.aborted)continue

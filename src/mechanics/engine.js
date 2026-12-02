@@ -3,6 +3,7 @@ import { portsFor } from './catalog.js?v=belt-drive'
 import { assignPose, turnPose } from './linkage.js'
 import { rotationalDrive } from './rotation.js?v=stage2-crown-2'
 import { worldPort } from '../editor/placement.js?v=belt-drive'
+import { camFollowerDrive } from './cam-followers.js'
 
 const vector = value => new Vector3().fromArray(value)
 const center = part => vector(part.position)
@@ -274,6 +275,8 @@ function rodLift(rod, sections, pose, axis, up) {
 }
 
 export function engineDrive(selected, parts, graph, gears, joints, belts,{input,preferred,couplings=[]}={}) {
+  const follower = camFollowerDrive(selected,parts,graph,gears,joints,belts,{input,preferred,couplings})
+  if(follower)return follower
   for (const engine of sliderCranks(graph, parts)) {
     const { crank, base, main, cylinders } = engine
     const axis = main.axis

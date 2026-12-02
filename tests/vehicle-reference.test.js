@@ -331,11 +331,14 @@ test('conflicting wheel repairs are skipped without losing tyre links or moving 
  assert.equal(result.skipped.filter(r=>r.reason==='competing_wheel_seat').length,2)
 })
 
-test('62821 differential requires real side gears, two supported shafts and one satellite',async()=>{
+for (const design of ['62821','62821b']) test(`${design} differential requires real side gears, two supported shafts and one satellite`,async()=>{
  const {recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
  const {createAssembly,connectAligned,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
  const part=(id,design,position,rotation=[0,0,0,1])=>({id,design,position,rotation})
- const housing=part('housing','62821',[0,0,0])
+ const {portsFor,hasConnectors}=await import('../src/mechanics/catalog.js')
+ assert.ok(hasConnectors(design))
+ assert.deepEqual(portsFor(design),portsFor('62821'))
+ const housing=part('housing',design,[0,0,0])
  const sideA=part('side-a','6589',[0,0,-17])
  const sideB=part('side-b','6589',[0,0,17],[0,1,0,0])
  const planet=part('satellite','6589',[0,-17,0],[-Math.SQRT1_2,0,0,Math.SQRT1_2])
@@ -347,6 +350,7 @@ test('62821 differential requires real side gears, two supported shafts and one 
  const units=recognizeDifferentials(parts,assembly.connections)
  assert.equal(units.length,1)
  assert.equal(units[0].status,'recognized',JSON.stringify(units[0]))
+ assert.equal(units[0].design,design)
  assert.equal(units[0].left.shaft,a.id)
  assert.equal(units[0].right.shaft,b.id)
  const plan=rotationMotion(housing.id,parts,assembly)
@@ -453,4 +457,62 @@ test('validated slider crank can follow an external shaft rather than forcing a 
  assert.equal(motion.engineCrank,'crank')
  assert.equal(motion.spins.get('crank').ratio,-1)
  assert.ok(motion.solve(Math.PI).get('piston').translation.distanceTo(new Vector3(0,20,0))<1e-7)
+})
+
+test('thin 6632 beam reports the exact occupied seat without changing saved links or geometry',async()=>{
+ const {portsFor}=await import('../src/mechanics/catalog.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const {auditVehicleConflicts}=await import('../src/editor/vehicle-conflict-audit.js')
+ const beam={id:'beam',design:'6632',position:[0,0,0],rotation:[0,0,0,1]}
+ const rotation=[0,0,Math.SQRT1_2,Math.SQRT1_2]
+ const axle={id:'mounted',design:'3705',position:[0,0,0],rotation}
+ const extra={...axle,id:'competing'}
+ const parts=[beam,axle,extra],before=JSON.stringify(parts)
+ const ports=portsFor('6632')
+ assert.deepEqual(ports.map(p=>[p.role,p.start]),[
+  ['key',[0,-5,0]],['key',[0,-5,40]],['bearing',[0,-5,20]]])
+ const assembly=createAssembly(parts,[])
+ const added=connectAligned(assembly,[axle],[beam])
+ assert.equal(added.length,1)
+ const baseline=JSON.stringify(assembly.connections)
+ const report=auditVehicleConflicts(parts,assembly,{designs:['6632']})
+ assert.equal(report.limited,false)
+ assert.deepEqual(report.isolated.map(p=>p.id),['competing'])
+ assert.equal(report.conflicts.length,1)
+ const [conflict]=report.conflicts
+ assert.equal(conflict.reason,'socket-occupied')
+ assert.equal(conflict.shaft.part,'competing')
+ assert.equal(conflict.socket.part,'beam')
+ assert.equal(conflict.blockers[0].shaft.part,'mounted')
+ assert.equal(conflict.blockers[0].overlapLdu,10)
+ assert.equal(JSON.stringify(assembly.connections),baseline)
+ assert.equal(JSON.stringify(parts),before)
+})
+
+test('thin beam restores two independent seats with a tiny axial correction, not a wider tolerance',async()=>{
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const {alignImportedThinBeamSeats}=await import('../src/editor/vehicle-thin-beam-seats.js')
+ const p=(id,design,position,rotation)=>({id,design,position,rotation})
+ const q=[.5,-.5,-.5,.5],shaftQ=[Math.SQRT1_2,0,-Math.SQRT1_2,0]
+ const a=p('a','32073',[0,0,30],shaftQ),b=p('b','32073',[-40,0,30],shaftQ)
+ const first=p('first','6632',[0,0,25],q),second=p('second','6632',[0,0,34.98003],q)
+ const parts=[a,b,first,second],before=JSON.stringify(parts)
+ const baseline=createAssembly(parts,[]),links=connectAligned(baseline,[a,b],[first])
+ assert.equal(links.length,2)
+ assert.equal(connectAligned(baseline,[a,b],[second]).length,0)
+ const result=await alignImportedThinBeamSeats(parts,links,{yieldTask:async()=>{}})
+ assert.equal(result.repairs.length,1,JSON.stringify(result))
+ assert.equal(result.links.length,4)
+ assert.ok(Math.abs(result.parts[3].position[2]-35)<1e-8)
+ assert.equal(JSON.stringify(parts),before)
+ assert.equal(createAssembly(result.parts,result.links).connections.length,4)
+ const again=await alignImportedThinBeamSeats(result.parts,result.links,{yieldTask:async()=>{}})
+ assert.equal(again.repairs.length,0)
+ const locked=await alignImportedThinBeamSeats(parts,links,{fixed:new Set(['second']),yieldTask:async()=>{}})
+ assert.equal(locked.repairs.length,0)
+ const one=await alignImportedThinBeamSeats([a,first,second],links.filter(l=>l.shaft.part==='a'),{yieldTask:async()=>{}})
+ assert.equal(one.repairs.length,0)
+ const far={...second,position:[0,0,34.8]}
+ const large=await alignImportedThinBeamSeats([a,b,first,far],links,{yieldTask:async()=>{}})
+ assert.equal(large.repairs.length,0)
 })

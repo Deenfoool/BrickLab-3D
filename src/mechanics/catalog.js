@@ -10,6 +10,8 @@ import buggyParts from '../../catalog/dune-buggy-parts.json?v=rotation' with { t
 import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'json' }
 
 import { linearActuators, actuatorMounts } from './actuators.js'
+import { studioPorts } from './studio-profiles.js'
+import { supplementalPorts,nativeBeamAxle } from './technic-supplement.js'
 
 export { technic }
 
@@ -79,11 +81,19 @@ const suspensionPorts = Object.fromEntries(shockFamilies.flatMap(({ group, rod, 
 ]))
 
 export function hasConnectors(design) {
+  if (studioPorts(design)?.length || Object.hasOwn(supplementalPorts,design)) return true
+  // LDraw 62821.dat is the BrickLink/Rebrickable 62821b design.
+  if (design === '62821b') return hasConnectors('62821')
   return Object.hasOwn(technic, design) || Object.hasOwn(turntables, design) ||
     Boolean(catalogFor(design) || support[design]?.ports?.length || suspensionPorts[design])
 }
 
 export function portsFor(design) {
+  const local = studioPorts(design)
+  if (local) return local
+  if (Object.hasOwn(supplementalPorts,design)) return supplementalPorts[design]
+  // Keep the imported design ID; use the canonical geometry and stable port IDs.
+  if (design === '62821b') return portsFor('62821')
   if (Object.hasOwn(technic, design)) return technic[design]
   if (!imported.has(design)) {
     // BrickLab's 88738 body uses the same hole datums and pitch circle as 18938.
@@ -91,11 +101,28 @@ export function portsFor(design) {
     const catalog = catalogFor(profileDesign)
     const base = catalog?.parts[profileDesign].map(([key, type, point]) => ({
       id: `shadow-${key}`, ...catalog.definitions[type], ...catalog.locations[point],
-      ...(catalog.definitions[type].role === 'rim-seat' && { mates: profiles.rimMates[design] }),
+      ...(catalog.definitions[type].role === 'rim-seat' && { mates: design==='56904'?{...profiles.rimMates[design],30699:[-2,1]}:profiles.rimMates[design] }),
       ...(catalog.definitions[type].role === 'tyre-seat' && { design }),
       ...(suspensionPorts[design] && /:(?:fake-)?spring-[01]$/.test(catalog.definitions[type].group ?? '') && { legacy: true }),
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
+    if (design==='7244') supported.push(nativeBeamAxle())
+    // Verified against 6141.dat, 3062bs01.dat and 2819.dat.
+    if(design==='6141'&&!supported.some(port=>port.role==='stud'))supported.push({
+      id:'6141-top-stud',role:'stud',gender:'M',openings:['end'],start:[0,0,0],axis:[0,-1,0],
+      sections:[{shape:'R',radius:6,length:4}]})
+    if(design==='3062b'&&!supported.some(port=>port.role==='anti-stud'))supported.push({
+      id:'3062b-bottom-seat',role:'anti-stud',gender:'F',openings:['end'],start:[0,20,0],axis:[0,1,0],
+      sections:[{shape:'R',radius:6,length:4}]})
+    if(design==='2819'&&!supported.some(port=>port.role==='blind-key'||port.role==='key'))supported.push({
+      id:'2819-steering-axle',role:'blind-key',gender:'F',openings:['end'],start:[0,4,0],axis:[0,1,0],reference:[1,0,0],
+      sections:[{shape:'A',radius:6,length:12},{shape:'R',radius:6,length:3}]})
+    if(design==='32199')for(const port of supported){
+      port.flexible=true
+      if(port.role==='axle')port.flexTipRanges=[[0,20],[200,220]]
+    }
+    if(design==='62821')for(const port of supported)if(port.role==='rod'&&port.gender==='M')port.satelliteSupport=true
+    if(design==='6589')for(const port of supported)if(port.role==='key'&&port.gender==='F')port.satelliteBore=true
     if (linearActuators[design]) {
       const input=supported.find(port=>port.id===linearActuators[design].inputPort)
       if(input)input.actuatorInput=true

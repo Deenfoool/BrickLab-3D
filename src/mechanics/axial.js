@@ -3,6 +3,10 @@
 const EPSILON = 1e-6
 const RADIUS_TOLERANCE = 0.05
 const MIN_ENGAGEMENT = 1
+// Studio's rounded transforms can place a collar a few thousandths of an
+// LDU past an exact section boundary. Only validate such existing seats at
+// a nearby, independently valid nominal breakpoint. Never relax insertion.
+const SEATED_BOUNDARY_TOLERANCE = .005
 
 const MOTION = {
   'axle:bearing': { rotation: 'continuous', translation: true },
@@ -44,6 +48,12 @@ export function connectionMode(male, female) {
     return mate && { rotation: 'locked', rimSeat: mate }
   }
   const family = `${male.role}:${female.role}`
+  if(family==='axle:rod-bore'&&male.flexible&&male.flexTipRanges&&female.sections.every(s=>s.shape==='R'&&s.radius===4))return {rotation:'continuous',translation:true}
+  if(family==='rod:key'&&male.satelliteSupport&&female.satelliteBore)return {rotation:'continuous',satelliteSupport:true}
+  if (family === 'cam-follower:bearing' && male.follower && female.openings?.length===2 &&
+      female.sections.length===3 && female.sections.every((s,i)=>s.shape==='R'&&s.radius===[8,6,8][i]&&s.length===[2,16,2][i])) {
+    return { rotation:'cam-slider', followerGuide:true }
+  }
   if (female.actuatorInput && ['axle','axle-pin','friction-axle-pin'].includes(male.role)) return { rotation:'continuous', translation:male.role==='axle', inputScrew:true }
   if (male.group && male.group === female.group) {
     if (family === 'torque-clutch-inner:torque-clutch-outer') {
@@ -250,11 +260,54 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
     return { ok: false, reason: 'stroke-limit' }
   }
 
-  const fit = fitAt(male, female, offset, direction)
+  if (mode.followerGuide) {
+    // Recognize a previously assembled loose follower only. The physical
+    // head and fork cannot be pushed through this bore by rigid insertion.
+    if (!seated) return {ok:false,reason:'follower-seat-only'}
+    const end=offset+direction*portLength(male)
+    const lo=Math.max(0,Math.min(offset,end)),hi=Math.min(portLength(female),Math.max(offset,end))
+    if(hi-lo<10-EPSILON)return {ok:false,reason:'insufficient-guide-engagement'}
+    const shaft=[(lo-offset)*direction,(hi-offset)*direction].sort((a,b)=>a-b)
+    return {ok:true,occupancy:{shaft,socket:[0,portLength(female)]},
+      motion:{rotation:'cam-slider',friction:false,detents:[],travel:[0,0]},
+      placement:{offset,direction,side,roll,keyStep:null}}
+  }
+  let fit = fitAt(male, female, offset, direction)
+  const events = breakpoints(male, female, direction)
+  let fitOffset = offset
+  if (seated && !mode.seat && !mode.tube && !mode.clutch && !mode.axialRange &&
+      mode.rotation !== 'detented' && ['profile-interference','closed-end'].includes(fit.reason)) {
+    const near = events.filter(point => Math.abs(point - offset) <= SEATED_BOUNDARY_TOLERANCE)
+      .sort((a,b) => Math.abs(a-offset) - Math.abs(b-offset))
+    for (const point of near) {
+      const nominal = fitAt(male, female, point, direction)
+      if (nominal.reason || nominal.engagement + EPSILON < MIN_ENGAGEMENT) continue
+      fit = nominal
+      fitOffset = point
+      break
+    }
+  }
+  // A verified soft axle's skinny round end fits the central opening of a
+  // cross bore or is guided loosely in a round hole. It is not a torque joint.
+  // The carrier's molded satellite pin similarly runs in the bevel bore.
+  // Both cases require a real seated interval and preserve normal interference.
+  if(seated&&!fit.reason&&fit.engagement+EPSILON<MIN_ENGAGEMENT&&
+     (mode.satelliteSupport||male.flexible&&male.flexTipRanges&&['key','bearing'].includes(female.role))){
+    const ranges=mode.satelliteSupport?[[0,portLength(male)]]:male.flexTipRanges
+    const cores=profile(female).filter(s=>s.radius===6&&['A','R'].includes(s.shape))
+    const engagement=ranges.reduce((n,[a,b])=>{
+      const interval=[offset+direction*a,offset+direction*b].sort((x,y)=>x-y)
+      return n+cores.reduce((m,s)=>m+Math.max(0,overlap(interval,s.interval)),0)
+    },0)
+    if(engagement>=(mode.satelliteSupport?4:8)-EPSILON){
+      // Canonicalize signed zero without rounding any nonzero coordinate.
+      const shaft=fit.interval.map(p=>{const x=(p-offset)*direction;return x===0?0:x}).sort((a,b)=>a-b)
+      return {ok:true,occupancy:{shaft,socket:fit.interval},motion:{rotation:mode.satelliteSupport?'continuous':'flexible',friction:false,detents:[],travel:[0,0]},placement:{offset,direction,side,roll,keyStep:null}}
+    }
+  }
   if (fit.reason || fit.engagement + EPSILON < MIN_ENGAGEMENT) {
     return { ok: false, reason: fit.reason ?? 'insufficient-engagement' }
   }
-  const events = breakpoints(male, female, direction)
   const pathBlocked = !seated && sweep(male, female, offset, direction, side, events)
   if (pathBlocked) return { ok: false, reason: pathBlocked }
 
@@ -263,7 +316,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
   const keyStep = mode.inputScrew || (!(mode.clutch && seated) && !mode.tube && ['locked', 'fixed'].includes(mode.rotation)) ? Math.PI / 2 : null
   const snappedRoll = detents.length ? nearestDetent(detents, roll)
     : keyStep === null ? roll : Math.round(roll / keyStep) * keyStep
-  const [low, high] = fit.interval.map(point => (point - offset) * direction).sort((a, b) => a - b)
+  const [low, high] = fit.interval.map(point => (point - fitOffset) * direction).sort((a, b) => a - b)
   return {
     ok: true,
     occupancy: { shaft: [low, high], socket: fit.interval },
@@ -272,7 +325,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
       friction: mode.friction ?? false,
       detents,
       travel: mode.axialRange ? mode.axialRange.map(limit => limit - shift) : mode.translation
-        ? [-1, 1].map(sign => travelLimit(male, female, offset, direction, events, sign) - offset)
+        ? [-1, 1].map(sign => travelLimit(male, female, fitOffset, direction, events, sign) - fitOffset)
         : [0, 0],
     },
     placement: { offset, direction, side, roll: snappedRoll, keyStep, ...(detents.length ? { detents } : {}) },

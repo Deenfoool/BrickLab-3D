@@ -9,7 +9,9 @@ const line=(part,port)=>worldPort(part,port)
 const axisProfile={start:[0,0,0],axis:[0,0,1]}
 // The LDraw 62821 has a longitudinal axle line and a single transverse
 // molded satellite support. Do not treat newer sealed carriers as this part.
-const carrierDesigns=new Set(['62821'])
+const carrierDesigns=new Set(['62821','62821b'])
+export const differentialAxisFor=design=>carrierDesigns.has(design)?axisProfile:
+ portsFor(design).find(p=>p.crown&&p.carrierAxis)?.carrierAxis
 const bevelDesigns=new Set(['6589'])
 const internal=(part)=>{
  const port=portsFor(part.design).find(p=>p.role==='gear'&&p.bevelFace)
@@ -27,8 +29,8 @@ export function recognizeDifferentials(parts,connections){
  }
  const gears=parts.filter(p=>bevelDesigns.has(p.design)).map(internal).filter(Boolean)
  const reports=[]
- for(const carrier of parts.filter(p=>carrierDesigns.has(p.design))){
-  const {start:origin,axis}=line(carrier,axisProfile)
+ for(const carrier of parts.filter(p=>differentialAxisFor(p.design))){
+  const {start:origin,axis}=line(carrier,differentialAxisFor(carrier.design))
   const pin=portsFor(carrier.design).find(p=>p.role==='rod'&&p.gender==='M')
   const support=pin&&line(carrier,pin)
   const report={carrier:carrier.id,design:carrier.design,axis:axis.toArray(),center:origin.toArray(),status:'incomplete',reason:null}
