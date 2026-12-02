@@ -68,7 +68,8 @@ export const flexibleAxleProfiles=Object.freeze({
 });
 for(const p of Object.values(flexibleAxleProfiles)){if(p.ends)Object.freeze(p.ends);if(p.central)Object.freeze(p.central);Object.freeze(p)}
 export function flexibleAxleProfile(design,bounds){
- const p=flexibleAxleProfiles[design];if(!p)return null;
+ if(typeof design!=='string'||!Object.hasOwn(flexibleAxleProfiles,design))return null;
+ const p=flexibleAxleProfiles[design];
  if(!p.central)return {...p,ends:[...p.ends],centerLength:p.length-p.ends[0]-p.ends[1],origin:-p.length/2};
  // 72892 has different terminal assemblies. Resolve their extents from
  // the loaded straight LDraw model, not its nominal 26L description.
