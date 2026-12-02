@@ -91,5 +91,33 @@ SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true)
 DO $$ BEGIN
  IF bricklab.timelapse_studio_role()<>'none' THEN RAISE EXCEPTION 'revoked studio access retained'; END IF;
 END $$;
+-- Control Center: guest isolation, administrator authorization and delayed deletion.
+SELECT set_config('bricklab.user_id','',true);
+DO $$ DECLARE ticket uuid; BEGIN
+ IF bricklab.support_control('admin_list',repeat('a',64),'{}') IS NOT NULL THEN RAISE EXCEPTION 'guest got support admin access'; END IF;
+ IF has_table_privilege(current_user,'bricklab.support_messages','SELECT') THEN RAISE EXCEPTION 'support messages directly readable'; END IF;
+ ticket:=(bricklab.support_control('create',repeat('a',64),'{"category":"editor","language":"ru","body":"Как сохранить сборку?"}')->>'id')::uuid;
+ IF ticket IS NULL THEN RAISE EXCEPTION 'guest support creation failed'; END IF;
+ IF bricklab.support_control('thread',repeat('b',64),jsonb_build_object('id',ticket)) IS NOT NULL THEN RAISE EXCEPTION 'guest support leaked'; END IF;
+ IF jsonb_array_length(bricklab.support_control('thread',repeat('a',64),jsonb_build_object('id',ticket))->'messages')<>2 THEN RAISE EXCEPTION 'knowledge answer missing'; END IF;
+ PERFORM set_config('bricklab.test_ticket',ticket::text,true);
+END $$;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
+DO $$ BEGIN
+ IF bricklab.control_user('detail',current_setting('bricklab.test_admin')::uuid,'{}') IS NOT NULL THEN RAISE EXCEPTION 'user got CRM data'; END IF;
+ IF bricklab.support_control('thread',repeat('a',64),jsonb_build_object('id',current_setting('bricklab.test_ticket'))) IS NOT NULL THEN RAISE EXCEPTION 'registered account got guest conversation'; END IF;
+END $$;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_admin'),true);
+DO $$ DECLARE ticket uuid:=current_setting('bricklab.test_ticket')::uuid; target uuid:=current_setting('bricklab.test_user')::uuid; BEGIN
+ IF bricklab.support_control('admin_reply','',jsonb_build_object('id',ticket,'body','Operator reply','requestId','123'))->>'ok'<>'true' THEN RAISE EXCEPTION 'operator reply failed'; END IF;
+ PERFORM bricklab.support_control('admin_reply','',jsonb_build_object('id',ticket,'body','Operator reply','requestId','123'));
+ IF jsonb_array_length(bricklab.support_control('admin_thread','',jsonb_build_object('id',ticket))->'messages')<>3 THEN RAISE EXCEPTION 'duplicate Telegram reply'; END IF;
+ IF bricklab.control_user('schedule_delete',current_setting('bricklab.test_admin')::uuid,'{"reason":"test"}') IS NOT NULL THEN RAISE EXCEPTION 'admin deletion allowed'; END IF;
+ IF bricklab.control_user('schedule_delete',target,'{"reason":"test"}')->>'ok'<>'true' THEN RAISE EXCEPTION 'schedule deletion failed'; END IF;
+ IF bricklab.admin_account_action(target,'unblock') THEN RAISE EXCEPTION 'deletion bypassed'; END IF;
+ IF bricklab.control_user('finalize_delete',target,'{"reason":"test"}') IS NOT NULL THEN RAISE EXCEPTION 'premature final deletion'; END IF;
+ IF bricklab.control_user('restore',target,'{"reason":"test"}')->>'ok'<>'true' THEN RAISE EXCEPTION 'restore failed'; END IF;
+ IF EXISTS(SELECT 1 FROM bricklab.users WHERE id=target AND blocked_at IS NOT NULL) THEN RAISE EXCEPTION 'restore did not unblock'; END IF;
+END $$;
 ROLLBACK;
 \echo Account security DB assertions passed; all fixtures rolled back.

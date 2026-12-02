@@ -58,9 +58,9 @@ export function createControlCenterHandler({store,origin,presence=createPresence
     const a=d.action
     if(a==='presence'){result={...presence.snapshot(),history:presence.history()}}
     else if(a==='presence_users'){if(!Array.isArray(d.ids)||d.ids.length>100||d.ids.some(x=>!uuid.test(x))){reply(res,400,{error:'invalid_input'});return true}result={ids:presence.users(d.ids)}}
-    else if(['detail','note','schedule_delete','restore','temporary_block'].includes(a)){
-     if(!uuid.test(d.userId||'')||a==='note'&&!text(d.body,1000)||['schedule_delete','restore','temporary_block'].includes(a)&&!text(d.reason,500)||a==='temporary_block'&&![1,3,7,30].includes(d.days)){reply(res,400,{error:'invalid_input'});return true}
-     result=await store.controlUser(uid,a,d.userId,d)
+    else if(['detail','note','schedule_delete','restore','finalize_delete','temporary_block'].includes(a)){
+     if(!uuid.test(d.userId||'')||a==='note'&&!text(d.body,1000)||['schedule_delete','restore','finalize_delete','temporary_block'].includes(a)&&!text(d.reason,500)||a==='temporary_block'&&![1,3,7,30].includes(d.days)){reply(res,400,{error:'invalid_input'});return true}
+     result=await store.controlUser(uid,a,d.userId,d);if(result?.ok===false){reply(res,409,result);return true}
     }else if(a==='publish'){
      if(!text(d.body,2000)||!['all','verified'].includes(d.audience)){reply(res,400,{error:'invalid_input'});return true}
      result=await store.controlAnnouncement(uid,a,d)

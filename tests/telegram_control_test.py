@@ -35,6 +35,16 @@ class Control(unittest.TestCase):
         m["chat"]["id"]=conf["chat_id"];m["invite_link"]["invite_link"]="https://t.me/+other12345"
         self.assertIsNone(control.invite_group_source(event,conf,99))
 
+    def test_support_owner_only(self):
+        cid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        with patch.object(control,"signed_hub",return_value={"ok":True}) as bridge:
+            m=msg(43,"private",43);m["text"]="/reply "+cid+" test"
+            control.handle({"message":m},42,lambda *a:None)
+            bridge.assert_not_called()
+            m=msg();m["text"]="/reply "+cid+" test"
+            control.handle({"message":m},42,lambda *a:None)
+            bridge.assert_called_once_with(42,"support-owner",{"action":"admin_reply","id":cid,"body":"test","requestId":"1"})
+
     def test_owner_only(self):
         for m in (msg(43), msg(42, "group"), msg(42, chat=43)):
             calls = []

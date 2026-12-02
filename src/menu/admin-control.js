@@ -60,8 +60,8 @@ export function openControlUser({user,lang,signal,fetcher,onChanged}){
  const close=btn(t('Закрыть','Close'),()=>dialog.close(),'x');dialog.append(el('h2',null,user.displayName),el('p','account-muted',user.email),status,content,close)
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});signal.addEventListener('abort',()=>{if(dialog.open)dialog.close()},{once:true});document.body.append(dialog);dialog.showModal()
  let busy=false
- const fail=()=>{status.textContent=t('Действие не выполнено.','Action failed.')}
- async function perform(data,refresh=true){if(busy)return;busy=true;try{await call(data);status.textContent=t('Сохранено.','Saved.');if(refresh)await load();onChanged?.()}catch{fail()}finally{busy=false}}
+ const fail=e=>{status.textContent=e?.message==='retention_review_required'?t('Есть финансовые, конкурсные или совместные данные. Требуется отдельная проверка хранения.','Financial, contest or shared records require separate retention review.'):t('Действие не выполнено.','Action failed.')}
+ async function perform(data,refresh=true){if(busy)return;busy=true;try{await call(data);status.textContent=t('Сохранено.','Saved.');if(data.action==='finalize_delete'){dialog.close();onChanged?.();return}if(refresh)await load();onChanged?.()}catch(e){fail(e)}finally{busy=false}}
  async function load(){
   try{
    const d=await call({action:'detail'});if(!dialog.open)return
@@ -74,6 +74,7 @@ export function openControlUser({user,lang,signal,fetcher,onChanged}){
     const reason=el('textarea');reason.placeholder=t('Причина действия','Reason');reason.setAttribute('aria-label',reason.placeholder);reason.maxLength=500;content.append(reason)
     if(d.deletion){
      content.append(el('p','cc-error',t('Удаление запрошено. Проверка не ранее ','Deletion requested. Review after ')+new Date(d.deletion.reviewAfter).toLocaleDateString(lang)),btn(t('Отменить удаление','Restore account'),()=>{if(reason.value.trim()&&confirm(t('Восстановить прежнее состояние аккаунта?','Restore previous account state?')))void perform({action:'restore',reason:reason.value.trim()})},'check'))
+     if(Date.parse(d.deletion.reviewAfter)<=Date.now())content.append(btn(t('Удалить окончательно','Permanently delete'),()=>{if(!reason.value.trim()){fail();return}if(prompt(t('Введи DELETE FOREVER для необратимого удаления. Проверка финансовых и совместных данных обязательна.','Type DELETE FOREVER to permanently delete. Financial and shared data checks are mandatory.'))==='DELETE FOREVER')void perform({action:'finalize_delete',reason:reason.value.trim()},false)},'trash','workspace-action cc-danger'))
     }else{
      if(!d.blockedAt){const days=el('select');days.setAttribute('aria-label',t('Дни блокировки','Block duration'));for(const n of [1,3,7,30]){const o=el('option',null,n+' '+t('дн.','days'));o.value=n;days.append(o)}content.append(days,btn(t('Временная блокировка','Temporary block'),()=>{if(reason.value.trim()&&confirm(t('Завершить сеансы и заблокировать аккаунт?','Revoke sessions and block account?')))void perform({action:'temporary_block',days:Number(days.value),reason:reason.value.trim()})},'clock'))}
      if(d.temporaryUntil)content.append(el('p',null,t('Блокировка до ','Blocked until ')+new Date(d.temporaryUntil).toLocaleString(lang)))

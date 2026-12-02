@@ -12,8 +12,8 @@ export function controlIcon(kind){
 export function controlButton(label,fn,kind,cls='workspace-action'){const b=controlEl('button',cls);b.type='button';if(kind)b.append(controlIcon(kind));b.append(controlEl('span',null,label));b.onclick=fn;return b}
 export async function controlRequest(route,data,signal,fetcher=globalThis.fetch){
  const r=await fetcher('/api/control/'+route,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(data)})
- if(!r.ok)throw Error('control_request_failed')
- return r.json()
+ const d=await r.json();if(!r.ok)throw Error(d.error??'control_request_failed')
+ return d
 }
 export function controlMessageList(messages,lang){
  const list=controlEl('div','cc-messages')
@@ -81,14 +81,14 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
   if(!body)return;const version=serial,was=activeId;activeId=id
   try{const d=await request({action:'thread',id});if(version!==serial||!body||activeId!==id)return
    const previous=body.querySelector('textarea')?.value??'',existing=body.querySelector('.cc-messages'),bottom=existing?existing.scrollHeight-existing.scrollTop-existing.clientHeight<45:true
-   if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage());existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;if(body.dataset.status===d.status)return}
+   if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage());existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices();if(body.dataset.status===d.status)return}
    const list=controlMessageList(d.messages,getLanguage());body.dataset.status=d.status;body.replaceChildren(controlButton(tr('Все обращения','All conversations'),renderList,'arrow'),controlEl('h3',null,'#'+d.number),list)
    if(d.status==='resolved'){body.append(controlEl('p',null,tr('Обращение решено','Resolved')));if(!d.rating){const stars=controlEl('div','cc-stars');for(let n=1;n<=5;n++)stars.append(controlButton(String(n),async()=>{try{await request({action:'rating',id,rating:n});await thread(id)}catch{error()}},'star'));body.append(stars)}}
    else{const area=controlEl('textarea');area.maxLength=2000;area.value=previous;area.placeholder=tr('Сообщение…','Message…');area.setAttribute('aria-label',area.placeholder);const send=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;send.disabled=true;try{await request({action:'send',id,body:area.value.trim()});area.value='';await thread(id)}catch{error()}finally{busy=false;send.disabled=false}},'send','workspace-action primary');body.append(area,send)}
    list.scrollTop=list.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices()
   }catch{if(!background)error()}
  }
- async function notice(n){if(n.kind==='support')return open(n.id);await open();if(n.kind==='announcement'&&owner!=='guest'){try{await controlRequest('announcements',{action:'read',id:n.id});await refresh();if(body&&!activeId)renderList()}catch{error()}}}
+ async function notice(n){if(n.kind==='support')return open(n.id);await open();if(panel&&activeId)renderList();if(n.kind==='announcement'&&owner!=='guest'){try{await controlRequest('announcements',{action:'read',id:n.id});await refresh();if(body&&!activeId)renderList()}catch{error()}}}
  let beating=false;const tick=async()=>{if(beating)return;beating=true;try{await beat()}finally{beating=false}}
  setInterval(tick,30000);setInterval(()=>{if(panel)void refresh()},5000)
  window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);window.addEventListener('hashchange',tick)

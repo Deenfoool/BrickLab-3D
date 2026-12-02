@@ -213,6 +213,29 @@ BEGIN
   IF d.user_id IS NULL THEN RETURN NULL; END IF;
   UPDATE bricklab.users SET blocked_at=d.previous_blocked_at WHERE id=p_target;
   DELETE FROM bricklab.control_deletion_requests WHERE user_id=p_target;
+ ELSIF p_action='finalize_delete' THEN
+  -- No unattended destructive cleanup. An administrator must review after the grace period.
+  IF d.user_id IS NULL OR d.review_after>now() OR u.blocked_at IS NULL THEN RETURN NULL; END IF;
+  -- Finance, team ownership, contest and referral history require a separate retention decision.
+  IF EXISTS(SELECT 1 FROM bricklab.commerce_orders WHERE user_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.store_test_orders WHERE user_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.hub_promo_grants WHERE user_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.engineering_entries WHERE owner_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.bureaus WHERE owner_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.referral_claims WHERE inviter_id=p_target OR invited_id=p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.project_revisions r JOIN bricklab.projects p ON p.id=r.project_id WHERE r.author_id=p_target AND p.owner_id<>p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.public_builds b JOIN bricklab.public_profiles p ON p.user_id=p_target WHERE p.public_id=ANY(b.coauthor_ids))
+   THEN RETURN jsonb_build_object('ok',false,'error','retention_review_required'); END IF;
+  BEGIN
+   DELETE FROM bricklab.projects WHERE owner_id=p_target;
+   DELETE FROM bricklab.account_tokens WHERE email=u.email;
+   DELETE FROM bricklab.users WHERE id=p_target;
+   IF NOT FOUND THEN RAISE EXCEPTION 'missing account'; END IF;
+   INSERT INTO bricklab.control_log(actor_id,target_id,action,detail) VALUES(uid,p_target,p_action,reason);
+   RETURN jsonb_build_object('ok',true);
+  EXCEPTION WHEN foreign_key_violation THEN
+   RETURN jsonb_build_object('ok',false,'error','retention_review_required');
+  END;
  ELSIF p_action='temporary_block' THEN
   IF d.user_id IS NOT NULL OR u.blocked_at IS NOT NULL THEN RETURN NULL; END IF;
   days:=(p_data->>'days')::integer;IF days NOT IN (1,3,7,30) THEN RETURN NULL; END IF;
