@@ -3,7 +3,7 @@ import { Box3, Plane, Quaternion, Vector3 } from 'three'
 import { measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
 import { evaluateSpurMesh } from '../mechanics/gears.js'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
-import { gearAt, gearRacks, portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
+import { gearAt, gearRacks, portsForPart } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { bottomSeatOffset, candidateOffsets, joinedPose, precisionSeatOffset, samePose, worldPort } from './placement.js?v=catch-51149-1'
 
 import { contactEndpointKey, independentContactCount, precisionSamePose } from './precision.js?v=catch-51149-1'
@@ -17,7 +17,7 @@ function groupIndex(parts){
   return index
 }
 
-const gearPort = part => portsFor(part.design).find(port => port.role === 'gear')
+const gearPort = part => portsForPart(part).find(port => port.role === 'gear')
 const canSlideOn = port => ['axle', 'duplo-axle', 'rod'].includes(port.role)
 const pinPitch = 20
 const pinSeatRadius = 2
@@ -199,7 +199,7 @@ export function nearbyConnections(context) {
   const { scene, assembly, parts, moving, event, depth, roll, acceptPose, ray, translationAxes } = context
   const candidates = []
   const orientation = new Quaternion().fromArray(moving.rotation)
-  const ownPorts = portsFor(moving.design)
+  const ownPorts = portsForPart(moving)
   if (!ownPorts.length) return candidates
   const ownConnectors = ownPorts.filter(port => port.role !== 'gear' && !port.legacy)
   const ownGear = gearPort(moving)
@@ -216,7 +216,7 @@ export function nearbyConnections(context) {
       const candidate = rackCandidate(scene, moving, fixed, ownGear, fixedGear, event, ray, acceptPose)
       if (candidate) candidates.push(candidate)
     }
-    for (const fixedPort of portsFor(fixed.design)) {
+    for (const fixedPort of portsForPart(fixed)) {
       if (fixedPort.role === 'gear' || fixedPort.legacy) continue
       const { start, axis } = worldPort(fixed, fixedPort)
       const span = portLength(fixedPort)
@@ -293,7 +293,7 @@ export function nearbyConnections(context) {
         const pin = depth === 0 && fitsLongPin
         let stack = []
         if (pin && movingShaft && !acceptPose) {
-          bearingSockets ??= parts.filter(part => part.id !== moving.id).flatMap(part => portsFor(part.design)
+          bearingSockets ??= parts.filter(part => part.id !== moving.id).flatMap(part => portsForPart(part)
             .filter(port => !port.legacy && isPinBore(port))
             .map(port => ({ socket: { part: part.id, port: port.id }, bore: line(worldPort(part, port)) })))
           stack = pinStack(bearingSockets, line({ start, axis }), male)
@@ -431,7 +431,7 @@ export function connectorEnvelope(part) {
   if (envelopes.has(part)) return envelopes.get(part)
   const box = new Box3()
   let margin = sprockets[part.design] ? 51 : 0
-  for (const port of portsFor(part.design)) {
+  for (const port of portsForPart(part)) {
     const { start, axis } = worldPort(part, port)
     box.expandByPoint(start)
     for (const offset of port.stroke ?? []) box.expandByPoint(start.clone().addScaledVector(axis, offset))
@@ -459,7 +459,7 @@ export function translationSnaps(members, parts, assembly, scene, axes, insertio
     const nearby = envelope ? index.query(envelope).filter(target=>!ids.has(target.id)) : targets
     if (!nearby.length) return []
 
-    const ownPorts = portsFor(member.design)
+    const ownPorts = portsForPart(member)
     const points = ownPorts.flatMap(port => {
       const { start, axis } = worldPort(member, port)
       const length = portLength(port)
