@@ -1,3 +1,5 @@
+import {flexibleAxleProfiles,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
+import {flexibleAxleSeats,buildFlexibleAxlePlacement} from './flexible-axle-placement.js'
 import { loadPartIndex, enrichInventory, normalizeDocumentDesigns } from '../catalog/part-resolver.js?v=vehicle-reference-4'
 import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=recognition-v9.3'
 import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=recognition-recovery-1'
@@ -431,7 +433,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let message = ''
   let messageTimer
   let snappingScene = false, snapAllTask = null
-  let pendingPart
+  let pendingPart,flexPlacement
   const mapUI=mountTransmissionMap(el('transmissionMap'),{language,signal,onChange:()=>{refreshTransmissionMap();updateHighlights()},onFocus:ids=>scene.focus(ids)})
   const estimateUI=mountDriveEstimate(el('driveEstimate'),{language,signal,onFocus:ids=>scene.focus(ids),onReport:value=>{driveReport=value}})
   const benchUI=mountMotorBench(el('motorBench'),{language,signal,onReport:value=>{motorBenchReport=value},onRun:async(motorId,seconds,request,onProgress)=>{const {runMotorBench}=await import('./motor-bench.js');request.throwIfAborted();return runMotorBench({parts:state.parts.filter(p=>!hidden.has(p.id)),links:state.links,models,motorId,seconds,signal:request,onProgress})}})
@@ -881,7 +883,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   const selectionIds = () => selected ? [selected, ...additional] : []
   const canResize = part => Boolean(part)&&!locked(part.id)&&!additional.size && axleOptions(part).length > 1
-  const dragActive = () => Boolean(moving || gizmoPart || resize || boxSelection)
+  const dragActive = () => Boolean(moving || gizmoPart || resize || boxSelection || flexPlacement)
   const snapAllowed = event => snapEnabled && !event?.ctrlKey && !event?.metaKey
 
   function selectClick(id, toggle = false) {
@@ -1054,7 +1056,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       next.parts.some((part, index) => {
         const previous = state.parts[index]
         return part.id !== previous.id || part.design !== previous.design ||
-          part.position !== previous.position || part.rotation !== previous.rotation || Boolean(part.mirrored)!==Boolean(previous.mirrored) || part.actuatorExtension!==previous.actuatorExtension || part.actuatorInputPhase!==previous.actuatorInputPhase
+          part.position !== previous.position || part.rotation !== previous.rotation || Boolean(part.mirrored)!==Boolean(previous.mirrored) || part.actuatorExtension!==previous.actuatorExtension || part.actuatorInputPhase!==previous.actuatorInputPhase || part.flexibleAxle!==previous.flexibleAxle
       }))
     const mechanicalChange = geometryChanged || state.links !== next.links || state.belts !== next.belts
     state = next
@@ -1145,6 +1147,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
       await Promise.all((bundle ? [bundle.anchor, ...bundle.items] : [initial]).map(item => prepareModel(parts[item.design])))
       if (pendingPart !== request || signal.aborted) return
       pendingPart = undefined
+      if(Object.hasOwn(flexibleAxleProfiles,part.design)){
+        const profile=flexibleAxleProfile(part.design,models.get(part.design)?.bounds)
+        if(!profile){setMessage(tr('Не удалось проверить длину гибкой оси.','Could not verify flexible axle length.'));render();return}
+        beginFlexPlacement(initial,profile)
+        return
+      }
       startPlacement(bundle?.anchor ?? initial, false, undefined, bundle)
     } catch (error) {
       if (pendingPart !== request || signal.aborted) return
@@ -1155,8 +1163,77 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }
   }
 
+  function beginFlexPlacement(initial,profile){
+    cancelGizmo()
+    cancelResize()
+    tool='select'
+    const visible=state.parts.filter(p=>!hidden.has(p.id))
+    const seats=[0,1].map(i=>flexibleAxleSeats(profile,i,visible,assembly))
+    if(!seats[0].length||!seats[1].length){
+      setMessage(tr('Нет свободных совместимых отверстий для гибкой оси.','No available compatible sockets for this flexible axle.'));render();return
+    }
+    flexPlacement={initial,profile,seats,before:state,first:null,hover:null,preview:null}
+    scene.setFlexPoints(seats[0].map(s=>s.opening))
+    render()
+  }
+
+  function flexHint(){
+    if(!flexPlacement)return ''
+    if(!flexPlacement.first)return tr('Гибкая ось: выберите первое зелёное крепление · Esc отмена','Flexible axle: choose the first green socket · Esc cancel')
+    const result=flexPlacement.preview
+    if(result?.ok)return tr('Второе крепление подходит · нажмите для установки','Second socket fits · click to install')
+    if(result&&!result.ok)return result.reason==='flex-too-short'
+      ? tr('Ось слишком короткая для этих креплений','Axle is too short for these sockets')
+      : tr('Нет допустимого изгиба или посадки · выберите другое крепление','No valid curve or seat · choose another socket')
+    return tr('Выберите второе крепление · Esc отмена','Choose the second socket · Esc cancel')
+  }
+
+  function updateFlexPointer(event){
+    const active=flexPlacement
+    if(!active)return
+    if(active.before!==state){cancelPlacement();return}
+    const {ray,hit}=scene.pointer(event)
+    let target=null,best=Infinity
+    for(const seat of active.seats[active.first?1:0]){
+      if(active.first?.part===seat.part&&active.first.port===seat.port)continue
+      const point=new Vector3(...seat.opening)
+      if(ray.direction.dot(new Vector3(...seat.inward))>.15)continue
+      const distance=scene.pixelDistance(point,event)
+      if(distance>18)continue
+      const score=distance+(hit&&hit!==seat.part?6:0)
+      if(score<best){best=score;target=seat}
+    }
+    if(active.hover?.key===target?.key)return
+    active.hover=target;active.preview=null
+    if(active.first&&target){
+      active.preview=buildFlexibleAxlePlacement(active.initial,active.profile,active.first,target,state.parts,state.links,state.belts)
+    }
+    scene.setGhost(active.preview?.ok?active.preview.part:null,target?new Vector3(...target.opening):null,Boolean(active.preview&&!active.preview.ok))
+    renderHint()
+  }
+
+  function pickFlexSeat(event){
+    updateFlexPointer(event)
+    const active=flexPlacement
+    if(!active?.hover)return
+    if(!active.first){
+      active.first=active.hover;active.hover=null;active.preview=null
+      scene.setFlexPoints(active.seats[1].filter(s=>s.part!==active.first.part||s.port!==active.first.port).map(s=>s.opening))
+      scene.setGhost(null,new Vector3(...active.first.opening))
+      renderHint()
+      return
+    }
+    if(!active.preview?.ok)return
+    const {part,links}=active.preview
+    const next={...state,parts:[...state.parts,part],links}
+    cancelPlacement()
+    selected=part.id;additional.clear()
+    if(commit(next))setMessage(tr('Гибкая ось установлена.','Flexible axle installed.'))
+    render()
+  }
+
   function selectingByBox() {
-    return mode === 'build' && tool === 'box' && !moving && !pendingPart
+    return mode === 'build' && tool === 'box' && !moving && !pendingPart && !flexPlacement
   }
 
   function setMessage(text = '', persistent = false) {
@@ -1216,7 +1293,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       scene.gizmo.setRotationSnap(jointTool ? null : steppedRotation ? rotationStep : null)
       if (!resize) updateHighlights()
     }
-    scene.setTool(building && !selectionIds().some(locked) && !(activeJoint?.moving&&[...activeJoint.moving].some(locked)) && !moving && !resize && (!jointTool || activeJoint) && (tool === 'move' || tool === 'rotate')
+    scene.setTool(building && !flexPlacement && !selectionIds().some(locked) && !(activeJoint?.moving&&[...activeJoint.moving].some(locked)) && !moving && !resize && (!jointTool || activeJoint) && (tool === 'move' || tool === 'rotate')
       ? tool === 'move' ? 'translate' : 'rotate' : null, part, selectionIds(), activeJoint)
     positionHandles()
     if (part) el('color').value = /^#[0-9a-f]{6}$/i.test(part.color) ? part.color : parts[part.design].color
@@ -1282,7 +1359,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     scene.enableBoxSelect(selectingInBox)
     for (const name of modes) el(name).setAttribute('aria-pressed', String(mode === name))
     setPalette?.setEnabled(mode === 'build')
-    library.setPlacement(!movesExisting ? moving?.design : undefined, pendingPart?.part.design, building)
+    library.setPlacement(flexPlacement?.initial.design??(!movesExisting ? moving?.design : undefined), pendingPart?.part.design, building)
     el('snapAll').disabled = !snappingScene && (!building || dragActive() || Boolean(pendingPart) ||
       state.parts.filter(part => !hidden.has(part.id)).length < 2)
     el('snapAll').title=snappingScene?tr('Отменить соединение деталей','Cancel connecting parts'):t.snapAllTitle
@@ -1302,7 +1379,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     const meshCue = mesh => mesh.kind === 'tread' ? t.treadSnap : t.gearSnap
     const cue = fit ? rotationCue[fit.motion.rotation]
       : candidate?.mesh ? meshCue(candidate.mesh) : candidate?.failure?.includes('occupied') ? t.occupied : candidate?.failure ? t.blocked : t.free
-    const nextHint = simulating(mode) ? message : mode === 'paint' ? message || t.paintHint :
+    const nextHint = flexPlacement?flexHint():simulating(mode) ? message : mode === 'paint' ? message || t.paintHint :
       resize ? t.lengthPreview(parts[resize.pose.design][language], resize.lost.length, resize.kept) :
       gizmoSnap?.mesh ? meshCue(gizmoSnap.mesh) : gizmoSnap?.fit ? t.snapPreview : moving ? `${cue} · ${t.place}${placingCopy ? (language === 'ru' ? ' · Ctrl+X/Y/Z — отразить' : ' · Ctrl+X/Y/Z — mirror') : ''}`
       : pendingPart ? t.loadingPart(pendingPart.part[language]) : message ||
@@ -1323,6 +1400,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     cancelAnimationFrame(previewFrame)
     previewFrame = 0
     pointer = event
+    if(flexPlacement){updateFlexPointer(event);return}
     if (!moving) return
     const { ground, ray } = scene.pointer(event, false)
     const freePoint = grab ? ray.intersectPlane(grab.plane, new Vector3()) : ground
@@ -1375,6 +1453,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     previewFrame = 0
     cancelBoxSelection()
     pendingPart = undefined
+    if(flexPlacement){flexPlacement=null;scene.setFlexPoints([])}
     if (movesExisting) {
       scene.setMoving(moving.id, false)
       if (pastedGroup) scene.setParts(state.parts)
@@ -1638,6 +1717,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   function setTool(next) {
     if (mode !== 'build' || (next === 'length' && !canResize(selectedPart()))) return
     if (moving) return
+    if(flexPlacement)cancelPlacement()
     cancelBoxSelection()
     cancelGizmo()
     cancelResize()
@@ -2201,6 +2281,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (event.button !== 0) return
     if (!gizmoPart) ignoreGizmoClick = false
     scene.canvas.focus({ preventScroll: true })
+    if(flexPlacement){pointerDown=[event.clientX,event.clientY];return}
     if (mode === 'build' && tool === 'box' && !moving && !pendingPart) {
       pointerDown = null
       if (event.isPrimary) {
@@ -2237,6 +2318,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   })
   on(scene.canvas, 'pointermove', event => {
     if (simulating(mode) || root.hasAttribute('data-workspace-presentation')) return
+    if(flexPlacement){if(!event.buttons)updateFlexPointer(event);return}
     if (boxSelection?.pointerId === event.pointerId) {
       updateSelectionFrame(event)
       return
@@ -2280,6 +2362,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }
     const click = pointerDown && Math.hypot(event.clientX - pointerDown[0], event.clientY - pointerDown[1]) < 5
     pointerDown = null
+    if(flexPlacement){if(click&&event.isPrimary)pickFlexSeat(event);return}
     if (mode === 'paint') {
       if (click && event.isPrimary) paintPart(scene.pointer(event).hit, paintColor.value, event.ctrlKey || event.metaKey)
       return
