@@ -19,7 +19,15 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  const ranges=[0,1,2].map(axis=>{let lo=Infinity,hi=-Infinity;for(const {box} of entries){const mid=(box.min.getComponent(axis)+box.max.getComponent(axis))/2;lo=Math.min(lo,mid);hi=Math.max(hi,mid)}return hi-lo})
  const sweep=ranges.indexOf(Math.max(...ranges))
  entries.sort((a,b)=>a.box.min.getComponent(sweep)-b.box.min.getComponent(sweep)||a.index-b.index)
- const added=[];let tested=0,comparisons=0,lastYield=performance.now()
+ const added=[],delayed=[];let tested=0,comparisons=0,lastYield=performance.now()
+ const flexCandidate=(male,female)=>male.flexible&&male.flexTipRanges&&['key','bearing'].includes(female.role)
+ const flexibleParts=new Set(visible.filter(p=>portsFor(p.design).some(port=>port.flexible&&port.flexTipRanges)).map(p=>p.id))
+ const accept=(shaft,male,socket,female)=>male.shift===undefined&&female.shift===undefined&&!keys.has(key({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
+ const connectPair=(a,b,late)=>{
+  for(const link of connectAligned(assembly,[a],[b],{accept:(shaft,male,socket,female)=>accept(shaft,male,socket,female)&&Boolean(flexCandidate(male,female))===late})){
+   const k=key(link);if(keys.has(k))throw Error('duplicate_inferred_link');keys.add(k);added.push(link)
+  }
+ }
  for(let i=0;i<entries.length;i++){
   const a=entries[i]
   for(let j=i+1;j<entries.length&&entries[j].box.min.getComponent(sweep)<=a.box.max.getComponent(sweep);j++){
@@ -28,12 +36,16 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
    if(comparisons%128===0&&performance.now()-lastYield>=12){progress({done:i,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
    if(!a.box.intersectsBox(b.box))continue
    if(++tested>maxPairs)throw Error('vehicle_pair_limit')
-   for(const link of connectAligned(assembly,[a.part],[b.part],{accept:(shaft,male,socket,female)=>male.shift===undefined&&female.shift===undefined&&!keys.has(key({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))})){
-    const k=key(link);if(keys.has(k))throw Error('duplicate_inferred_link');keys.add(k);added.push(link)
-   }
+   // Seat solid pins and real hollow bores before loose flexible guides.
+   connectPair(a.part,b.part,false)
+   if(flexibleParts.has(a.part.id)||flexibleParts.has(b.part.id))delayed.push([a.part,b.part])
    if(performance.now()-lastYield>=16){progress({done:i,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
   }
   if(performance.now()-lastYield>=16){progress({done:i+1,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
+ }
+ for(const [a,b] of delayed){
+  abort(signal);connectPair(a,b,true)
+  if(performance.now()-lastYield>=16){progress({done:entries.length,total:entries.length,tested,added:added.length});await yieldTask();abort(signal);lastYield=performance.now()}
  }
  abort(signal)
  const result=[...links,...added],validated=createAssembly(parts,result,{belts})
