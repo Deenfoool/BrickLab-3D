@@ -48,6 +48,7 @@ export function connectionMode(male, female) {
     return mate && { rotation: 'locked', rimSeat: mate }
   }
   const family = `${male.role}:${female.role}`
+  if(family==='rod:key'&&male.satelliteSupport&&female.satelliteBore)return {rotation:'continuous',satelliteSupport:true}
   if (family === 'cam-follower:bearing' && male.follower && female.openings?.length===2 &&
       female.sections.length===3 && female.sections.every((s,i)=>s.shape==='R'&&s.radius===[8,6,8][i]&&s.length===[2,16,2][i])) {
     return { rotation:'cam-slider', followerGuide:true }
@@ -283,6 +284,23 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
       fit = nominal
       fitOffset = point
       break
+    }
+  }
+  // A verified soft axle's skinny round end fits the central opening of a
+  // cross bore or is guided loosely in a round hole. It is not a torque joint.
+  // The carrier's molded satellite pin similarly runs in the bevel bore.
+  // Both cases require a real seated interval and preserve normal interference.
+  if(seated&&!fit.reason&&fit.engagement+EPSILON<MIN_ENGAGEMENT&&
+     (mode.satelliteSupport||male.flexible&&male.flexTipRanges&&['key','bearing'].includes(female.role))){
+    const ranges=mode.satelliteSupport?[[0,portLength(male)]]:male.flexTipRanges
+    const cores=profile(female).filter(s=>s.radius===6&&['A','R'].includes(s.shape))
+    const engagement=ranges.reduce((n,[a,b])=>{
+      const interval=[offset+direction*a,offset+direction*b].sort((x,y)=>x-y)
+      return n+cores.reduce((m,s)=>m+overlap(interval,s.interval),0)
+    },0)
+    if(engagement>=(mode.satelliteSupport?4:8)-EPSILON){
+      const shaft=fit.interval.map(p=>(p-offset)*direction).sort((a,b)=>a-b)
+      return {ok:true,occupancy:{shaft,socket:fit.interval},motion:{rotation:mode.satelliteSupport?'continuous':'flexible',friction:false,detents:[],travel:[0,0]},placement:{offset,direction,side,roll,keyStep:null}}
     }
   }
   if (fit.reason || fit.engagement + EPSILON < MIN_ENGAGEMENT) {
