@@ -8,6 +8,7 @@ export function inventoryCsv(build,catalog){
  return '\ufeff'+['Design,Color,Quantity',...[...counts].map(([k,n])=>[...JSON.parse(k),n].map(quote).join(','))].join('\r\n')
 }
 export function ldrawText(build,catalog){
+ if(build.parts.some(p=>p.flexibleAxle))throw Error('Flexible axle export requires .bricklab to preserve its shape')
  const clean=v=>String(v??'').replace(/[\r\n]/g,' '),lines=['0 '+clean(build.name),'0 Name: '+clean(build.name)+'.ldr']
  for(const p of build.parts){if(!/^[a-z0-9_-]+$/i.test(p.design)||!Array.isArray(p.position)||!Array.isArray(p.rotation))continue
   const color=p.color??catalog[p.design]?.color??'#a0a5a9',code=/^#[0-9a-f]{6}$/i.test(color)?'0x2'+color.slice(1).toUpperCase():'16'
