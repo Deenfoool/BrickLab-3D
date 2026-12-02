@@ -345,3 +345,10 @@ body:has(.editor:not([hidden])){overflow:hidden}
 .service-stage [data-finish]{background:#315c48;border-color:#487e63;font-weight:600;min-width:220px}
 .service-tools{display:flex;gap:8px}.service-tools button{display:flex;align-items:center;gap:7px;padding:10px 15px}.service-tools svg{width:21px;height:21px}
 @media(max-width:720px){.bricklab-service[open]{grid-template-columns:135px minmax(0,1fr);width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border-radius:0}.service-inventory{padding:8px}.service-header{padding:8px}.service-header [data-progress]{font-size:10px}.service-header small{display:none}.service-cells{grid-template-columns:1fr}.service-item{padding:6px;min-height:36px}.service-item svg{width:23px}.service-stage footer>small{display:none}.service-stage [data-finish]{min-width:0;width:100%}}
+
+.editor-transmission-options:not([hidden]){display:grid;gap:8px;padding:8px;border:1px solid color-mix(in srgb,currentColor 15%,transparent);border-radius:8px}
+.editor-transmission-options label:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between;font-size:11px}
+.editor-transmission-options label[hidden]{display:none}
+.editor-transmission-options select{max-width:100%;font-size:11px}
+.editor-transmission-options input[type=range]{width:100%;accent-color:#c084fc;margin:2px 0}
+.editor-transmission-options output{font-variant-numeric:tabular-nums;color:#c084fc}
