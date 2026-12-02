@@ -1,6 +1,9 @@
 // A session-scoped registry for checked embedded geometry. Never infer a
 // mechanical profile from a user-controlled Studio design name alone.
+import {camDiskPorts,camPistonPorts,curvedPanelPorts,studioBeamPorts} from './technic-supplement.js'
 const active = new Map()
+const BEAM_HASH = '84890e35341cfad83290eb6d1f8b7b91fdf04b8570564ac7897e708f57206f56'
+const PANEL_HASH = '88906613c26481638873b6d9a00971207516d2c09764f02a72f78a7bb3f6ab86'
 const CAM_HASH = '0c723e6c1dbd14a8d8cd3f7c4425c7d90381cdc6599e32d9cd6328480899232e'
 const PISTON_HASH = '28da70dfbb2b0ea5d226f28e0e3dc25e55fc6e5a41537237a482056bcf754c25'
 const DIFFERENTIAL_HASH = '476fdeabb9a3335ed4f3a0b227ed00d588cfcd8b37255dac7ff9783be67e3720'
@@ -51,15 +54,15 @@ export async function deriveStudioProfiles(pack,{needed=new Set(Object.keys(pack
     if(!needed.has(id)||!/^studio-[a-z0-9][a-z0-9_-]{0,62}$/.test(id))continue
     if(spec.sourceDesign==='4368'&&await studioGeometryDigest(pack,spec.file)===CAM_HASH){
       // The exact axlehol5.dat transform places the cross bore on local Z.
-      profiles.set(id,[{id:'studio-cam-axle-hole',role:'key',gender:'F',openings:['start','end'],
-        start:[0,0,-10],axis:[0,0,1],reference:[1,0,0],camTrack:{center:[0,-4,0],radius:21},sections:[{shape:'A',radius:6,length:20}]}])
+      profiles.set(id,camDiskPorts())
     }else if(spec.sourceDesign==='4369'&&await studioGeometryDigest(pack,spec.file)===PISTON_HASH){
       // The tapered stem slides in a Technic hole; the fork follows the cam's
       // eccentric ring. A loose guide is not a keyed axle or a crank wrist.
-      profiles.set(id,[{id:'studio-piston-guide',role:'cam-follower',gender:'M',
-        openings:['start','end'],start:[-30,0,0],axis:[1,0,0],reference:[0,0,1],
-        follower:{datum:[-41,0,0],forkAxis:[0,0,1]},
-        sections:[{shape:'R',radius:3.38625,length:20.1}]}])
+      profiles.set(id,camPistonPorts())
+    }else if(spec.sourceDesign==='7244'&&await studioGeometryDigest(pack,spec.file)===BEAM_HASH){
+      profiles.set(id,studioBeamPorts())
+    }else if(spec.sourceDesign==='7101'&&await studioGeometryDigest(pack,spec.file)===PANEL_HASH){
+      profiles.set(id,curvedPanelPorts(-10))
     }else if(spec.sourceDesign==='62821b'&&await studioGeometryDigest(pack,spec.file)===DIFFERENTIAL_HASH){
       // The embedded mesh is not the native LDraw coordinate system. Its
       // ring center is (0,-36.25,0), and its satellite support points along X.
