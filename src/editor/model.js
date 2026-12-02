@@ -1,3 +1,4 @@
+import {flexibleAxleShape,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
 import {attachCamFollowers} from '../mechanics/cam-followers.js'
@@ -10,7 +11,7 @@ import { assembleBelts } from '../mechanics/belts.js?v=belt-drive'
 import { engineDrive } from '../mechanics/engine.js?v=stage2-crown-2'
 import { cardanCoupling } from '../mechanics/cardan.js'
 import { movePose, turnPose, articulationDrive, jointBodies, linkageDrive, mechanismPoses, motionRange, suspensionDrive } from '../mechanics/linkage.js?v=vehicle-reference-5'
-import { gearAt, gearRacks, portsFor, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=stage2-differential-1'
+import { gearAt, gearRacks, portsFor, portsForPart, rotationPort, technic,changeoverCatches,changeoverPivotId } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, joinedPose, retainedPlacement, worldPort } from './placement.js?v=catch-51149-1'
 import { clutchTravel, selectorLinkages } from './selector-linkage.js?v=catch-51149-1'
 import { motorSupply } from '../mechanics/motors.js?v=service-1'
@@ -36,6 +37,11 @@ export function loadParts(document, models) {
     const old = !valid(entry.position, 3)
     const q = valid(entry.rotation, 4) && entry.rotation.some(Boolean) ? new Quaternion().fromArray(entry.rotation).normalize().toArray() : baseRotation
     const defaultY = models.get(design).bounds.max.y
+    if(entry.flexibleAxle){
+      const shape=flexibleAxleShape(design,entry.flexibleAxle)
+      const native=flexibleAxleProfile(design,models.get(design).bounds)
+      if(!shape||!native||Math.abs(shape.profile.length-native.length)>.1||Math.abs(shape.profile.origin-native.origin)>.1||old)throw Error('invalid_flexible_axle_shape')
+    }
     const {previewActuatorRod,previewActuatorInput,actuatorExtension,actuatorInputPhase,...record}=entry
     records.push({ ...record, id, design, position: old ? [index * 45, defaultY, 0] : entry.position, rotation: q,
       ...(validActuatorExtension(design,actuatorExtension)&&{actuatorExtension}),...(validActuatorPhase(design,actuatorInputPhase)&&{actuatorInputPhase}) })
@@ -67,10 +73,11 @@ export function createAssembly(parts, links, { belts,repairLegacyActuators=false
   const assembly = new Assembly(catalog)
   const byId = new Map(parts.map(part => [part.id, part]))
   for (const part of parts) {
-    const ports = portsFor(part.design)
+    const ports = portsForPart(part)
     if (!ports.length) continue
-    catalog[part.design] = ports
-    assembly.addPart(part.id, part.design)
+    const key=part.flexibleAxle?Symbol(part.id):part.design
+    catalog[key] = ports
+    assembly.addPart(part.id, key)
   }
   for (const link of links) {
     const a = byId.get(link?.shaft?.part)
@@ -93,7 +100,7 @@ export function createAssembly(parts, links, { belts,repairLegacyActuators=false
     const candidates=[]
     for(const shaftPart of parts){
       if(shaftPart===gear||Math.hypot(...shaftPart.position.map((v,i)=>v-gear.position[i]))>120)continue
-      for(const male of portsFor(shaftPart.design)){
+      for(const male of portsForPart(shaftPart)){
         if(male.legacy||!connectionMode(male,female))continue
         const shaft={part:shaftPart.id,port:male.id},measured=retainedPlacement(shaftPart,male,gear,female)
         if(!measured)continue
@@ -142,8 +149,8 @@ export function connectAligned(assembly, changed, fixed, { accept = () => true }
   const added = []
   for (const a of changed) {
     for (const b of fixed) {
-      for (const portA of portsFor(a.design)) {
-        for (const portB of portsFor(b.design)) {
+      for (const portA of portsForPart(a)) {
+        for (const portB of portsForPart(b)) {
           if (portA.legacy || portB.legacy) continue
           const movingShaft = portA.gender === 'M'
           const male = movingShaft ? portA : portB
@@ -209,9 +216,9 @@ export function shiftSelector(selected, direction, parts, assembly, linkage = li
     const lever = byId.get(catchLink.shaft.part)
     const tip = assembly.port(lever.id, catchLink.shaft.port)
     const sign = worldPort(lever, tip).axis.dot(axis) > 0 ? 1 : -1
-    const next = portsFor(lever.design).find(p => Math.abs(p.shift - travel * sign) < .01)
+    const next = portsForPart(lever).find(p => Math.abs(p.shift - travel * sign) < .01)
     if (!next) return
-    const pivot = worldPort(lever, portsFor(lever.design).find(p => p.id === changeoverPivotId))
+    const pivot = worldPort(lever, portsForPart(lever).find(p => p.id === changeoverPivotId))
     const turn = turnPose(pivot.start, pivot.axis, Math.asin(next.shift / 22) - Math.asin(tip.shift / 22))
     const body = jointBodies(byId.keys(), assemblyJoints(parts, assembly)).byPart.get(lever.id)
     for (const id of body.ids) edits.set(id, movePose(byId.get(id), turn))
@@ -220,12 +227,12 @@ export function shiftSelector(selected, direction, parts, assembly, linkage = li
 }
 
 export function partRotationPort(part) {
-  return rotationPort(portsFor(part.design))
+  return rotationPort(portsForPart(part))
 }
 
 export function gearPoses(parts) {
   return parts.flatMap(part => {
-    const ports = portsFor(part.design)
+    const ports = portsForPart(part)
     const gear = ports.find(port => port.role === 'gear')
     if (!gear) return []
     const { start, axis } = worldPort(part, gear)
@@ -335,6 +342,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   if (selector) return { ...selector, ok: true, range: motionRange(selector), meshes: [] }
   const byId = new Map(parts.map(part => [part.id, part]))
   const driver = byId.get(selected)
+  if(driver?.flexibleAxle)return {ok:false,reason:'flexible-body'}
   const joints = assemblyJoints(parts, assembly)
   const graph = jointBodies(byId.keys(), joints)
   const units=parts.some(p=>differentialAxisFor(p.design))?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
@@ -348,7 +356,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     if(engine&&units.some(u=>[u.carrier,u.left.shaft,u.left.gear,u.right.shaft,u.right.gear,u.satellite.gear].some(id=>engine.spins.has(id))))return {ok:false,reason:'incomplete-differential'}
     return engine
   }
-  const ports = portsFor(driver.design)
+  const ports = portsForPart(driver)
   const rotor = ports.some(port => spinRoles.has(port.role)) ? rotationPort(ports) : ports.find(port => port.rotor)
   const preferred = sprockets[driver.design] ? trackLine(driver) : rotor && portLine(driver, rotor)
   const crosses = new Map()
@@ -363,7 +371,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     if (pivots.length !== 2) continue
     const ends = pivots.map(pivot => {
       const part = byId.get(pivot.b)
-      const bore = portsFor(part.design).find(port => port.role === 'blind-key' || port.role === 'key')
+      const bore = portsForPart(part).find(port => port.role === 'blind-key' || port.role === 'key')
       return bore && { part: part.id, shaftLine: portLine(part, bore), pinLine: pivot.socketLine }
     })
     if (ends.some(end => !end)) continue
@@ -506,7 +514,7 @@ export function hingeMotion(selected, parts, links, chosen) {
   }
   if (moving.has(other)) return { ok: false }
   const socket = parts.find(part => part.id === joint.socket.part)
-  const port = portsFor(socket.design).find(port => port.id === joint.socket.port)
+  const port = portsForPart(socket).find(port => port.id === joint.socket.port)
   const { start, axis } = worldPort(socket, port)
   return { ok: true, moving, axis, start, sign: movingShaft ? 1 : -1, roll: joint.fit.placement.roll,
     detents: [...joint.fit.motion.detents].sort((a, b) => a - b) }

@@ -1,3 +1,4 @@
+import {flexibleAxleProfiles,flexibleAxleEndPorts} from './flexible-axles.js'
 import technic from '../../catalog/technic.json?v=connector-coverage' with { type: 'json' }
 import profiles from '../../catalog/snap-profiles.json?v=technic-seats' with { type: 'json' }
 import designs from '../../catalog/snap-parts.json?v=half-pin-seats' with { type: 'json' }
@@ -117,9 +118,10 @@ export function portsFor(design) {
     if(design==='2819'&&!supported.some(port=>port.role==='blind-key'||port.role==='key'))supported.push({
       id:'2819-steering-axle',role:'blind-key',gender:'F',openings:['end'],start:[0,4,0],axis:[0,1,0],reference:[1,0,0],
       sections:[{shape:'A',radius:6,length:12},{shape:'R',radius:6,length:3}]})
-    if(design==='32199')for(const port of supported){
+    if(Object.hasOwn(flexibleAxleProfiles,design))for(const port of supported){
       port.flexible=true
-      if(port.role==='axle')port.flexTipRanges=[[0,20],[200,220]]
+      const length=flexibleAxleProfiles[design].length
+      if(port.role==='axle'&&length)port.flexTipRanges=[[0,20],[length-20,length]]
     }
     if(design==='62821')for(const port of supported)if(port.role==='rod'&&port.gender==='M')port.satelliteSupport=true
     if(design==='6589')for(const port of supported)if(port.role==='key'&&port.gender==='F')port.satelliteBore=true
@@ -262,3 +264,6 @@ export const gearRacks = {
   // Pitch plane confirmed by the installed 12T pinion (center Y=-20, radius 15).
   87761: { start: [0, -5, 0], axis: [1, 0, 0], normal: [0, -1, 0], length: 64, width: 20, pitch: 8 },
 }
+
+// Parametric axles expose two instance-specific terminals, not a fictional straight shaft through the curved body.
+export function portsForPart(part){return part?.flexibleAxle?flexibleAxleEndPorts(part.design,part.flexibleAxle):portsFor(part?.design)}
