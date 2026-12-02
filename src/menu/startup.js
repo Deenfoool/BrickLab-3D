@@ -1,3 +1,4 @@
+import {optionalStartup} from '../compat/deadline.js?v=1'
 const copy = {
   ru: {
     title: 'Подготовка BrickLab 3D', download: 'Загружаем карту', prepare: 'Подготавливаем карту',
@@ -73,10 +74,12 @@ function loadingScreen(root, language, intro, onClose) {
   let tipIndex = 0
   root.hidden = false
   tip.textContent = text.tips[tipIndex]
-  const stage = import('./startup-stage.js?v=bold-brand').then(async ({ mountStartupStage }) => {
+  field('brand').hidden = false
+  // Reduced-motion users do not need a second WebGL renderer during startup.
+  const stage = motion.matches ? Promise.resolve(null) : import('./startup-stage.js?v=compat-1').then(async ({ mountStartupStage }) => {
     const view = await mountStartupStage(field('stage'), { signal, motion, intro, started })
     if (!signal.aborted) {
-      if (view) field('stage').removeAttribute('aria-hidden')
+      if (view) {field('stage').removeAttribute('aria-hidden');field('brand').hidden = true}
       else field('brand').hidden = false
     }
     return view
@@ -167,37 +170,36 @@ export function startStartup(root, language, background, renderDestination, onRe
   skip.textContent = text.skip
   skip.hidden = false
   for (const node of background) node.inert = true
-  let skipping = false
-  const destination = Promise.resolve(renderDestination())
-  async function reveal(immediate = false) {
-    await destination
-    if (signal.aborted) return
-    display('ready', text.ready, 1)
-    await screen.finish(immediate)
+  let revealRequest
+  let revealing = false
+  const destination = Promise.resolve().then(renderDestination).catch(error=>console.error('Startup destination failed',error))
+  function reveal(immediate = false) {
+    if (revealRequest) return revealRequest
+    revealing = true
+    return revealRequest = (async()=>{
+      await destination
+      if (signal.aborted) return
+      display('ready', text.ready, 1)
+      await screen.finish(immediate)
+    })()
   }
-  async function preload() {
-    retry.hidden = true
-    display('download', text.download)
-    try {
-      const { loadSketchbookTrack } = await import('../editor/sketchbook-track.js?v=ford-startup')
-      await loadSketchbookTrack({ signal, onProgress({ stage, loaded, total }) {
-        if (!signal.aborted && !skipping) display(stage, text[stage], stage === 'ready' ? 1 : total ? loaded / total : undefined)
-      } })
-      if (!skipping) await reveal()
-    } catch (error) {
-      if (signal.aborted || skipping) return
-      console.warn('Sketchbook preload failed', error)
-      display('unavailable', text.unavailable)
-      retry.hidden = false
-    }
+  retry.hidden = true
+  display('download', text.download)
+  const preload = async()=>{
+    const {loadSketchbookTrack}=await import('../editor/sketchbook-track.js?v=compat-1')
+    // Closing the intro removes the progress subscription, not the shared map request.
+    return loadSketchbookTrack({signal,onProgress({stage,loaded,total}){
+      if(!signal.aborted&&!revealing)display(stage,text[stage],stage==='ready'?1:total?loaded/total:undefined)
+    }})
   }
-  retry.addEventListener('click', preload, { signal })
-  skip.addEventListener('click', () => {
-    restoreFocus = skipping = true
-    skip.disabled = true
-    reveal(true)
-  }, { signal })
-  preload()
+  skip.addEventListener('click',()=>{
+    restoreFocus=true
+    skip.disabled=true
+    void reveal(true)
+  },{signal})
+  // A slow external map, parsing failure, or unavailable network must never gate the menu.
+  void optionalStartup(preload,5000).then(()=>reveal(true))
+
 }
 
 export function showEditorLoading(root, editor, { language, set, signal }) {

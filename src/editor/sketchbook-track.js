@@ -1,3 +1,4 @@
+import {withDeadline} from '../compat/deadline.js?v=1'
 import { Matrix3, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
@@ -89,9 +90,10 @@ function disposeMap(group) {
   for (const image of images) image?.close?.()
 }
 
-async function fetchSketchbookTrack() {
-  reportProgress({ stage: 'download', loaded: 0 })
-  const response = await fetch(mapURL, { signal: AbortSignal.timeout(45000) })
+async function fetchSketchbookTrack(signal) {
+  const report=progress=>{if(!signal.aborted)reportProgress(progress)}
+  report({ stage: 'download', loaded: 0 })
+  const response = await fetch(mapURL, { signal })
   if (!response.ok) throw new Error(`Sketchbook: HTTP ${response.status}`)
   const length = Number(response.headers.get('content-length'))
   const total = length > 0 && !response.headers.get('content-encoding') ? length : undefined
@@ -100,23 +102,24 @@ async function fetchSketchbookTrack() {
   if (reader) {
     const chunks = []
     let loaded = 0
-    reportProgress({ stage: 'download', loaded, total })
+    report({ stage: 'download', loaded, total })
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         chunks.push(value)
         loaded += value.byteLength
-        reportProgress({ stage: 'download', loaded, total: loaded <= total ? total : undefined })
+        report({ stage: 'download', loaded, total: loaded <= total ? total : undefined })
       }
     } finally {
       reader.releaseLock()
     }
     buffer = await new Blob(chunks).arrayBuffer()
   } else buffer = await response.arrayBuffer()
-  reportProgress({ stage: 'prepare' })
+  report({ stage: 'prepare' })
   const { scene } = await new GLTFLoader().parseAsync(buffer, mapURL)
   try {
+    if(signal.aborted)throw Error('Sketchbook load expired')
     return sketchbookTrack(scene)
   } catch (error) {
     disposeMap(scene)
@@ -126,13 +129,16 @@ async function fetchSketchbookTrack() {
 
 export function loadSketchbookTrack({ onProgress, signal } = {}) {
   // Editor scenes attach the map when needed. Its data belongs to the page.
-  trackRequest ??= fetchSketchbookTrack().then(track => {
+  if(!trackRequest){
+    const controller=new AbortController()
+    trackRequest=withDeadline(()=>fetchSketchbookTrack(controller.signal),60000,{onTimeout:()=>controller.abort(),message:'Sketchbook load timed out'}).then(track => {
     reportProgress({ stage: 'ready' })
     return track
   }, error => {
     trackRequest = trackProgress = undefined
     throw error
-  })
+    })
+  }
   if (onProgress && !signal?.aborted) {
     progressListeners.add(onProgress)
     if (trackProgress) onProgress(trackProgress)
