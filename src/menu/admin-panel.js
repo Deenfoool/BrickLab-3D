@@ -1,3 +1,5 @@
+import {renderControlAdmin,openControlUser} from './admin-control.js?v=1'
+import {controlButton,controlRequest} from './control-ui.js?v=1'
 import {profileHref,workshopRoute} from './profile-route.js'
 import {renderAchievementAdmin} from './admin-achievements.js'
 import {renderSeasonRehearsal} from './admin-season.js?v=rehearsal-1'
@@ -20,8 +22,8 @@ function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className
 export function renderAdminPanel({lang='ru',signal,initialMode='overview',initialQuery='',fetcher=globalThis.fetch,location=globalThis.location}){
  const t={...(labels[lang]??labels.ru),bugs:lang==='ru'?'Баг-репорты':'Bug reports',bugSearch:lang==='ru'?'ID отчёта':'Report ID',grant_achievement:lang==='ru'?'Выдать достижение':'Grant achievement',confirm_bug:lang==='ru'?'Подтвердить баг':'Confirm bug',confirmed:lang==='ru'?'Подтверждён':'Confirmed'},root=el('section','admin-panel'),notice=el('p','account-muted'),tabs=el('div','community-actions'),content=el('div','admin-content'),more=el('button','workspace-action',t.more)
  notice.setAttribute('role','status');more.type='button';more.hidden=true
- const modes=['overview','telegram','seo','season','rehearsal','referrals','users','achievements','reports','build-reports','bugs','content','audit'];let mode=modes.includes(initialMode)?initialMode:'overview',offset=0,q=uuid.test(initialQuery)?initialQuery:'',busy=false,serial=0
- const controls=new Map();let definitions=[];t.telegram='Telegram';t.seo='SEO';t.season=lang==='ru'?'Первый сезон':'Season 01';t.rehearsal=lang==='ru'?'Репетиция':'Rehearsal';t.referrals=lang==='ru'?'Приглашения':'Referrals';t.achievements=lang==='ru'?'Достижения':'Achievements';t.create_achievement=lang==='ru'?'Создание достижения':'Achievement created'
+ const modes=['overview','support','presence','knowledge','announcements','telegram','seo','season','rehearsal','referrals','users','achievements','reports','build-reports','bugs','content','audit'];let mode=modes.includes(initialMode)?initialMode:'overview',offset=0,q=uuid.test(initialQuery)?initialQuery:'',busy=false,serial=0
+ const controls=new Map();let definitions=[],onlineIds=new Set();t.support=lang==='ru'?'Поддержка':'Support';t.presence='BrickLab Live';t.knowledge=lang==='ru'?'База знаний':'Knowledge base';t.announcements=lang==='ru'?'Объявления':'Announcements';t.telegram='Telegram';t.seo='SEO';t.season=lang==='ru'?'Первый сезон':'Season 01';t.rehearsal=lang==='ru'?'Репетиция':'Rehearsal';t.referrals=lang==='ru'?'Приглашения':'Referrals';t.achievements=lang==='ru'?'Достижения':'Achievements';t.create_achievement=lang==='ru'?'Создание достижения':'Achievement created'
  async function call(path='',method='GET',body){
   if(!authOriginAllowed(location))throw new AuthError('https_required')
   const r=await fetcher('/api/admin'+path,{method,signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})
@@ -42,10 +44,18 @@ export function renderAdminPanel({lang='ru',signal,initialMode='overview',initia
  function item(r){
   const row=el('article','account-card')
   if(mode==='users'){
-   row.append(el('strong',null,r.displayName),el('p','account-muted',r.email),el('p','account-muted',r.id),el('p',null,(r.admin?t.admin+' · ':'')+(r.verifiedAt?t.verified:t.unverified)+' · '+(r.blockedAt?t.blocked:t.active)))
-   if(r.publicId&&uuid.test(r.publicId)){const a=el('a','workspace-action',lang==='ru'?'Публичный профиль':'Public profile');a.href=profileHref(r.username,r.publicId);row.append(a)}
-   if(!r.blockedAt){const select=el('select');select.setAttribute('aria-label',t.grant_achievement);for(const a of [...achievements,...definitions].filter(a=>a.metric===null&&!a.id.startsWith('leagueSeason01'))){const option=el('option',null,a[lang==='ru'?'ru':'en']);option.value=a.id;select.append(option)}row.append(select,button(t.grant_achievement,()=>action('grant_achievement',r.id,undefined,select.value)))}
-   if(!r.admin)row.append(button(t[r.blockedAt?'unblock':'block'],()=>action(r.blockedAt?'unblock':'block',r.id)),button(t.revoke_sessions,()=>action('revoke_sessions',r.id)))
+   row.classList.add('cc-crm-row')
+   const identity=el('div','cc-crm-identity'),actions=el('div','cc-crm-actions')
+   identity.append(el('strong',null,r.displayName),el('small','account-muted',r.email),el('small','account-muted',r.id))
+   const status=el('span','cc-crm-status',r.admin?t.admin:r.blockedAt?t.blocked:onlineIds.has(r.id)?(lang==='ru'?'Онлайн':'Online'):t.active);if(!r.blockedAt&&onlineIds.has(r.id))status.classList.add('cc-online')
+   if(r.publicId&&uuid.test(r.publicId)){const a=el('a','workspace-action',lang==='ru'?'Профиль':'Profile');a.href=profileHref(r.username,r.publicId);actions.append(a)}
+   actions.append(controlButton(lang==='ru'?'Подробнее':'Details',()=>openControlUser({user:r,lang,signal,fetcher,onChanged:()=>{}}),'menu'))
+   actions.append(controlButton(lang==='ru'?'Сообщение':'Message',()=>openControlUser({user:r,lang,signal,fetcher}),'chat'))
+   if(!r.admin)actions.append(controlButton(lang==='ru'?'Удалить аккаунт':'Delete account',()=>openControlUser({user:r,lang,signal,fetcher}),'trash','workspace-action cc-danger'))
+   const advanced=el('details','cc-crm-advanced'),summary=el('summary',null,lang==='ru'?'Другие действия':'More actions');advanced.append(summary)
+   if(!r.blockedAt){const select=el('select');select.setAttribute('aria-label',t.grant_achievement);for(const a of [...achievements,...definitions].filter(a=>a.metric===null&&!a.id.startsWith('leagueSeason01'))){const option=el('option',null,a[lang==='ru'?'ru':'en']);option.value=a.id;select.append(option)}advanced.append(select,button(t.grant_achievement,()=>action('grant_achievement',r.id,undefined,select.value)))}
+   if(!r.admin)advanced.append(button(t[r.blockedAt?'unblock':'block'],()=>action(r.blockedAt?'unblock':'block',r.id)),button(t.revoke_sessions,()=>action('revoke_sessions',r.id)))
+   row.append(identity,status,actions,advanced)
   }else if(mode==='bugs'){
    row.append(el('strong',null,r.area),el('p','account-muted',r.id+' · '+new Date(r.createdAt).toLocaleString(lang)),el('p','community-comment-text',r.summary),r.confirmedAt?el('span','account-muted',t.confirmed):button(t.confirm_bug,()=>action('confirm_bug',r.id)))
   }else if(mode==='reports'){
@@ -68,6 +78,7 @@ export function renderAdminPanel({lang='ru',signal,initialMode='overview',initia
    content.append(form);notice.textContent='';return
   }
   try{
+   if(['support','presence','knowledge','announcements'].includes(mode)){content.append(renderControlAdmin({lang,signal,fetcher,mode}));notice.textContent='';return}
    if(mode==='telegram'){content.append(renderTelegramAnalytics({lang,signal,fetcher}));notice.textContent='';return}
    if(mode==='season'){content.append(renderEngineeringAdmin({lang,signal,fetcher}));notice.textContent='';return}
    if(mode==='referrals'){content.append(renderReferralAdmin({lang,signal,fetcher}));notice.textContent='';return}
@@ -83,6 +94,7 @@ export function renderAdminPanel({lang='ru',signal,initialMode='overview',initia
    }else{
     if(['users','bugs'].includes(mode)&&reset){const form=el('form','community-actions'),search=el('input'),submit=el('button','workspace-action primary',t.find);search.placeholder=mode==='bugs'?t.bugSearch:t.search;search.setAttribute('aria-label',search.placeholder);search.maxLength=100;search.value=q;submit.type='submit';form.append(search,submit);form.onsubmit=e=>{e.preventDefault();q=search.value.trim();void load(true)};content.append(form)}
     const result=await call('/'+mode+'?'+new URLSearchParams({offset:String(offset),q}));if(signal.aborted||version!==serial)return
+    if(mode==='users'){try{const live=await controlRequest('admin',{action:'presence_users',ids:result.items.map(x=>x.id)},signal,fetcher);onlineIds=new Set(live.ids)}catch{onlineIds=new Set()}if(signal.aborted||version!==serial)return}
     for(const r of result.items)content.append(item(r))
     if(!result.items.length)content.append(el('p','account-muted',t.empty))
     offset=result.nextOffset??0;more.hidden=result.nextOffset===null
