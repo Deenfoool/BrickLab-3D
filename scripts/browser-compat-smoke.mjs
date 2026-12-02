@@ -47,6 +47,8 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
    const source=location.url?location.url.split(/[?#]/)[0]+':'+location.lineNumber:''
    push(warnings,m.text()+(source?' @ '+source:''))
   })
+  if(process.env.BRICKLAB_NO_GZIP_STREAM==='1')await page.addInitScript(()=>{Object.defineProperty(window,'DecompressionStream',{value:undefined,configurable:true})})
+  if(process.env.BRICKLAB_LOCAL_ONLY==='1')await page.route('**/*',route=>new URL(route.request().url()).origin===base.origin?route.continue():route.abort())
   if(mapMode!=='normal')await page.route('https://raw.githubusercontent.com/swift502/Sketchbook/**/world.glb',async route=>{
    if(mapMode==='slow')await new Promise(resolve=>setTimeout(resolve,15000))
    await route.abort().catch(()=>{})
@@ -96,7 +98,7 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
   await page.reload({waitUntil:'domcontentloaded',timeout})
   await ready(page)
   await page.waitForTimeout(500)
-  output({engine,version,profile,scenario:name,status:errors.length||assets.length?'FAIL':warnings.length||apiErrors.length||optionalErrors.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
+  output({engine,version,profile,scenario:name,status:errors.length||assets.length||apiErrors.some(e=>/^5\d\d /.test(e))?'FAIL':warnings.length||apiErrors.length||optionalErrors.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
  } catch(error) {
   let startupPhase
   try{startupPhase=await page?.locator('#startup').getAttribute('data-phase',{timeout:1000})}catch{}

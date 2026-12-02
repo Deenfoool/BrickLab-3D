@@ -505,7 +505,7 @@ function currentPage() {
   return pages.includes(hash) ? hash : 'home'
 }
 
-async function refreshStudioLink(){const link=byId('timelapse-studio-link');if(!link)return;const token=++studioRequest;link.hidden=true;try{const response=await fetch('/api/timelapse/access',{credentials:'same-origin',cache:'no-store'});if(token===studioRequest)link.hidden=!response.ok}catch{}}
+async function refreshStudioLink(){const link=byId('timelapse-studio-link');if(!link)return;const token=++studioRequest;link.hidden=true;if(!cloudAccount.projectState().signedIn)return;try{const response=await fetch('/api/timelapse/access',{credentials:'same-origin',cache:'no-store'});if(token===studioRequest)link.hidden=!response.ok}catch{}}
 function render(initial = false) {
   void refreshStudioLink()
   closeMenu()

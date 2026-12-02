@@ -1,0 +1,58 @@
+name: BrickLab browser compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/cloud-migration']
+    paths: ['src/**','server/**','index.html','catalog/**','assets/**','vendor/**','scripts/browser-compat-smoke.mjs','.github/workflows/browser-compat.yml']
+  pull_request:
+    paths: ['src/**','server/**','index.html','catalog/**','assets/**','vendor/**','scripts/browser-compat-smoke.mjs','.github/workflows/browser-compat.yml']
+permissions:
+  contents: read
+concurrency:
+  group: browser-compat-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Start isolated guest server
+        run: |
+          HOST=127.0.0.1 PORT=8080 node server/index.js > /tmp/bricklab-browser-server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/api/health && exit 0
+            sleep 1
+          done
+          cat /tmp/bricklab-browser-server.log
+          exit 1
+      - name: Browser matrix and slow optional-map regression
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -o pipefail
+          docker run --rm --network host --shm-size=1g \
+            -v "$PWD/scripts/browser-compat-smoke.mjs:/input/smoke.mjs:ro" \
+            -e BRICKLAB_URL=http://127.0.0.1:8080/ -e BRICKLAB_ENGINES="$ENGINE" \
+            -e BRICKLAB_FIREFOX_HEADED=1 -e LIBGL_ALWAYS_SOFTWARE=1 -e GALLIUM_DRIVER=llvmpipe \
+            -e BRICKLAB_LOCAL_ONLY=1 -e BRICKLAB_MAP_MODE=slow -e BRICKLAB_ALLOW_WARNINGS=1 \
+            mcr.microsoft.com/playwright:v1.64.1-noble bash -lc '
+              mkdir -p /tmp/smoke && cd /tmp/smoke
+              npm install --no-audit --no-fund --save-exact playwright@1.64.1
+              cp /input/smoke.mjs .
+              xvfb-run -a node smoke.mjs
+            ' 2>&1 | tee /tmp/bricklab-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-${{ matrix.engine }}
+          path: /tmp/bricklab-browser*.log

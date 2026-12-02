@@ -16,3 +16,5 @@ The real-device matrix additionally requires Safari on macOS/iOS/iPadOS, Chrome/
 Initial matrix: 23 successful with warnings, 12 blocked by missing Firefox WebGL2 in the headless VPS environment, 1 WebKit 17.4 phone startup timeout. A blocked environment is not proof of browser incompatibility. CSP eval messages from the automated debugger must not justify relaxing CSP. Real device testing remains required.
 
 New test options: BRICKLAB_PROFILES, BRICKLAB_SCENARIOS, BRICKLAB_MAP_MODE=offline or slow, BRICKLAB_CONTEXT_TEST=1, BRICKLAB_FIREFOX_HEADED=1 with xvfb-run, and BRICKLAB_ALLOW_WARNINGS=1 (allows warnings but not browser errors or blocked environments). API failures record only HTTP status and path. Test reports remain local; no automatic device telemetry added.
+
+Additional options: BRICKLAB_NO_GZIP_STREAM=1 tests the HTTP gzip decoding fallback; BRICKLAB_LOCAL_ONLY=1 blocks requests outside the test origin. The new GitHub browser workflow uses the local server with no database or production credentials. Timelapse access/encoding requires separate authenticated tests. 

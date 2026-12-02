@@ -1,9 +1,9 @@
 import {readProjects,parseProject} from '../projects/documents.js'
 import {createProjectsClient} from '../menu/projects-client.js'
 import {readSceneLayers,hiddenSceneParts} from '../editor/scene-layers.js'
-import {loadPartModel,loadStudioGeometryModel,parts} from '../editor/parts.js?v=studio-replay-1'
+import {loadPartModel,loadStudioGeometryModel,parts} from '../editor/parts.js?v=compat-2'
 import {validateStudioGeometry,studioRenderAsset} from '../editor/studio-geometry.js'
-import {openTimelapseStudio} from '../editor/timelapse-studio.js?v=director-1'
+import {openTimelapseStudio} from '../editor/timelapse-studio.js?v=compat-2'
 const $=id=>document.getElementById(id)
 const status=$('studio-status'),home=$('studio-home'),local=$('studio-local'),cloud=$('studio-cloud')
 const client=createProjectsClient()

@@ -1,3 +1,4 @@
+import {observeSize} from '../compat/browser.js?v=1'
 import * as THREE from 'three'
 import {partMesh,parts,previewActuatorMesh} from './parts.js?v=studio-replay-1'
 import {createWorkbench} from './workbench-environment.js?v=table-1'
@@ -39,6 +40,8 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  key.position.set(1,3,2);fill.position.set(-2,1,-1.5);world.add(key,fill)
  const output=el('canvas'),ctx=output.getContext('2d',{alpha:false})
  viewport.append(output);output.style.width='100%';output.style.height='100%';output.style.display='block'
+ record.hidden=typeof MediaRecorder!=='function'||typeof MediaRecorder.isTypeSupported!=='function'||typeof output.captureStream!=='function'
+ if(record.hidden)controls.append(el('p','studio-help',offline.hidden?tr('Экспорт видео недоступен в этом браузере. Предпросмотр остаётся доступен.','Video export is unavailable in this browser. Preview is still available.'):tr('Запись со звуком недоступна. Используй экспорт по кадрам без звука.','Recording with audio is unavailable. Use video-only frame export.')))
  let renderer,focusPass,observer,workbench,offlineTask,recordPending=false,closed=false,playing=false,frame=0,current=0,lastDraw=-Infinity,lastRendered=-Infinity,startedAt=0,recorder,stream,chunks=[],cancelRecording=false
  const buckets=[],loose=[],templates=[],center=new THREE.Vector3(),extent=new THREE.Vector3(),bounds=new THREE.Box3()
  const matrix=new THREE.Matrix4(),composed=new THREE.Matrix4(),point=new THREE.Vector3(),quat=new THREE.Quaternion(),scale=new THREE.Vector3(1,1,1),box=new THREE.Box3()
@@ -243,7 +246,7 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
  }
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  d.addEventListener('visibilitychange',visibility)
- try{initMeshes();floor.position.y=bounds.min.y-.5;renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(1);renderer.outputColorSpace=THREE.SRGBColorSpace;d.body.append(dialog);dialog.showModal();observer=new ResizeObserver(fitPreview);observer.observe(stage);
+ try{initMeshes();floor.position.y=bounds.min.y-.5;renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(1);renderer.outputColorSpace=THREE.SRGBColorSpace;d.body.append(dialog);dialog.showModal();observer=observeSize(stage,fitPreview);
   const mechanismOptions=all.filter(p=>p.design==='62821'||/axle|gear|motor|crank|shaft/i.test(parts[p.design]?.en??'')).slice(0,500).map(p=>[p.id,(parts[p.design]?.[language]??p.design)+' · '+p.id]);
   ui=mountDirectorControls({controls,timeline,doc,nodes,read:()=>scenario,change:recompute,seek:seekTo,time:()=>current,shots:()=>shots,completion:()=>completion,save:()=>{if(!storageKey)throw Error('No scenario storage');localStorage.setItem(storageKey,JSON.stringify(scenario))},load:recompute,chooseMusic,hasMusic:()=>Boolean(audioBuffer),mechanismOptions,tr,status:message=>status.textContent=message});
   recompute(scenario);resize();changeBackground();
