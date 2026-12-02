@@ -1,3 +1,4 @@
+import {flexibleAxleProfiles,flexibleAxleEndPorts} from './flexible-axles.js'
 import technic from '../../catalog/technic.json?v=connector-coverage' with { type: 'json' }
 import profiles from '../../catalog/snap-profiles.json?v=technic-seats' with { type: 'json' }
 import designs from '../../catalog/snap-parts.json?v=half-pin-seats' with { type: 'json' }
@@ -31,6 +32,36 @@ const catalogs = [{ ...profiles, parts: designs }, plates, slopes, tiles, remain
 }))
 const catalogFor = design => catalogs.find(catalog => Object.hasOwn(catalog.parts, design))
 const imported = new Map()
+// Ordinary rectangular System plates have open underside clutch tubes at the
+// centers of four adjacent stud seats. Do not infer this geometry for tiles,
+// modified plates, panels, or parts whose underside has not been classified.
+// Keep the original shadow/support IDs: old saved connections remain valid.
+const rectangularTubePlates = new Set([
+  '3022','3021','3020','3795','3034','3832','2445','91988','4282',
+  '11212','3031','3032','3035','3030','3029','3958','3036','3033','3028','3456','3027','3026',
+])
+function plateTubeSeats(design, ports) {
+  if (!rectangularTubePlates.has(design)) return []
+  const ordinarySeat = p => p.gender === 'F' && p.role === 'anti-stud' &&
+    !p.legacy && p.openings.includes('start') &&
+    p.start[1] === 8 && p.axis[0] === 0 && p.axis[1] === -1 && p.axis[2] === 0 &&
+    p.sections.length === 1 && p.sections[0].shape === 'R' &&
+    p.sections[0].radius === 6 && p.sections[0].length === 4
+  const grid = new Set(ports.filter(ordinarySeat).map(p => `${p.start[0]},${p.start[2]}`))
+  const result = []
+  for (const p of ports.filter(ordinarySeat)) {
+    const [x,,z] = p.start
+    // Require all four neighboring seats; no edge, gap, or overhang inference.
+    if (![[x+20,z],[x,z+20],[x+20,z+20]].every(([a,b]) => grid.has(`${a},${b}`))) continue
+    const center = [x+10,8,z+10]
+    if (ports.some(q => q.start.every((v,i) => v === center[i])) ||
+        result.some(q => q.start.every((v,i) => v === center[i]))) continue
+    result.push({ id: `plate-tube-${center[0]}-${center[2]}`, role:'anti-stud', gender:'F',
+      openings:['start'], start:center, axis:[0,-1,0], sections:[{shape:'R',radius:6,length:4}] })
+  }
+  return result
+}
+
 const roundPlateAxleHole = {
   id: 'axle-hole', role: 'key', gender: 'F', openings: ['start', 'end'],
   start: [0, 0, 0], axis: [0, 1, 0], reference: [1, 0, 0],
@@ -105,8 +136,10 @@ export function portsFor(design) {
       ...(catalog.definitions[type].role === 'tyre-seat' && { design }),
       ...(suspensionPorts[design] && /:(?:fake-)?spring-[01]$/.test(catalog.definitions[type].group ?? '') && { legacy: true }),
     })) ?? support[design]?.ports ?? noPorts
-    const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
+    const supported = [...base, ...(suspensionPorts[design] ?? [])]
+    supported.push(...plateTubeSeats(design, supported))
     if (design==='7244') supported.push(nativeBeamAxle())
+    if(design==='89678')for(const port of supported)if(port.id==='shadow-f823d7560dec'&&port.role==='rod-bore'&&port.sections.length===1&&port.sections[0].radius===4&&port.sections[0].length===24)port.studEnd='end'
     // Verified against 6141.dat, 3062bs01.dat and 2819.dat.
     if(design==='6141'&&!supported.some(port=>port.role==='stud'))supported.push({
       id:'6141-top-stud',role:'stud',gender:'M',openings:['end'],start:[0,0,0],axis:[0,-1,0],
@@ -117,9 +150,10 @@ export function portsFor(design) {
     if(design==='2819'&&!supported.some(port=>port.role==='blind-key'||port.role==='key'))supported.push({
       id:'2819-steering-axle',role:'blind-key',gender:'F',openings:['end'],start:[0,4,0],axis:[0,1,0],reference:[1,0,0],
       sections:[{shape:'A',radius:6,length:12},{shape:'R',radius:6,length:3}]})
-    if(design==='32199')for(const port of supported){
+    if(Object.hasOwn(flexibleAxleProfiles,design))for(const port of supported){
       port.flexible=true
-      if(port.role==='axle')port.flexTipRanges=[[0,20],[200,220]]
+      const length=flexibleAxleProfiles[design].length
+      if(port.role==='axle'&&length)port.flexTipRanges=[[0,20],[length-20,length]]
     }
     if(design==='62821')for(const port of supported)if(port.role==='rod'&&port.gender==='M')port.satelliteSupport=true
     if(design==='6589')for(const port of supported)if(port.role==='key'&&port.gender==='F')port.satelliteBore=true
@@ -262,3 +296,6 @@ export const gearRacks = {
   // Pitch plane confirmed by the installed 12T pinion (center Y=-20, radius 15).
   87761: { start: [0, -5, 0], axis: [1, 0, 0], normal: [0, -1, 0], length: 64, width: 20, pitch: 8 },
 }
+
+// Parametric axles expose two instance-specific terminals, not a fictional straight shaft through the curved body.
+export function portsForPart(part){return part?.flexibleAxle?flexibleAxleEndPorts(part.design,part.flexibleAxle):portsFor(part?.design)}

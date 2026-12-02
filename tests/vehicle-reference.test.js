@@ -578,3 +578,55 @@ test('rack steering closes both kingpins on separate connected chassis supports'
  const disconnected=jointBodies(ids,joints.filter(j=>!(j.a==='baseL'&&j.b==='baseR')))
  assert.equal(linkageDrive('pinion',disconnected,[rack],[gear],drive),null)
 })
+
+test('Supra 20T pinion, 28T carrier and three 12T bevel gears recover as one differential',async()=>{
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
+ const {createAssembly,connectAligned,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
+ const s=Math.SQRT1_2
+ const p=(id,design,position,rotation=[0,0,0,1])=>({id,design,position,rotation})
+ // Exact source layout, in the equivalent native housing coordinate system.
+ // The embedded mesh has a 36.25 LDU origin offset, not a different axle layout.
+ const housing=p('housing','62821b',[70.00002,53.95,29.99998],[s,-s,0,0])
+ const frame=p('frame','64179',[70,54,29.99998],[s,0,s,0])
+ const a=p('left','4519',[70.00002,54,69.99998],[s,0,s,0])
+ const b=p('right','4519',[70.00002,54,-10.00002],[s,0,s,0])
+ const l=p('side-left','6589',[70.00002,54,47.49998],[1,0,0,0])
+ const r=p('side-right','6589',[70.00002,54,12.49998],[0,0,1,0])
+ const satellite=p('satellite','6589',[87.50003,54,29.99998],[-.7010574838578635,-.09229520207942309,.7010574838578635,.09229520207942306])
+ const input=p('input','4519',[10.00002,54,29.99999],[.9961947934165472,0,0,.08715465317332699])
+ const pinion=p('pinion','32269',[30.00002,54,30],[.7044160938075725,.06162764627082118,.7044160938075723,.061627646270821186])
+ const parts=[housing,frame,a,b,l,r,satellite,input,pinion],before=JSON.stringify(parts)
+ const baseline=createAssembly(parts,[])
+ for(const [shaft,socket] of [[a,frame],[b,frame],[a,l],[b,r],[input,frame],[input,pinion]])assert.equal(connectAligned(baseline,[shaft],[socket]).length,1,shaft.id+' -> '+socket.id)
+ const links=baseline.connections.map(({shaft,socket,fit})=>({shaft,socket,placement:fit.placement}))
+ const opts={onlyCarriers:true,yieldTask:async()=>{}}
+ const result=await alignImportedKeyedParts(parts,links,opts)
+ assert.equal(result.repairs.length,1,JSON.stringify(result.skipped))
+ assert.equal(result.links.length,links.length+3)
+ assert.ok(Math.abs(result.parts[0].position[1]-54)<1e-8)
+ assert.equal(JSON.stringify(parts),before)
+ const assembly=createAssembly(result.parts,result.links)
+ const [unit]=recognizeDifferentials(result.parts,assembly.connections)
+ assert.equal(unit.status,'recognized',JSON.stringify(unit))
+ assert.ok(assembly.connections.some(c=>c.shaft.part===housing.id&&c.socket.part===satellite.id&&c.fit.motion.rotation==='continuous'))
+ for(const selected of [input.id,pinion.id,housing.id]){
+  const motion=rotationMotion(selected,result.parts,assembly)
+  assert.ok(motion?.ok&&motion.differential,selected+' '+motion?.reason)
+  assert.equal(motion.differential.axles.length,1)
+  if(selected!==housing.id)assert.ok(Math.abs(Math.abs(motion.differential.axles[0].ratio)-5/7)<1e-8)
+  for(const angle of [-.4,.4]){
+   const poses=rotationPoses(result.parts,motion,angle)
+   assert.ok(poses)
+   for(const id of [housing.id,pinion.id,a.id,b.id,l.id,r.id,satellite.id])assert.ok(poses.some(p=>p.id===id),id)
+   assert.ok(!poses.some(p=>p.id===frame.id))
+  }
+ }
+ const again=await alignImportedKeyedParts(result.parts,result.links,opts)
+ assert.equal(again.repairs.length,0)
+ const protectedResult=await alignImportedKeyedParts(parts,links,{...opts,fixed:new Set([housing.id])})
+ assert.equal(protectedResult.repairs.length,0)
+ const missing=await alignImportedKeyedParts(parts.filter(p=>p!==satellite),links,opts)
+ assert.equal(missing.repairs.length,0)
+ assert.equal(missing.links.length,links.length)
+})

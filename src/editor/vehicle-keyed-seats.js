@@ -4,7 +4,8 @@ import {connectionMode,portLength} from '../mechanics/axial.js?v=linear-actuator
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {createAssembly,connectPlaced} from './model.js?v=stage2-differential-1'
 import {recognizeDifferentials} from './differential-recognition.js'
-const embeddedCarrier=part=>portsFor(part.design).some(p=>p.crown&&p.carrierAxis)
+// The canonical LDraw housing and digest-verified embedded variants share the same bearing IDs.
+const differentialCarrier=part=>portsFor(part.design).some(p=>p.crown)&&portsFor(part.design).some(p=>p.id==='differential-bearing-left')
 
 // Confirmed source-datum errors on these catalog families. Do not repair
 // arbitrary imported parts, unknown geometry or already connected bodies.
@@ -14,7 +15,7 @@ const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.po
 const cancel=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 
-export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),signal,yieldTask=pause,progress=()=>{}}={}){
+export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),signal,yieldTask=pause,progress=()=>{},onlyCarriers=false}={}){
  cancel(signal)
  if(parts.length>6000)throw Error('keyed_repair_part_limit')
  const baseline=createAssembly(parts,links,{belts})
@@ -22,7 +23,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
  if(baselineKeys.size!==links.length||links.some(l=>!baselineKeys.has(key(l)))||baseline.belts.length!==belts.length)throw Error('invalid_baseline')
  const protectedIds=new Set([...hidden,...fixed,...links.flatMap(l=>[l.shaft.part,l.socket.part]),...belts.flatMap(b=>[b.a?.part,b.b?.part])])
  const shafts=parts.flatMap(part=>hidden.has(part.id)?[]:portsFor(part.design).filter(p=>!p.legacy&&p.gender==='M'&&p.role==='axle').map(port=>({part,port,world:worldPort(part,port)})))
- const targets=parts.filter(p=>(supported.has(p.design)||embeddedCarrier(p))&&!protectedIds.has(p.id)&&!p.mirrored)
+ const targets=parts.filter(p=>(differentialCarrier(p)||!onlyCarriers&&supported.has(p.design))&&!protectedIds.has(p.id)&&!p.mirrored)
  const updated=new Map(),repairs=[],skipped=[],added=[]
  const limit=128
  const proposals=[],contested=new Set()
@@ -32,7 +33,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
   await yieldTask()
   cancel(signal)
   progress({done:index,total:Math.min(targets.length,limit),repairs:repairs.length})
-  const candidates=[],carrier=embeddedCarrier(part)
+  const candidates=[],carrier=differentialCarrier(part)
   for(const female of portsFor(part.design).filter(p=>p.gender==='F'&&!p.legacy&&(carrier?p.id.startsWith('differential-bearing-'):p.role==='key'))){
    const f=worldPort(part,female)
    for(const {part:shaftPart,port:male,world:m} of shafts){
@@ -42,7 +43,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
     const delta=m.start.clone().sub(f.start),offset=delta.dot(f.axis)
     delta.addScaledVector(f.axis,-offset)
     const length=delta.length()
-    if(length<=.01||length>((carrier||part.design==='89679') ? .1 : capture))continue
+    if((!carrier&&length<=.01)||length>((carrier||part.design==='89679') ? .1 : capture))continue
     const end=offset+Math.sign(alignment)*portLength(male)
     if(Math.min(portLength(female),Math.max(offset,end))-Math.max(0,Math.min(offset,end))<=.01)continue
     const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
@@ -106,8 +107,23 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
    }
   }
   if(proposed.length!==candidates.length){skipped.push({id:part.id,reason:failure??'inconsistent_keyed_seats',...(conflicts.length?{conflicts}:{})});continue}
-  if(embeddedCarrier(part)&&!recognizeDifferentials(next,scratch.connections).some(r=>r.carrier===part.id&&r.status==='recognized')){
-   skipped.push({id:part.id,reason:'unvalidated_carrier_geometry'});continue
+  if(differentialCarrier(part)){
+   const unit=recognizeDifferentials(next,scratch.connections).find(r=>r.carrier===part.id&&r.status==='recognized')
+   if(!unit){skipped.push({id:part.id,reason:'unvalidated_carrier_geometry'});continue}
+   const satellite=next.find(p=>p.id===unit.satellite.gear)
+   if(hidden.has(satellite.id)||fixed.has(satellite.id)){skipped.push({id:part.id,reason:'protected_carrier_satellite'});continue}
+   const rod=portsFor(pose.design).find(p=>p.gender==='M'&&p.role==='rod'&&p.satelliteSupport)
+   const bore=portsFor(satellite.design).find(p=>p.gender==='F'&&p.satelliteBore)
+   if(!rod||!bore){skipped.push({id:part.id,reason:'missing_satellite_profile'});continue}
+   const support={shaft:{part:pose.id,port:rod.id},socket:{part:satellite.id,port:bore.id}}
+   const fit=connectPlaced(scratch,pose,satellite,support)
+   if(!fit.ok||fit.motion.rotation!=='continuous'){
+    skipped.push({id:part.id,reason:'invalid_satellite_support',detail:fit.reason});continue
+   }
+   proposed.push({...support,placement:fit.placement})
+   if(!recognizeDifferentials(next,scratch.connections).some(r=>r.carrier===part.id&&r.status==='recognized')){
+    skipped.push({id:part.id,reason:'unvalidated_satellite_support'});continue
+   }
   }
   updated.set(part.id,pose);added.push(...proposed)
   repairs.push({id:part.id,design:part.design,delta:delta.toArray(),translationLdu:delta.length(),links:proposed.length})

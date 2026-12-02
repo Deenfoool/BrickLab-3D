@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {partMesh,parts} from './parts.js?v=system-complete'
+import {partMesh,parts,previewFlexibleAxleMesh} from './parts.js?v=system-complete'
 import {createBeltScene} from './belt-scene.js?v=belt-drive'
 export function openPhotoStudio({document:doc,models,hidden,language,signal}){
  const ru=language==='ru',tr=(a,b)=>ru?a:b,d=document
@@ -36,7 +36,7 @@ export function openPhotoStudio({document:doc,models,hidden,language,signal}){
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  try{
   const visible=doc.parts.filter(p=>!hidden.has(p.id));if(!visible.length||visible.some(p=>!models.has(p.design)))throw Error('missing_geometry')
-  for(const p of visible){const object=partMesh(models.get(p.design),p.color??parts[p.design].color);object.position.fromArray(p.position);object.quaternion.fromArray(p.rotation);object.scale.x=p.mirrored?-1:1;group.add(object)}
+  for(const p of visible){const object=partMesh(models.get(p.design),p.color??parts[p.design].color);previewFlexibleAxleMesh(object,p);object.position.fromArray(p.position);object.quaternion.fromArray(p.rotation);object.scale.x=p.mirrored?-1:1;group.add(object)}
   const bounds=new THREE.Box3().setFromObject(group);bounds.getCenter(center);bounds.getSize(extent)
   const map=new Map(visible.map(p=>[p.id,p]));belts=createBeltScene(world,id=>map.get(id),invalidate);belts.set((doc.belts??[]).filter(b=>map.has(b.a?.part)&&map.has(b.b?.part)))
   const c=d.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d'),g=ctx.createRadialGradient(64,64,4,64,64,62);g.addColorStop(0,'rgba(0,0,0,.5)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,128,128);texture=new THREE.CanvasTexture(c);geometry=new THREE.PlaneGeometry(1,1);material=new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,side:THREE.DoubleSide});shadow=new THREE.Mesh(geometry,material);shadow.rotation.x=-Math.PI/2;shadow.position.set(center.x,bounds.min.y-1,center.z);shadow.scale.set(Math.max(2,extent.x)*1.5,Math.max(2,extent.z)*1.5,1);world.add(shadow)
