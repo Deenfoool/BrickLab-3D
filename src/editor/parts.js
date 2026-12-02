@@ -1,3 +1,4 @@
+import {flexibleAxleShape,flexibleAxleFrames,flexibleAxleFrameAt} from '../mechanics/flexible-axles.js'
 import * as THREE from 'three'
 import { LDrawLoader } from 'three/addons/loaders/LDrawLoader.js'
 import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js'
@@ -250,11 +251,55 @@ export function partMesh(model, color, ghost = false) {
     group.add(new THREE.Mesh(mesh, colors ? (colors.length === 1 ? colors[0] : colors) : finish))
   }
   group.userData.finish = finish
+  finish.addEventListener('dispose',()=>releaseFlexibleMesh(group))
   return group
+}
+
+// Each instance owns only its deformed clones. Never change the catalog
+// geometry used by another straight or differently curved axle.
+const flexMeshes=new WeakMap()
+function releaseFlexibleMesh(group){
+ const prior=flexMeshes.get(group)
+ if(!prior)return
+ for(const {mesh,source,geometry} of prior.items){mesh.geometry=source;geometry.dispose()}
+ delete group.userData.flexBounds
+ flexMeshes.delete(group)
+}
+export function previewFlexibleAxleMesh(group,part){
+ const previous=flexMeshes.get(group)
+ if(previous?.record===part.flexibleAxle&&previous?.design===part.design)return
+ if(previous)releaseFlexibleMesh(group)
+ if(!part.flexibleAxle)return
+ const shape=flexibleAxleShape(part.design,part.flexibleAxle)
+ if(!shape)throw Error('invalid_flexible_axle_shape')
+ const frames=flexibleAxleFrames(shape),items=[],bounds=new THREE.Box3(),cache=new Map()
+ for(const mesh of group.children){
+  if(!mesh.isMesh)continue
+  const source=mesh.geometry,geometry=source.clone(),pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+   let frame=cache.get(x)
+   if(!frame){frame=flexibleAxleFrameAt(frames,x-shape.profile.origin);cache.set(x,frame)}
+   const {point:p,tangent:t,normal:n,binormal:b}=frame
+   pos.setXYZ(i,p[0]+y*n[0]+z*b[0],p[1]+y*n[1]+z*b[1],p[2]+y*n[2]+z*b[2])
+   if(normal){
+    const u=normal.getX(i),v=normal.getY(i),w=normal.getZ(i)
+    normal.setXYZ(i,u*t[0]+v*n[0]+w*b[0],u*t[1]+v*n[1]+w*b[1],u*t[2]+v*n[2]+w*b[2])
+   }
+  }
+  pos.needsUpdate=true
+  if(normal)normal.needsUpdate=true
+  geometry.computeBoundingBox();geometry.computeBoundingSphere()
+  bounds.union(geometry.boundingBox)
+  mesh.geometry=geometry;items.push({mesh,source,geometry})
+ }
+ group.userData.flexBounds=bounds
+ flexMeshes.set(group,{record:part.flexibleAxle,design:part.design,items})
 }
 
 // Actuator parts retain their original mesh positions; only the screw input and rod move in preview.
 export function previewActuatorMesh(group,part){
+  previewFlexibleAxleMesh(group,part)
   const rod=actuatorOffset(part)+(part.previewActuatorRod??0),phase=actuatorPhase(part)+(part.previewActuatorInput??0)
   group.userData.actuatorRodOffset=rod
   for(const mesh of group.children){
