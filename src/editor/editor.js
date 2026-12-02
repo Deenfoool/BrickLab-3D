@@ -107,7 +107,10 @@ export async function mountEditor(root, { document, projectId, language, save, d
       if(Object.hasOwn(parts,id))throw Error('studio_design_conflict')
       const model=await loadStudioGeometryModel(studioModelText(pack,id))
       if(signal.aborted){for(const g of model.meshes)g.dispose();return}
-      const value={design:id,en:'Studio part '+spec.sourceDesign,ru:'Деталь Studio '+spec.sourceDesign,color:'#9ba3ad',group:'other'}
+      const verifiedDifferential=portsFor(id).some(port=>port.crown&&port.carrierAxis)
+      const value=verifiedDifferential
+        ? {design:id,sourceDesign:spec.sourceDesign,en:'Technic Differential with One Gear 28 Tooth Bevel',ru:'Дифференциал',color:'#9ba3ad',group:parts['62821']?.group??'other'}
+        : {design:id,en:'Studio part '+spec.sourceDesign,ru:'Деталь Studio '+spec.sourceDesign,color:'#9ba3ad',group:'other'}
       parts[id]=value;embeddedParts.set(id,value);models.set(id,model)
     }
   }
@@ -366,7 +369,28 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(count)acceptedBeltIds.set(record.id,count-1)
     else initialIssues.push({kind:'belt',a:record?.a?.part,b:record?.b?.part,portA:record?.a?.groove,portB:record?.b?.groove})
   }
+  // Old Studio exports can leave a verified differential disconnected by
+  // a sub-LDU source-datum error. Restore only complete, isolated carriers,
+  // never move locked/hidden bodies or discard an existing saved link.
+  let recoveredDifferentials=0
+  if(!discardedLinks&&!discardedBelts&&!hiddenParts.length&&state.parts.some(p=>portsFor(p.design).some(port=>port.crown&&port.carrierAxis))){
+    try{
+      const {alignImportedKeyedParts}=await import('./vehicle-keyed-seats.js?v=differential-import-1')
+      const result=await alignImportedKeyedParts(state.parts,assembly.connections.map(connectionRecord),{
+        onlyCarriers:true,belts:state.belts,hidden:hiddenSceneParts(layers,state.parts),
+        fixed:new Set(layers.lockedPartIds??[]),signal})
+      if(signal.aborted)return
+      if(result.repairs.length){
+        const repaired=createAssembly(result.parts,result.links,{belts:state.belts})
+        if(repaired.connections.length===result.links.length&&repaired.belts.length===state.belts.length){
+          state.parts=result.parts;state.links=result.links;assembly=repaired
+          recoveredDifferentials=result.repairs.length
+        }
+      }
+    }catch(error){if(signal.aborted)return;console.warn('Differential recovery skipped',error)}
+  }
   const loadNotice = [
+    recoveredDifferentials ? (language==='ru'?'Восстановлены посадки дифференциалов: ':'Differential seats restored: ')+recoveredDifferentials : '',
     failedModels.size ? t.modelsUnavailable(failedModels.size) : '',
     discardedLinks ? t.discarded(discardedLinks) : '',
     discardedBelts ? t.beltsDiscarded(discardedBelts) : '',
