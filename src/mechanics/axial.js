@@ -3,6 +3,10 @@
 const EPSILON = 1e-6
 const RADIUS_TOLERANCE = 0.05
 const MIN_ENGAGEMENT = 1
+// Studio's rounded transforms can place a collar a few thousandths of an
+// LDU past an exact section boundary. Only validate such existing seats at
+// a nearby, independently valid nominal breakpoint. Never relax insertion.
+const SEATED_BOUNDARY_TOLERANCE = .005
 
 const MOTION = {
   'axle:bearing': { rotation: 'continuous', translation: true },
@@ -250,11 +254,24 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
     return { ok: false, reason: 'stroke-limit' }
   }
 
-  const fit = fitAt(male, female, offset, direction)
+  let fit = fitAt(male, female, offset, direction)
+  const events = breakpoints(male, female, direction)
+  let fitOffset = offset
+  if (seated && !mode.seat && !mode.tube && !mode.clutch && !mode.axialRange &&
+      mode.rotation !== 'detented' && ['profile-interference','closed-end'].includes(fit.reason)) {
+    const near = events.filter(point => Math.abs(point - offset) <= SEATED_BOUNDARY_TOLERANCE)
+      .sort((a,b) => Math.abs(a-offset) - Math.abs(b-offset))
+    for (const point of near) {
+      const nominal = fitAt(male, female, point, direction)
+      if (nominal.reason || nominal.engagement + EPSILON < MIN_ENGAGEMENT) continue
+      fit = nominal
+      fitOffset = point
+      break
+    }
+  }
   if (fit.reason || fit.engagement + EPSILON < MIN_ENGAGEMENT) {
     return { ok: false, reason: fit.reason ?? 'insufficient-engagement' }
   }
-  const events = breakpoints(male, female, direction)
   const pathBlocked = !seated && sweep(male, female, offset, direction, side, events)
   if (pathBlocked) return { ok: false, reason: pathBlocked }
 
@@ -263,7 +280,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
   const keyStep = mode.inputScrew || (!(mode.clutch && seated) && !mode.tube && ['locked', 'fixed'].includes(mode.rotation)) ? Math.PI / 2 : null
   const snappedRoll = detents.length ? nearestDetent(detents, roll)
     : keyStep === null ? roll : Math.round(roll / keyStep) * keyStep
-  const [low, high] = fit.interval.map(point => (point - offset) * direction).sort((a, b) => a - b)
+  const [low, high] = fit.interval.map(point => (point - fitOffset) * direction).sort((a, b) => a - b)
   return {
     ok: true,
     occupancy: { shaft: [low, high], socket: fit.interval },
@@ -272,7 +289,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
       friction: mode.friction ?? false,
       detents,
       travel: mode.axialRange ? mode.axialRange.map(limit => limit - shift) : mode.translation
-        ? [-1, 1].map(sign => travelLimit(male, female, offset, direction, events, sign) - offset)
+        ? [-1, 1].map(sign => travelLimit(male, female, fitOffset, direction, events, sign) - fitOffset)
         : [0, 0],
     },
     placement: { offset, direction, side, roll: snappedRoll, keyStep, ...(detents.length ? { detents } : {}) },
