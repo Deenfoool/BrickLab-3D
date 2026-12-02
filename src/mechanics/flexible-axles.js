@@ -81,16 +81,36 @@ function bezier(points,t){
  let p=points.map(v=>v.slice());for(let n=p.length-1;n>0;n--)for(let i=0;i<n;i++)p[i]=lerp(p[i],p[i+1],t);return p[0];
 }
 function derivative(p){return p.slice(1).map((v,i)=>mul(sub(v,p[i]),p.length-1))}
-function curveMetrics(p,minRadius=0,steps=96){
- const d=derivative(p),dd=derivative(d);let length=0,energy=0,maxCurvature=0;
+// Reuse Bernstein weights. Interactive hover must not allocate a complete
+// de Casteljau triangle for every derivative at every trial length.
+const metricWeights=new Map()
+function weightsFor(steps){
+ if(metricWeights.has(steps))return metricWeights.get(steps)
+ const weights=new Float64Array((steps+1)*13),c6=[1,6,15,20,15,6,1],c5=[1,5,10,10,5,1]
  for(let i=0;i<=steps;i++){
-  const t=i/steps,v=bezier(d,t),a=bezier(dd,t),speed=norm(v);if(speed<1e-5)return null;
-  const k=norm(cross(v,a))/(speed**3),w=i===0||i===steps?1:i%2?4:2;
-  if(!Number.isFinite(k))return null;
-  length+=w*speed;energy+=w*k*k*speed;maxCurvature=Math.max(maxCurvature,k);
+  const t=i/steps,u=1-t,at=i*13
+  for(let j=0;j<7;j++)weights[at+j]=c6[j]*t**j*u**(6-j)
+  for(let j=0;j<6;j++)weights[at+7+j]=c5[j]*t**j*u**(5-j)
  }
- if(minRadius>0&&maxCurvature>1/minRadius+1e-6)return null;
- return {length:length/(3*steps),energy:energy/(3*steps),maxCurvature};
+ metricWeights.set(steps,weights);return weights
+}
+function curveMetrics(p,minRadius=0,steps=96){
+ const d=derivative(p),dd=derivative(d),weights=weightsFor(steps)
+ let length=0,energy=0,maxCurvature=0
+ for(let i=0;i<=steps;i++){
+  const at=i*13
+  let vx=0,vy=0,vz=0,ax=0,ay=0,az=0
+  for(let j=0;j<7;j++){const w=weights[at+j],v=d[j];vx+=w*v[0];vy+=w*v[1];vz+=w*v[2]}
+  for(let j=0;j<6;j++){const w=weights[at+7+j],v=dd[j];ax+=w*v[0];ay+=w*v[1];az+=w*v[2]}
+  const speed=Math.hypot(vx,vy,vz)
+  if(speed<1e-5)return null
+  const k=Math.hypot(vy*az-vz*ay,vz*ax-vx*az,vx*ay-vy*ax)/(speed**3)
+  if(!Number.isFinite(k))return null
+  const w=i===0||i===steps?1:i%2?4:2
+  length+=w*speed;energy+=w*k*k*speed;maxCurvature=Math.max(maxCurvature,k)
+ }
+ if(minRadius>0&&maxCurvature>1/minRadius+1e-6)return null
+ return {length:length/(3*steps),energy:energy/(3*steps),maxCurvature}
 }
 function curveSamples(p,steps=128){
  const d=derivative(p),out=[];let s=0,last;
