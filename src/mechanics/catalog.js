@@ -11,6 +11,7 @@ import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'j
 
 import { linearActuators, actuatorMounts } from './actuators.js'
 import { studioPorts } from './studio-profiles.js'
+import { supplementalPorts,nativeBeamAxle } from './technic-supplement.js'
 
 export { technic }
 
@@ -80,7 +81,7 @@ const suspensionPorts = Object.fromEntries(shockFamilies.flatMap(({ group, rod, 
 ]))
 
 export function hasConnectors(design) {
-  if (studioPorts(design)?.length) return true
+  if (studioPorts(design)?.length || Object.hasOwn(supplementalPorts,design)) return true
   // LDraw 62821.dat is the BrickLink/Rebrickable 62821b design.
   if (design === '62821b') return hasConnectors('62821')
   return Object.hasOwn(technic, design) || Object.hasOwn(turntables, design) ||
@@ -90,6 +91,7 @@ export function hasConnectors(design) {
 export function portsFor(design) {
   const local = studioPorts(design)
   if (local) return local
+  if (Object.hasOwn(supplementalPorts,design)) return supplementalPorts[design]
   // Keep the imported design ID; use the canonical geometry and stable port IDs.
   if (design === '62821b') return portsFor('62821')
   if (Object.hasOwn(technic, design)) return technic[design]
@@ -99,11 +101,12 @@ export function portsFor(design) {
     const catalog = catalogFor(profileDesign)
     const base = catalog?.parts[profileDesign].map(([key, type, point]) => ({
       id: `shadow-${key}`, ...catalog.definitions[type], ...catalog.locations[point],
-      ...(catalog.definitions[type].role === 'rim-seat' && { mates: profiles.rimMates[design] }),
+      ...(catalog.definitions[type].role === 'rim-seat' && { mates: design==='56904'?{...profiles.rimMates[design],30699:[-2,1]}:profiles.rimMates[design] }),
       ...(catalog.definitions[type].role === 'tyre-seat' && { design }),
       ...(suspensionPorts[design] && /:(?:fake-)?spring-[01]$/.test(catalog.definitions[type].group ?? '') && { legacy: true }),
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
+    if (design==='7244') supported.push(nativeBeamAxle())
     if (linearActuators[design]) {
       const input=supported.find(port=>port.id===linearActuators[design].inputPort)
       if(input)input.actuatorInput=true
