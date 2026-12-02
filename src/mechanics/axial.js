@@ -296,7 +296,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
     const cores=profile(female).filter(s=>s.radius===6&&['A','R'].includes(s.shape))
     const engagement=ranges.reduce((n,[a,b])=>{
       const interval=[offset+direction*a,offset+direction*b].sort((x,y)=>x-y)
-      return n+cores.reduce((m,s)=>m+overlap(interval,s.interval),0)
+      return n+cores.reduce((m,s)=>m+Math.max(0,overlap(interval,s.interval)),0)
     },0)
     if(engagement>=(mode.satelliteSupport?4:8)-EPSILON){
       const shaft=fit.interval.map(p=>(p-offset)*direction).sort((a,b)=>a-b)
