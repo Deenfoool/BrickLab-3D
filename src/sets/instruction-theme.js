@@ -1,4 +1,5 @@
-import themes from '../../catalog/sets/themes.json' with { type: 'json' }
+import {loadCatalogJson} from '../catalog/load-json.js?v=1'
+const themes = await loadCatalogJson(new URL('../../catalog/sets/themes.json', import.meta.url))
 
 // Temporary scope of the instruction catalog, not the editor's part library.
 // Use the actual Technic root, never other themes that happen to share its name.

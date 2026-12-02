@@ -14,8 +14,8 @@ test('browser loader reads JSON without import attributes and reports HTTP and p
  await assert.rejects(fetchCatalogJson(url,async()=>({ok:true,json:async()=>{throw Error('bad')}})),/Invalid catalog JSON/)
 })
 test('editor catalog entry points contain no JSON import attributes or toReversed',async()=>{
- for(const name of ['editor/parts-data.js','mechanics/catalog.js','sets/catalog.js','sets/instruction-sources.js']){
+ for(const name of ['editor/parts-data.js','mechanics/catalog.js','sets/catalog.js','sets/instruction-sources.js','sets/instruction-theme.js']){
   const source=await readFile(new URL('../src/'+name,import.meta.url),'utf8')
-  assert.doesNotMatch(source,/\\bwith\\s*\\{\\s*type\\s*:\\s*['"]json/);assert.doesNotMatch(source,/\\.toReversed\\(/)
+  assert.doesNotMatch(source,/\bwith\s*\{\s*type\s*:\s*['"]json/);assert.doesNotMatch(source,/\.toReversed\(/)
  }
 })

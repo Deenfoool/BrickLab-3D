@@ -3,7 +3,6 @@ import {flexibleAxleProfiles} from '../mechanics/flexible-axles.js'
 
 import { sectionsFor } from './library-data.js?v=system-tiles'
 
-
 const [library, buggyParts, engineParts] = await Promise.all([
   loadCatalogJson(new URL("../../catalog/parts-library.json?v=system-complete", import.meta.url)),
   loadCatalogJson(new URL("../../catalog/dune-buggy-parts.json?v=8845", import.meta.url)),

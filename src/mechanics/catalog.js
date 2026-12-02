@@ -1,14 +1,6 @@
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import {flexibleAxleProfiles,flexibleAxleEndPorts} from './flexible-axles.js'
 
-
-
-
-
-
-
-
-
 import { linearActuators, actuatorMounts } from './actuators.js'
 import { studioPorts } from './studio-profiles.js'
 import { supplementalPorts,nativeBeamAxle } from './technic-supplement.js'
