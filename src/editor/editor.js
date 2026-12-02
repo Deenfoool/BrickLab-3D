@@ -21,7 +21,7 @@ import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, co
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=stage2-differential-1'
-import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=studio-replay-1'
+import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=compat-2'
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
@@ -41,7 +41,7 @@ import { upgradeInlineEngineFan } from './inline-engine.js'
 import { beltTravel, promoteLegacyBelts } from '../mechanics/belts.js?v=belt-drive'
 import { componentBundle, expandComponents } from './components.js?v=belt-drive'
 import { editorLabels } from './labels.js?v=precision-auto-1'
-import { readPreference, writePreference } from '../menu/preferences.js?v=gallery-1'
+import { readPreference, writePreference } from '../menu/preferences.js?v=compat-2'
 import { mountTutorial, showEditorTip } from './tutorial.js?v=academy-1'
 
 const X = new Vector3(1, 0, 0)

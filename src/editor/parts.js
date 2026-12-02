@@ -91,10 +91,13 @@ function getPack(assetPath, pack, revision) {
   if (request) packCache.delete(key)
   else {
     request = (async () => {
-      const response = await fetch(new URL(key, filesRoot))
+      const url=new URL(key,filesRoot)
+      if(typeof DecompressionStream!=='function'&&url.pathname.endsWith('.json.gz'))url.searchParams.set('decode','gzip')
+      const response = await fetch(url)
       if (!response.ok) throw new Error(`LDraw pack ${key}: HTTP ${response.status}`)
       const bytes = new Uint8Array(await response.arrayBuffer())
       if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes))
+      if(typeof DecompressionStream!=='function')throw Error('Compressed geometry could not be decoded by this browser or server')
       const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
       return new Response(stream).json()
     })().catch(error => {

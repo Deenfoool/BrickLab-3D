@@ -1,3 +1,4 @@
+import {withDeadline} from '../compat/deadline.js?v=1'
 import {createSiteMotion} from './site-motion.js?v=showcase-motion-2'
 import {workshopRoute} from './profile-route.js'
 import { sessionDiagnostics } from '../feedback/diagnostics.js?v=bug-report-v1'
@@ -720,8 +721,9 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   const transition = showLoading ? showEditorLoading(loadingTemplate.cloneNode(true), editorRoot, {
     language, set: guidedSet, signal: controller.signal,
   }) : null
-  let phase = 'loadEditorError'
+  let phase = 'loadEditorError',timedOut=false
   try {
+    await withDeadline(async()=>{
     const { mountEditor } = await import('../editor/editor.js?v=compat-2')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
@@ -752,10 +754,11 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
         return !storageWarning
       },
     })
+    },(project.document.parts?.length??0)>500?300000:120000,{onTimeout:()=>{timedOut=true;controller.abort()},message:'Editor initialization timed out'})
     collaborationJoins.delete(project.id)
     if (!controller.signal.aborted){await transition?.finish();if(!controller.signal.aborted)void recordFunnel('editor')}
   } catch (error) {
-    if (controller.signal.aborted) return
+    if (editorSession!==session||(controller.signal.aborted&&!timedOut))return
     console.error(error)
     const panel = element('div', 'editor-loading')
     const back = element('a', null, t.home)
@@ -763,7 +766,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
     const retry = button(null, t.retry)
     const key = error?.code === 'webgl-init' ? 'noWebgl' :
       error?.code === 'palette-load' ? 'loadPartsError' : phase
-    const message = element('p', null, t[key])
+    const message = element('p', null, timedOut?(language==='ru'?'Редактор не успел загрузиться. Сборка сохранена в прежнем состоянии. Повторите попытку.':'The editor did not finish loading. Your existing build has not been deleted. Please retry.'):t[key])
     message.setAttribute('role', 'alert')
     retry.addEventListener('click', () => {
       // A failed dependency can stay in the current document's module map.

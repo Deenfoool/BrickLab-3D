@@ -123,16 +123,18 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       }
       if (!info.isFile()) return send(req, res, 404, 'Not found')
       if(name==='index.html'&&(banner||searchConfig.yandex||searchConfig.google))return send(req,res,200,decorateSeo(await readFile(file,'utf8'),pathname,searchConfig,banner),'text/html; charset=utf-8')
-      const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`
+      const decodedPack=name.endsWith('.json.gz')&&name.startsWith('assets/')&&new URL(req.url,'http://localhost').searchParams.get('decode')==='gzip'
+      const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}${decodedPack?'-http-gzip':''}"`
       res.setHeader('ETag', etag)
       res.setHeader('Cache-Control', studioAsset(pathname)?'private, no-store':'no-cache')
-      res.setHeader('Content-Type', types[extname(name)] ?? 'text/plain; charset=utf-8')
-      res.setHeader('Accept-Ranges', 'bytes')
+      res.setHeader('Content-Type', decodedPack?'application/json; charset=utf-8':types[extname(name)] ?? 'text/plain; charset=utf-8')
+      if(decodedPack)res.setHeader('Content-Encoding','gzip')
+      res.setHeader('Accept-Ranges', decodedPack?'none':'bytes')
       if (req.headers['if-none-match']?.split(',').map(value => value.trim()).some(value => value === etag || value === '*')) {
         res.writeHead(304)
         return res.end()
       }
-      const range = req.headers.range && !req.headers['if-range'] ? rangeOf(req.headers.range, info.size) : undefined
+      const range = !decodedPack&&req.headers.range && !req.headers['if-range'] ? rangeOf(req.headers.range, info.size) : undefined
       if (range === null) {
         res.setHeader('Content-Range', `bytes */${info.size}`)
         res.writeHead(416, { 'Content-Length': 0 })

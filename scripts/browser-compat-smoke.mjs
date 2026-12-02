@@ -96,7 +96,7 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
   await page.reload({waitUntil:'domcontentloaded',timeout})
   await ready(page)
   await page.waitForTimeout(500)
-  output({engine,version,profile,scenario:name,status:errors.length||assets.length?'FAIL':warnings.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
+  output({engine,version,profile,scenario:name,status:errors.length||assets.length?'FAIL':warnings.length||apiErrors.length||optionalErrors.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
  } catch(error) {
   let startupPhase
   try{startupPhase=await page?.locator('#startup').getAttribute('data-phase',{timeout:1000})}catch{}

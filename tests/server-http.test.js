@@ -1,3 +1,4 @@
+import {gzipSync} from 'node:zlib'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
@@ -13,6 +14,7 @@ async function fixture(t) {
   await writeFile(join(root, 'index.html'), '<h1>BrickLab</h1>')
   await writeFile(join(root, 'src', 'editor.mjs'), 'export const ready = true')
   await writeFile(join(root, 'assets', 'pack.gz'), Buffer.from([31, 139, 8, 0, 1, 2]))
+  await writeFile(join(root,'assets','pack.json.gz'),gzipSync(JSON.stringify({part:'32316'})))
   await writeFile(join(root, '.env'), 'PRIVATE=secret')
   await symlink(join(root, '.env'), join(root, 'assets', 'leak.txt'))
   const server = createBrickLabServer({ root })
@@ -80,4 +82,18 @@ test('private files, traversal and unknown API routes are rejected', async t => 
   assert.equal(post.status, 405)
   assert.equal(post.headers.get('allow'), 'GET, HEAD')
   await post.text()
+})
+
+test('optional HTTP gzip representation supports older browsers without changing raw assets',async t=>{
+ const {base}=await fixture(t)
+ const raw=await fetch(base+'/assets/pack.json.gz')
+ assert.equal(raw.headers.get('content-encoding'),null)
+ const rawTag=raw.headers.get('etag')
+ assert.equal(new Uint8Array(await raw.arrayBuffer())[0],31)
+ const decoded=await fetch(base+'/assets/pack.json.gz?decode=gzip',{headers:{Range:'bytes=0-4','If-None-Match':rawTag}})
+ assert.equal(decoded.status,200)
+ assert.equal(decoded.headers.get('content-encoding'),'gzip')
+ assert.equal(decoded.headers.get('accept-ranges'),'none')
+ assert.notEqual(decoded.headers.get('etag'),rawTag)
+ assert.deepEqual(await decoded.json(),{part:'32316'})
 })
