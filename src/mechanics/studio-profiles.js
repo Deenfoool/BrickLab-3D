@@ -43,7 +43,7 @@ export function softAxleTipPort(row,id) {
     Math.abs(dot(cross(x,y),z)-1)>1e-5)return null
   const axis=unit(x)
   return {id,role:'axle',gender:'M',openings:['start','end'],
-    start:[tx,ty,tz].map((n,k)=>n-40*x[k]),axis,reference:unit(y),flexible:true,
+    start:[tx,ty,tz].map((n,k)=>n-40*x[k]),axis,reference:unit(y),flexible:true,flexTipRanges:[[0,20]],
     sections:[{shape:'R',radius:4,length:20},{shape:'A',radius:6,length:20}]}
 }
 
@@ -72,7 +72,7 @@ export async function deriveStudioProfiles(pack,{needed=new Set(Object.keys(pack
           id:key,role:'bearing',gender:'F',openings:['start','end'],
           start:[0,-36.25,z],axis:[0,0,1],sections:[{shape:'R',radius:6,length:8}]})),
         {id:'differential-satellite-support',role:'rod',gender:'M',openings:['start','end'],
-          start:[20,-36.25,0],axis:[-1,0,0],sections:[{shape:'R',radius:4,length:10}]},
+          start:[20,-36.25,0],axis:[-1,0,0],satelliteSupport:true,sections:[{shape:'R',radius:4,length:10}]},
         {id:'differential-crown-28',role:'gear',gender:'M',openings:[],
           start:[0,-36.25,21],axis:[0,0,1],sections:[{shape:'G',radius:35,length:8,teeth:28}],
           bevelFace:-1,crown:true,carrierAxis:{start:origin,axis:[0,0,1]}}
