@@ -15,12 +15,14 @@ export function renderCrm({lang,signal,fetcher,initialQuery='',definitions=[],mo
  const search=el('input');search.type='search';search.maxLength=100;search.placeholder=t('Имя, ник, email или ID','Name, username, email or ID');search.setAttribute('aria-label',search.placeholder);search.value=initialQuery
  const field=el('label','cc-crm-search');field.append(el('span',null,t('Поиск пользователя','Find account')),search);controls.append(field)
  const selects={};for(const [key,[label,opts]] of Object.entries(labels)){const wrap=el('label','cc-crm-filter'),s=el('select');for(const [v,l] of opts){const o=el('option',null,l);o.value=v;s.append(o)}if(key==='limit')s.value='30';wrap.append(el('span',null,label),s);controls.append(wrap);selects[key]=s}
- let offset=0,total=0,serial=0,loading=false
- const submit=el('button','workspace-action primary',t('Найти','Search'));submit.type='submit';const reset=btn(t('Сбросить','Reset'),()=>{search.value='';for(const [key,s] of Object.entries(selects))s.value=key==='limit'?'30':labels[key][1][0][0];offset=0;void load()},'x')
- controls.append(submit,reset);controls.onsubmit=e=>{e.preventDefault();offset=0;void load()};for(const s of Object.values(selects))s.onchange=()=>{offset=0;void load()}
+ let offset=0,total=0,serial=0,loading=false,applied=null
+ function filterValues(){const d={q:search.value.trim(),limit:Number(selects.limit.value)};for(const [k,s] of Object.entries(selects))if(k!=='limit')d[k]=s.value;return d}
+ function apply(){applied=filterValues();offset=0;void load()}
+ const submit=el('button','workspace-action primary',t('Найти','Search'));submit.type='submit';const reset=btn(t('Сбросить','Reset'),()=>{search.value='';for(const [key,s] of Object.entries(selects))s.value=key==='limit'?'30':labels[key][1][0][0];apply()},'x')
+ controls.append(submit,reset);controls.onsubmit=e=>{e.preventDefault();apply()};for(const s of Object.values(selects))s.onchange=apply
  notice.setAttribute('role','status')
- const prev=btn(t('Назад','Previous'),()=>{if(!loading&&offset>0){offset=Math.max(0,offset-Number(selects.limit.value));void load()}},'arrow')
- const next=btn(t('Далее','Next'),()=>{if(!loading&&offset+Number(selects.limit.value)<total){offset+=Number(selects.limit.value);void load()}},'arrow')
+ const prev=btn(t('Назад','Previous'),()=>{if(!loading&&offset>0){offset=Math.max(0,offset-(applied?.limit??30));void load()}},'arrow')
+ const next=btn(t('Далее','Next'),()=>{if(!loading&&offset+(applied?.limit??30)<total){offset+=applied?.limit??30;void load()}},'arrow')
  const page=el('span','account-muted');nav.append(prev,page,next)
  root.append(controls,notice,tableWrap,nav)
  function badge(text,style=''){return el('span','cc-crm-badge '+style,text)}
@@ -47,12 +49,12 @@ export function renderCrm({lang,signal,fetcher,initialQuery='',definitions=[],mo
  }
  async function load(){
   const version=++serial;loading=true;prev.disabled=next.disabled=true;notice.textContent=t('Загрузка…','Loading…')
-  const data={action:'crm_list',q:search.value.trim(),offset,limit:Number(selects.limit.value)};for(const [k,s] of Object.entries(selects))if(k!=='limit')data[k]=s.value
+  const data={action:'crm_list',...(applied??=filterValues()),offset}
   try{
    const r=await controlRequest('admin',data,signal,fetcher);if(signal.aborted||version!==serial||!root.isConnected)return
    total=Number(r.total)||0;if(offset>=total&&offset>0){offset=Math.max(0,Math.floor((total-1)/data.limit)*data.limit);void load();return}
    renderTable(r.items);notice.textContent=t('Найдено: ','Found: ')+total.toLocaleString(lang);page.textContent=total?String(offset+1)+'–'+Math.min(offset+r.items.length,total)+' / '+total:'0';prev.disabled=offset===0;next.disabled=r.nextOffset===null
   }catch{if(!signal.aborted&&version===serial){notice.textContent=t('Не удалось загрузить пользователей.','Could not load accounts.');tableWrap.replaceChildren();page.textContent=''}}finally{if(version===serial)loading=false}
  }
- queueMicrotask(()=>void load());return root
+ queueMicrotask(apply);return root
 }

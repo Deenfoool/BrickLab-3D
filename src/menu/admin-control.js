@@ -84,8 +84,8 @@ export function openControlUser({user,lang,signal,fetcher,onChanged,definitions=
   caseId=id;const current=++version;try{const d=await call({action:'admin_thread',id});if(!dialog.open||current!==version||tab!=='support'||caseId!==id)return
    const list=controlMessageList(d.messages,lang,a=>downloadSupportFile(x=>controlRequest('admin',{action:'admin_download',...x},signal,fetcher),id,a)),reply=area(t('Ответ пользователю','Reply to visitor'))
    const back=btn(t('Назад к обращениям','Back to cases'),()=>{caseId=null;render()},'arrow')
-   const send=btn(t('Ответить','Reply'),async()=>{if(busy||!reply.value.trim())return;busy=true;send.disabled=true;try{await call({action:'admin_reply',id,body:reply.value.trim()});if(dialog.open&&caseId===id)await openCase(id)}catch(e){fail(e)}finally{busy=false;send.disabled=false}},'send','workspace-action primary')
-   const resolve=btn(d.status==='resolved'?t('Открыть снова','Reopen'):t('Решено','Resolve'),async()=>{if(busy)return;busy=true;try{await call({action:d.status==='resolved'?'admin_reopen':'admin_resolve',id});if(dialog.open&&caseId===id)await openCase(id)}catch(e){fail(e)}finally{busy=false}},'check')
+   const send=btn(t('Ответить','Reply'),async()=>{if(busy||!reply.value.trim())return;busy=true;send.disabled=true;try{await call({action:'admin_reply',id,body:reply.value.trim()});if(dialog.open&&caseId===id)await openCase(id);onChanged?.()}catch(e){fail(e)}finally{busy=false;send.disabled=false}},'send','workspace-action primary')
+   const resolve=btn(d.status==='resolved'?t('Открыть снова','Reopen'):t('Решено','Resolve'),async()=>{if(busy)return;busy=true;try{await call({action:d.status==='resolved'?'admin_reopen':'admin_resolve',id});if(dialog.open&&caseId===id)await openCase(id);onChanged?.()}catch(e){fail(e)}finally{busy=false}},'check')
    content.replaceChildren(back,el('h3',null,'#'+d.number+' · '+d.status),list);if(d.status!=='resolved')content.append(reply,send);content.append(resolve);list.scrollTop=list.scrollHeight
   }catch(e){if(dialog.open)fail(e)}
  }

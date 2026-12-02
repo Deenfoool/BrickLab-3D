@@ -1,6 +1,6 @@
 import {renderControlAdmin} from './admin-control.js?v=2'
 import {renderCrm} from './admin-crm.js?v=1'
-import {profileHref,workshopRoute} from './profile-route.js'
+import {workshopRoute} from './profile-route.js'
 import {renderAchievementAdmin} from './admin-achievements.js'
 import {renderSeasonRehearsal} from './admin-season.js?v=rehearsal-1'
 import {renderEngineeringAdmin} from './admin-engineering.js?v=3'

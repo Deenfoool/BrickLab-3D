@@ -120,6 +120,11 @@ DO $$ DECLARE ticket uuid:=current_setting('bricklab.test_ticket')::uuid; target
  IF EXISTS(SELECT 1 FROM bricklab.users WHERE id=target AND blocked_at IS NOT NULL) THEN RAISE EXCEPTION 'restore did not unblock'; END IF;
 END $$;
 -- CRM filters before pagination and never exposes private credentials.
+RESET ROLE;
+INSERT INTO bricklab.users(email,display_name,password_hash,created_at,blocked_at)
+ SELECT 'crm-pagination-fixture-'||gen_random_uuid()||'@example.invalid','CRM pagination fixture','test-hash',now()-make_interval(mins=>n),CASE WHEN n>=32 THEN now() END
+ FROM generate_series(1,35) AS g(n);
+SET LOCAL ROLE bricklab_app;
 SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
 DO $$ BEGIN
  PERFORM bricklab.control_seen();
@@ -135,6 +140,14 @@ DO $$ DECLARE target uuid:=current_setting('bricklab.test_user')::uuid; result j
  IF (result->>'total')::int IS DISTINCT FROM 1 OR jsonb_array_length(result->'items') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'CRM pagination failed'; END IF;
  IF bricklab.control_crm_detail(target)->>'lastSeen' IS NULL THEN RAISE EXCEPTION 'CRM last seen missing'; END IF;
  IF bricklab.control_crm_detail(target) ? 'password_hash' THEN RAISE EXCEPTION 'CRM detail credential leak'; END IF;
+ result:=bricklab.control_crm_list('{"q":"crm-pagination-fixture","status":"blocked","sort":"newest","limit":20}','[]');
+ IF (result->>'total')::int IS DISTINCT FROM 4 OR jsonb_array_length(result->'items') IS DISTINCT FROM 4 THEN RAISE EXCEPTION 'CRM filter must apply before pagination'; END IF;
+ result:=bricklab.control_crm_list('{"q":"crm-pagination-fixture","status":"active","sort":"newest","limit":20,"offset":20}','[]');
+ IF (result->>'total')::int IS DISTINCT FROM 31 OR jsonb_array_length(result->'items') IS DISTINCT FROM 11 OR result->>'nextOffset' IS NOT NULL THEN RAISE EXCEPTION 'CRM second page incorrect'; END IF;
+ IF bricklab.control_user('schedule_delete',target,'{"reason":"CRM deletion filter"}')->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'CRM deletion fixture failed'; END IF;
+ result:=bricklab.control_crm_list(jsonb_build_object('q',target::text,'status','deletion','presence','offline'),jsonb_build_array(target));
+ IF (result->>'total')::int IS DISTINCT FROM 1 OR result->'items'->0->>'online' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'CRM deletion status or blocked online filtering failed'; END IF;
+ IF bricklab.control_user('restore',target,'{"reason":"CRM restore"}')->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'CRM restore fixture failed'; END IF;
 END $$;
 ROLLBACK;
 \echo Account security DB assertions passed; all fixtures rolled back.
