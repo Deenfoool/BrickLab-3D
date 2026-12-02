@@ -13,11 +13,11 @@ import { mountWorkspace } from './workspace.js?v=vehicle-reference-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
-import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=collision-1'
+import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=rack-contact-1'
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
-import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=stage2-crown-2'
+import { shiftSelector, linkedSelector, recoverSelectorLinks, connectAligned, connectPlaced, createAssembly, assemblyJoints, gearPoses, hingeMotion, hingePoses, loadParts, raisedPose, rotationMotion, rotationPoses, snapGrid } from './model.js?v=rack-contact-1'
 import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive'
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=stage2-differential-1'
@@ -25,7 +25,7 @@ import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=stage2-differential-1'
+import { createScene } from './scene.js?v=instance-colliders-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=stage2-differential-1'
@@ -444,7 +444,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let lastPreview = 0
   let collisionEnabled=readPreference('kinematicCollisions')==='on',collisionScene=null,collisionContact=null,collisionMotion=null
   let collisionTurns=0
-  let frame
+  let frame, pendingMotion, settleSelector = false
   let clutchTest
   let runningMotor
   let transmission
@@ -710,7 +710,14 @@ export async function mountEditor(root, { document, projectId, language, save, d
     return state.parts.find(part => part.id === selected)
   }
 
+  function cancelPendingMotion() {
+    cancelAnimationFrame(pendingMotion)
+    pendingMotion = undefined
+    settleSelector = false
+  }
+
   function stopAnimation() {
+    cancelPendingMotion()
     stopClutchTest()
     if (frame) cancelAnimationFrame(frame)
     frame = undefined
@@ -786,7 +793,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function collisionWorld(){
-    if(!collisionScene)collisionScene=createCollisionScene(state.parts,assembly.connections,models,{fixed:new Set(state.layers.lockedPartIds??[])})
+    if(!collisionScene)collisionScene=createCollisionScene(state.parts,assembly.connections,models,{modelFor:scene.collisionModel,fixed:new Set(state.layers.lockedPartIds??[])})
     return collisionScene
   }
   function paintCollision(contact,motion){
@@ -827,14 +834,16 @@ export async function mountEditor(root, { document, projectId, language, save, d
       let requested=motor.degrees+motion.playback*dt*motionSpeed
       if(motion.actuators)requested=Math.max(motion.range[0],Math.min(motion.range[1],requested))
       const limited=limitedRotation(motion,motor.degrees,requested,Number(el('motionAxis').value))
+      const advancing=limited.resumable && limited.value!==motor.degrees
       motor.degrees=limited.value
       const radians = motor.degrees * Math.PI / 180
       const poses=limited.poses
-      if(collisionEnabled)paintCollision(limited.contact,motion)
+      if(collisionEnabled)paintCollision(advancing?null:limited.contact,motion)
       if (poses) scene.previewParts(poses)
       scene.belts.travel(new Map(motion.belts?.map(belt =>
         [belt.record.id, beltTravel(belt, motion.spins, radians)])))
       if (selected === motor.id) {
+        if (poses) lastMotionPoses=poses
         showActuatorState(motion,poses)
         angle = motion.actuators ? Math.max(motion.range[0],Math.min(motion.range[1],motor.degrees)) : ((motor.degrees % 360) + 360) % 360
         el('angle').value = angle
@@ -842,7 +851,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         lastPreview=angle
         if(collisionEnabled&&motion.periodic)collisionTurns=motor.degrees-angle
       }
-      if(limited.blocked){releaseMotor();render();return}
+      if(limited.blocked&&!advancing){releaseMotor();render();return}
     }
     motor.frame = requestAnimationFrame(motorTick)
   }
@@ -866,27 +875,48 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }).join(' | ')
   }
 
-  function showMotion(audible = false, wrappedAngle = 0) {
+  function showMotion(audible = false, wrappedAngle = 0, manual = false) {
+    cancelAnimationFrame(pendingMotion)
+    pendingMotion = undefined
+    const target = angle
+    const retry = (result, from) => {
+      if (!manual || !result.resumable || result.value === from) return
+      pendingMotion = requestAnimationFrame(() => {
+        angle = target
+        showMotion(audible, wrappedAngle, true)
+        render()
+        if (!pendingMotion && settleSelector) {
+          settleSelector = false
+          finishSelectorDrag()
+        }
+      })
+    }
     const previous = lastPreview
     if (hinge?.ok) {
       const requested=hinge.continuous?angle:nearestDetent(hinge.detents,angle*Math.PI/180)*180/Math.PI
       const limited=limitedHinge(previous,requested)
+      retry(limited,previous)
       angle=limited.value
       lastPreview=angle
       scene.previewParts(limited.poses)
       scene.select(selected)
-      if(collisionEnabled)paintCollision(limited.contact,hinge)
-      el('applyHinge').disabled = limited.blocked||Math.abs(angle*Math.PI/180 - hinge.roll) < 1e-8
+      if(collisionEnabled)paintCollision(pendingMotion?null:limited.contact,hinge)
+      el('applyHinge').disabled = (!hinge.continuous && limited.blocked)||Math.abs(angle*Math.PI/180 - hinge.roll) < 1e-8
       if (audible) audio.advanceRotation(angle - previous, true)
     } else if (transmission?.ok) {
       const base=collisionEnabled&&transmission.periodic?collisionTurns:0
       const limited=limitedRotation(transmission,previous+base,angle+(collisionEnabled?wrappedAngle:0)+base,Number(el('motionAxis').value))
+      retry(limited,previous+base)
       angle=limited.value
-      if(collisionEnabled&&transmission.periodic){const max=Number(el('angle').max);angle=((angle%max)+max)%max;collisionTurns=limited.value-angle}
+      if(collisionEnabled&&transmission.periodic){
+        const max=transmission.range[1]
+        angle=manual&&angle-base===max?max:((angle%max)+max)%max
+        collisionTurns=limited.value-angle
+      }
       const value=transmission.unit==='linear'?limited.value:limited.value*Math.PI/180
       const poses=limited.poses
-      if(collisionEnabled)paintCollision(limited.contact,transmission)
-      if(limited.blocked&&frame)stopAnimation()
+      if(collisionEnabled)paintCollision(pendingMotion?null:limited.contact,transmission)
+      if(limited.blocked&&frame&&!(limited.resumable&&limited.value!==previous+base))stopAnimation()
       if (!poses) {
         angle = lastPreview
       } else {
@@ -2136,10 +2166,19 @@ export async function mountEditor(root, { document, projectId, language, save, d
   on(el('collisionToggle'),'click',()=>{
     stopAnimation();releaseMotor();collisionEnabled=!collisionEnabled
     writePreference('kinematicCollisions',collisionEnabled?'on':'off')
-    setSelection(selected)
+    clearCollision()
+    updateHighlights()
+    // Enabling at an unchecked preview must validate the path from rest.
+    // Turning the guard off should leave the currently displayed pose in place.
+    if(collisionEnabled && (hinge?.ok || transmission?.ok)){
+      lastPreview=hinge?.ok?hinge.roll*180/Math.PI:0
+      showMotion(false,0,true)
+    }
+    render()
   })
   for(const name of ['collisionTorque','collisionForce','collisionStiffness'])on(el(name),'input',()=>{if(collisionEnabled&&collisionContact)paintCollision(collisionContact,collisionMotion)})
   on(el('motionAxis'), 'change', () => {
+    stopAnimation();releaseMotor()
     clearCollision()
     updateHighlights()
     angle = 0
@@ -2147,12 +2186,13 @@ export async function mountEditor(root, { document, projectId, language, save, d
     audio.resetRotation()
     scene.setParts(state.parts)
     showMotion()
+    render()
   })
   on(el('angle'), 'input', event => {
     if (runningMotor?.id === selected && runningMotor){if(collisionEnabled)releaseMotor();else runningMotor.degrees = Number(event.target.value)}
     stopAnimation()
     angle = Number(event.target.value)
-    showMotion(true)
+    showMotion(true,0,true)
     render()
     if (hinge?.ok || transmission?.ok) tutorial?.handle('motion')
   })
@@ -2160,9 +2200,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!transmission?.ok||!transmission.actuators?.length||runningMotor)return
     stopAnimation()
     const value=transmission.unit==='linear'?angle:angle*Math.PI/180
-    if(collisionEnabled){const checked=limitedRotation(transmission,0,angle,Number(el('motionAxis').value));if(checked.blocked){paintCollision(checked.contact,transmission);return}}
-    const preview=rotationPoses(state.parts,transmission,value,Number(el('motionAxis').value))
-    if(!preview)return
+    const preview=collisionEnabled?lastMotionPoses:rotationPoses(state.parts,transmission,value,Number(el('motionAxis').value))
+    if(!preview?.length)return
     const moved=new Map(preview.map(part=>[part.id,commitActuatorPose(part)]))
     const placed=state.parts.map(part=>moved.get(part.id)??part)
     const nextLinks=transformLinks(placed,[...moved.keys()])
@@ -2177,10 +2216,6 @@ export async function mountEditor(root, { document, projectId, language, save, d
     const target = hinge.continuous?angle*Math.PI/180:nearestDetent(hinge.detents, angle * Math.PI / 180)
     if (Math.abs(target - hinge.roll) < 1e-8) return
     if(collisionEnabled&&Math.abs(target*180/Math.PI-angle)>1e-5)return
-    if(collisionEnabled){
-      const checked=limitedHinge(hinge.roll*180/Math.PI,target*180/Math.PI)
-      if(checked.blocked){paintCollision(checked.contact,hinge);return}
-    }
     const placed = hingePoses(state.parts, hinge, target)
     const nextLinks=transformLinks(placed,[...hinge.moving])
     const checked=createAssembly(placed,nextLinks,{belts:state.belts})
@@ -2198,7 +2233,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   function applySelector(edits) {
     if (!edits) return
-    if(collisionEnabled){
+    if(mode==='kinematics'&&collisionEnabled){
       // A discrete selector commit must not bypass the collision guard.
       // Sample proposed relative poses conservatively for this direct shift.
       const solve=t=>state.parts.filter(p=>edits.has(p.id)).map(p=>{
@@ -2228,6 +2263,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function finishSelectorDrag() {
+    if (pendingMotion && transmission?.kind === 'selector') {settleSelector = true;return}
     if (transmission?.kind !== 'selector' || !angle || !selectorLinkage || (collisionEnabled&&collisionContact)) return
     const id = selectorLinkage.ring.id
     const preview = rotationPoses(state.parts, transmission, angle * Math.PI / 180)?.find(part => part.id === id)
@@ -2358,7 +2394,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       const max = Number(el('angle').max)
       const sensitivity = transmission?.solve ? Math.min(2, (max - min) / 180) : 2
       angle = Math.max(min, Math.min(max, drag.angle + (event.clientX - drag.x) * sensitivity * drag.sign))
-      showMotion(true)
+      showMotion(true,0,true)
     } else if (directDrag && !moving && (event.buttons & 1) &&
         Math.hypot(event.clientX - directDrag.start.clientX, event.clientY - directDrag.start.clientY) >= 5) {
       const { part, start } = directDrag

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {test} from 'node:test'
 const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url).href
-registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
+registerHooks({resolve(specifier,context,next){if(specifier.startsWith('three/addons/'))return next(new URL(specifier.replace('three/addons/','../vendor/three/examples/jsm/'),import.meta.url).href,context)
+  return next(specifier==='three'?three:specifier,context)}})
 const {Box3,BoxGeometry,Quaternion,Vector3}=await import('three')
 const {createCollisionScene,limitMotion,estimateContactLoad}=await import('../src/editor/collision-engine.js')
 
@@ -84,4 +85,79 @@ test('collision load: virtual work uses 0.4 mm per LDU and an explicit stiffness
   assert.equal(linear.forceN,5)
   assert.equal(linear.deflectionMm,.1)
   assert.equal(estimateContactLoad({lduPerUnit:0},{torqueNm:.18}),null)
+})
+
+test('a long slider sweep resumes from the accepted position and still stops at the wall',()=>{
+  const a=piece('slider','collision-box'),b=moved(piece('stop','collision-box'),37)
+  const scene=createCollisionScene([a,b],[],fixture())
+  const solve=x=>[moved(a,x)]
+  let value=0,result
+  for(let frame=0;frame<100;frame++){
+    result=limitMotion(scene,solve,value,80,{...options,maxSamples:5})
+    if(!result.resumable)break
+    assert.ok(result.value>value)
+    assert.equal(scene.check(result.poses),null)
+    value=result.value
+  }
+  assert.equal(result.contact.kind,'contact')
+  assert.ok(result.value<=27.001 && result.value>=26.5)
+})
+
+test('bent and straight instances of one design use their own collision surfaces',()=>{
+  const straight=piece('straight','shaft'),bent=piece('bent','shaft',[0,0,20])
+  const probe=piece('probe','probe',[-10,0,20])
+  const models=new Map([['shaft',model(box(8,4,4))],['probe',model(box(2,2,2))]])
+  const bend=model(box(8,4,4,[0,8,0]))
+  const scene=createCollisionScene([straight,bent,probe],[],models,{
+    modelFor:p=>p.id==='bent'?bend:models.get(p.design)
+  })
+  assert.equal(scene.check([moved(probe,0,0,20)]),null)
+  assert.equal(scene.check([moved(probe,0,8,20)]).kind,'contact')
+  assert.equal(scene.check([moved(probe,0)]).kind,'contact')
+})
+
+test('load at an actuator rod stop uses rod travel with a stationary housing',()=>{
+  const actuator=piece('actuator','test-actuator'),wall=piece('wall','stop',[0,0,10])
+  const rod=box(2,2,4)
+  rod.userData.actuatorSection='rod'
+  const models=new Map([['test-actuator',model(rod)],['stop',model(box(4,4,2))]])
+  const scene=createCollisionScene([actuator,wall],[],models)
+  const result=limitMotion(scene,z=>[{...actuator,previewActuatorRod:z}],0,12,options)
+  assert.equal(result.contact.kind,'contact')
+  assert.ok(Math.abs(result.value-7)<.01)
+  assert.ok(Math.abs(result.contact.lduPerUnit-1)<.001)
+})
+
+test('87761 allows the 12T pinion at its pitch plane and blocks contact at its hub',()=>{
+  const rack=piece('rack','87761'),gear=piece('pinion','32270',[0,-20,0])
+  const surfaces=new Map([['87761',model(box(8,2,4,[0,-5,0]))],
+    ['32270',model(box(4,3,4,[0,15,0]))]])
+  const solve=()=>[moved(rack,1)]
+  assert.equal(createCollisionScene([rack,gear],[],surfaces).check(solve()),null)
+  surfaces.set('87761',model(box(8,2,4,[0,-5,0]),box(8,4,4,[0,-20,0])))
+  surfaces.set('32270',model(box(4,3,4,[0,15,0]),box(3,3,3)))
+  assert.equal(createCollisionScene([rack,gear],[],surfaces).check(solve()).kind,'contact')
+})
+
+test('catalog rack and mounted actuator move through their designed contacts',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const {parts,loadPartModel}=await import('../src/editor/parts.js')
+  const {createAssembly,rotationMotion,rotationPoses,connectAligned}=await import('../src/editor/model.js')
+  const models=new Map(),fetch=globalThis.fetch
+  try {
+    globalThis.fetch=async url=>new Response(await readFile(url))
+    for(const id of ['87761','32270','43097-f2','61904'])models.set(id,await loadPartModel(parts[id]))
+  } finally {globalThis.fetch=fetch}
+  const rack=piece('rack','87761'),gear=piece('pinion','32270',[0,-20,0])
+  const steering=createCollisionScene([rack,gear],[],models)
+  for(const x of [.1,2,5]){
+    const turn=new Quaternion().setFromAxisAngle(new Vector3(0,0,1),-x/15)
+    assert.equal(steering.check([moved(rack,x),{...gear,rotation:turn.toArray()}]),null)
+  }
+  const actuator=piece('actuator','43097-f2'),mount=piece('mount','61904')
+  const pair=[actuator,mount],assembly=createAssembly(pair,[])
+  connectAligned(assembly,[actuator],[mount])
+  const motion=rotationMotion(actuator.id,pair,assembly)
+  const scene=createCollisionScene(pair,assembly.connections,models)
+  for(const x of [-.1,-5,-100])assert.equal(scene.check(rotationPoses(pair,motion,x)),null)
 })

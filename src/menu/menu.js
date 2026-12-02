@@ -720,7 +720,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=timelapse-director-1')
+    const { mountEditor } = await import('../editor/editor.js?v=kinematic-contacts-2')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
