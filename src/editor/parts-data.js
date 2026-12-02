@@ -1,3 +1,4 @@
+import {flexibleAxleProfiles} from '../mechanics/flexible-axles.js'
 import library from '../../catalog/parts-library.json?v=system-complete' with { type: 'json' }
 import { sectionsFor } from './library-data.js?v=system-tiles'
 import buggyParts from '../../catalog/dune-buggy-parts.json?v=8845' with { type: 'json' }
@@ -42,6 +43,8 @@ for (const [assetPath, registry, revision] of [
   }
 }
 const technicSection = sections.find(section => section.id === 'technic')
+technicSection.groups=[...technicSection.groups,['flexible','Гибкие детали','Flexible parts']]
+for(const p of technicSection.parts)if(Object.hasOwn(flexibleAxleProfiles,p.design))p.group='flexible'
 // Add only genuinely missing designs; existing official catalog entries win.
 for (const [design,group,en,ru] of [
  ['4368','gears','Engine Crank Disk','Эксцентриковый кулачок двигателя'],
