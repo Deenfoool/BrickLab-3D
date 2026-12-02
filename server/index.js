@@ -8,6 +8,7 @@ import {startReceiptDelivery,createReceiptMailer} from './receipt-delivery.js'
 import {createInstructionRegions} from './instruction-regions.js'
 import {loadInstructionPolicy} from './instruction-access.js'
 import {loadApprovedLegal,liveCommerceConfig,liveProviderConfig} from './legal-release.js'
+import {createControlCenterHandler} from './control-center.js'
 import {createTelegramHubHandler} from './telegram-hub.js'
 import { createBrickLabServer } from './http.js'
 import { createDiscovery } from './seo-discovery.js'
@@ -34,7 +35,7 @@ import { createCommunityHandler } from './community.js'
 const host = process.env.HOST || '0.0.0.0'
 const port = Number(process.env.PORT || 8080)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer from 1 to 65535')
-let timelapse, referrals, funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
+let controlCenter, timelapse, referrals, funnel, engineering, seasonRehearsal, hub, store, auth, projects, profile, activity, community, bureau, security, payments, cleanup, legal, reconciliation, liveReconciliation, telegram, receiptDelivery, commerceMail
 if (process.env.PGPASSWORD) {
   const { connectAuthStore } = await import('./db/auth-store.js')
   store = connectAuthStore()
@@ -66,6 +67,7 @@ if (process.env.PGPASSWORD) {
     auth = createAuthHandler({ store, origin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080',
       registrationEnabled: registrationEnabled && new URL(origin).protocol==='http:',
       trustedProxyIp: process.env.BRICKLAB_TRUSTED_PROXY_IP || '' })
+    controlCenter=createControlCenterHandler({store,origin})
     hub=createTelegramHubHandler({store,origin,keyFile:process.env.BRICKLAB_HUB_KEY_FILE||'',ownerId:process.env.BRICKLAB_HUB_OWNER_ID||''})
     projects = createProjectsHandler({ store, origin: process.env.PUBLIC_ORIGIN || 'http://localhost:8080' })
     profile = createProfileHandler({store,origin:process.env.PUBLIC_ORIGIN || 'http://localhost:8080'})
@@ -87,7 +89,7 @@ const instructionFetch = createInstructionFetch({ proxy: process.env.BRICKLAB_IN
 const root = fileURLToPath(new URL('../', import.meta.url))
 const discovery=createDiscovery({root,store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
 const seasonPages=createSeasonPages({store,publicBuilds:process.env.BRICKLAB_COMMUNITY_ENABLED==='true'&&process.env.BRICKLAB_SEO_PUBLIC_BUILDS==='true'})
-const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, approvedLegal:legal,
+const server = createBrickLabServer({ root, discovery, seasonPages, seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig:seoConfig(process.env), auth, projects, profile, activity, community, bureau, security, payments, hub, controlCenter, approvedLegal:legal,
   instructions: createInstructionsHandler({ fetcher: instructionFetch }),
   rebrickable:createRebrickableHandler({apiKey:process.env.BRICKLAB_REBRICKABLE_API_KEY || ''}), cspReport:createCspReportHandler() })
 server.on('error', async error => {

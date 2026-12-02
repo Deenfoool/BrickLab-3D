@@ -137,7 +137,7 @@ BEGIN
    INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'operator',txt);
    INSERT INTO bricklab.control_log(actor_id,target_id,action,detail) VALUES(uid,target,'message','Support conversation created');
   ELSE
-   IF cat NOT IN ('editor','account','payment','other') THEN RETURN NULL; END IF;
+   IF cat IS NULL OR cat NOT IN ('editor','account','payment','other') THEN RETURN NULL; END IF;
    PERFORM pg_advisory_xact_lock(hashtextextended(coalesce(uid::text,p_guest),910));
    IF (SELECT count(*) FROM bricklab.support_cases s WHERE ((uid IS NOT NULL AND s.user_id=uid) OR (uid IS NULL AND s.guest_hash=p_guest)) AND s.created_at>now()-interval '1 day')>=5 THEN RETURN NULL; END IF;
    INSERT INTO bricklab.support_cases(user_id,guest_hash,category,priority) VALUES(uid,CASE WHEN uid IS NULL THEN p_guest END,cat,cat='payment') RETURNING id INTO cid;
@@ -157,7 +157,7 @@ BEGIN
  END IF;
  IF p_action='rating' THEN
   n:=(p_data->>'rating')::integer;
-  IF c.status<>'resolved' OR c.rating IS NOT NULL OR n NOT BETWEEN 1 AND 5 THEN RETURN NULL; END IF;
+  IF c.status<>'resolved' OR c.rating IS NOT NULL OR n IS NULL OR n NOT BETWEEN 1 AND 5 THEN RETURN NULL; END IF;
   UPDATE bricklab.support_cases SET rating=n WHERE id=cid;
  ELSIF p_action IN ('admin_resolve','admin_reopen') THEN
   UPDATE bricklab.support_cases SET status=CASE WHEN p_action='admin_resolve' THEN 'resolved' ELSE 'working' END,updated_at=now(),resolved_at=CASE WHEN p_action='admin_resolve' THEN now() END WHERE id=cid;

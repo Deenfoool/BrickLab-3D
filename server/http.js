@@ -49,7 +49,7 @@ function rangeOf(header, size) {
     ? { start: first, end: last } : null
 }
 
-export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
+export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, controlCenter, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
   const base = realpathSync(root)
   const banner = existsSync(resolve(base,'assets/seo/og.jpg'))
   const seoBody=(response,path)=>response.type.startsWith('text/html')?decorateSeo(response.body,path,searchConfig,banner):response.body
@@ -67,6 +67,7 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
         if(await timelapse(req,res,pathname))return
         if(!studioAsset(pathname))return send(req,res,403,'Studio access required')
       }
+      if (controlCenter && await controlCenter(req,res,pathname)) return
       if (hub && await hub(req,res,pathname)) return
       if (payments && await payments(req,res,pathname)) return
       if (pathname==='/payment/success'||pathname==='/payment/fail') {
