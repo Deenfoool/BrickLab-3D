@@ -1,3 +1,4 @@
+import {repairVerifiedSurface,surfaceSupplementDesigns} from './studio-surface.js'
 import * as THREE from 'three'
 import { LDrawLoader } from 'three/addons/loaders/LDrawLoader.js'
 import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js'
@@ -169,7 +170,8 @@ export async function loadPartModel(part, { smoothNormals = part.group !== 'base
     files.add(name)
     const text = pack[name] ?? common[name]
     if (!text) throw new Error(`LDraw file missing from pack: ${name}`)
-    embedded.push(`0 FILE ${name}\n${text}\n`)
+    const renderText=part.assetPath==='technic-supplement'&&part.pack==='supra'&&surfaceSupplementDesigns.has(part.design)?repairVerifiedSurface(text):text
+    embedded.push(`0 FILE ${name}\n${renderText}\n`)
     for (const line of text.split('\n')) {
       const match = /^\s*1(?:\s+\S+){13}\s+(.+?)\s*$/.exec(line)
       if (!match) continue
