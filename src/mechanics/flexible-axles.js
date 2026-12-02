@@ -136,3 +136,98 @@ export function solveFlexibleAxle(profile,first,second,{bendDirection,minRadius=
  const points=[{point:first.point.slice(),tangent:u,s:0},...samples.map(p=>({...p,s:profile.ends[0]+p.s*scale})),{point:second.point.slice(),tangent:mul(v,-1),s:profile.length}];
  return {ok:true,straight:Boolean(straight),length:best.length+profile.ends[0]+profile.ends[1],controls:best.controls.map(p=>p.slice()),points,maxCurvature:best.maxCurvature};
 }
+
+// Persist only a bounded control polygon and endpoint cross-section frames.
+// Re-derive length and endpoint positions; never trust stored sample arrays.
+export function flexibleAxleRecord(profile,solution,referenceA,referenceB){
+ if(!profile||!solution?.ok||!vec(referenceA)||!vec(referenceB))return null;
+ const origin=solution.points[0].point;
+ return {version:1,controls:solution.controls.map(p=>sub(p,origin)),references:[referenceA.slice(),referenceB.slice()],
+  ...(profile.units===26&&{extents:[profile.origin,profile.origin+profile.length]})};
+}
+const shapeCache=new WeakMap();
+export function flexibleAxleShape(design,record){
+ if(!record||typeof record!=='object')return null;
+ const cached=shapeCache.get(record);if(cached?.design===design)return cached.value;
+ const profile=flexibleAxleProfile(design,Array.isArray(record.extents)&&record.extents.length===2?
+  {min:{x:record.extents[0]},max:{x:record.extents[1]}}:undefined);
+ const p=record.controls,refs=record.references;
+ if(!profile||record.version!==1||!Array.isArray(p)||p.length!==8||p.some(x=>!vec(x)||norm(x)>profile.length*3)||
+  !Array.isArray(refs)||refs.length!==2||refs.some(x=>!vec(x)||Math.abs(norm(x)-1)>1e-4))return null;
+ const first=unit(sub(p[1],p[0])),last=unit(sub(p[7],p[6]));
+ if(!first||!last||Math.abs(dot(first,refs[0]))>1e-4||Math.abs(dot(last,refs[1]))>1e-4)return null;
+ // The rigid terminal frames are tangent to the central span. Enforce
+ // C2 geometric continuity at each shoulder, not a sharp central hinge.
+ if(norm(cross(sub(p[2],p[1]),first))>1e-5||dot(sub(p[2],p[1]),first)<=0||
+  norm(cross(sub(p[6],p[5]),last))>1e-5||dot(sub(p[6],p[5]),last)<=0)return null;
+ const m=curveMetrics(p,profile.radius*1.25,96);
+ if(!m||Math.abs(m.length-profile.centerLength)>.005)return null;
+ const samples=curveSamples(p);if(!samples||samples.at(-1).s<=0)return null;
+ const tipA=sub(p[0],mul(first,profile.ends[0])),tipB=add(p[7],mul(last,profile.ends[1]));
+ if(norm(tipA)>1e-5)return null;
+ const scale=profile.centerLength/samples.at(-1).s;
+ const points=[{point:tipA,tangent:first,s:0},...samples.map(x=>({...x,s:profile.ends[0]+x.s*scale})),
+  {point:tipB,tangent:last,s:profile.length}];
+ const value={profile,points,references:refs.map(x=>x.slice()),maxCurvature:m.maxCurvature,length:m.length+profile.ends[0]+profile.ends[1]};
+ shapeCache.set(record,{design,value});return value;
+}
+export function flexibleAxleTerminal(profile,index){
+ if(!profile||![0,1].includes(index))return null;
+ const ordinary=profile.units!==26;
+ // The terminal socket seat is not the central deformable cross-section.
+ // For the 26L assembly, keep the collar out of the insertable axle.
+ const sections=ordinary?[{shape:'R',radius:4,length:20},{shape:'A',radius:6,length:20}]:
+  [{shape:'A',radius:6,length:profile.ends[index]-20}];
+ return {id:'flex-end-'+index,role:'axle',gender:'M',openings:['start','end'],flexible:true,
+  ...(ordinary&&{flexTipRanges:[[0,20]]}),sections};
+}
+export function flexibleAxleEndPorts(design,record){
+ const shape=flexibleAxleShape(design,record);if(!shape)return [];
+ return [0,1].map(i=>{
+  const sample=i?shape.points.at(-1):shape.points[0];
+  return {...flexibleAxleTerminal(shape.profile,i),start:sample.point.slice(),axis:mul(sample.tangent,i?-1:1),reference:shape.references[i].slice()};
+ });
+}
+// Parallel transport of a cross-section frame avoids the arbitrary roll
+// flips of a Frenet frame at straight sections and S-curve inflections.
+function rotateVector(v,axis,angle){
+ const c=Math.cos(angle),s=Math.sin(angle);
+ return add(add(mul(v,c),mul(cross(axis,v),s)),mul(axis,dot(axis,v)*(1-c)));
+}
+export function flexibleAxleFrames(shape){
+ if(!shape?.points?.length)return null;
+ let n=unit(shape.references[0]),prev=shape.points[0].tangent;
+ if(!n)return null;
+ const transported=shape.points.map(p=>{
+  const axis=cross(prev,p.tangent),s=norm(axis),c=Math.max(-1,Math.min(1,dot(prev,p.tangent)));
+  if(s>1e-10)n=rotateVector(n,mul(axis,1/s),Math.atan2(s,c));
+  else if(c<0)n=rotateVector(n,unit(cross(prev,n)),Math.PI);
+  n=unit(sub(n,mul(p.tangent,dot(n,p.tangent))));prev=p.tangent;
+  return {...p,normal:n};
+ });
+ const final=transported.at(-1),target=unit(shape.references[1]);
+ const twist=Math.atan2(dot(cross(final.normal,target),final.tangent),dot(final.normal,target));
+ return transported.map(p=>{
+  const t=Math.max(0,Math.min(1,(p.s-shape.profile.ends[0])/shape.profile.centerLength));
+  const normal=rotateVector(p.normal,p.tangent,twist*t*t*(3-2*t));
+  return {...p,normal,binormal:unit(cross(p.tangent,normal))};
+ });
+}
+// Map native longitudinal X to arc length without altering source Y/Z
+// cross-section dimensions. Rigid tips are preserved on straight frames.
+export function flexibleAxleFrameAt(frames,s){
+ if(!frames?.length||!Number.isFinite(s))return null;
+ s=Math.max(0,Math.min(frames.at(-1).s,s));let lo=0,hi=frames.length-1;
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(frames[mid].s<=s)lo=mid;else hi=mid;}
+ const a=frames[lo],b=frames[hi],t=(s-a.s)/(b.s-a.s);
+ const tangent=unit(lerp(a.tangent,b.tangent,t));
+ if(!tangent)return null;
+ const n=lerp(a.normal,b.normal,t),normal=unit(sub(n,mul(tangent,dot(n,tangent))));
+ if(!normal)return null;
+ return {point:lerp(a.point,b.point,t),tangent,normal,binormal:unit(cross(tangent,normal))};
+}
+export function deformFlexibleAxleVertex(shape,frames,vertex){
+ if(!vec(vertex))return null;
+ const frame=flexibleAxleFrameAt(frames,vertex[0]-shape.profile.origin);
+ return frame&&add(add(frame.point,mul(frame.normal,vertex[1])),mul(frame.binormal,vertex[2]));
+}
