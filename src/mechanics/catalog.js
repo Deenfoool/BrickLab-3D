@@ -108,6 +108,7 @@ export function portsFor(design) {
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
     if (design==='7244') supported.push(nativeBeamAxle())
+    if(design==='89678')for(const port of supported)if(port.id==='shadow-f823d7560dec'&&port.role==='rod-bore'&&port.sections.length===1&&port.sections[0].radius===4&&port.sections[0].length===24)port.studEnd='end'
     // Verified against 6141.dat, 3062bs01.dat and 2819.dat.
     if(design==='6141'&&!supported.some(port=>port.role==='stud'))supported.push({
       id:'6141-top-stud',role:'stud',gender:'M',openings:['end'],start:[0,0,0],axis:[0,-1,0],
