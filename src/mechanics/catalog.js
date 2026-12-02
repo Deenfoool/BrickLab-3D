@@ -107,6 +107,16 @@ export function portsFor(design) {
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
     if (design==='7244') supported.push(nativeBeamAxle())
+    // Verified against 6141.dat, 3062bs01.dat and 2819.dat.
+    if(design==='6141'&&!supported.some(port=>port.role==='stud'))supported.push({
+      id:'6141-top-stud',role:'stud',gender:'M',openings:['end'],start:[0,0,0],axis:[0,-1,0],
+      sections:[{shape:'R',radius:6,length:4}]})
+    if(design==='3062b'&&!supported.some(port=>port.role==='anti-stud'))supported.push({
+      id:'3062b-bottom-seat',role:'anti-stud',gender:'F',openings:['end'],start:[0,20,0],axis:[0,1,0],
+      sections:[{shape:'R',radius:6,length:4}]})
+    if(design==='2819'&&!supported.some(port=>port.role==='blind-key'||port.role==='key'))supported.push({
+      id:'2819-steering-axle',role:'blind-key',gender:'F',openings:['end'],start:[0,4,0],axis:[0,1,0],reference:[1,0,0],
+      sections:[{shape:'A',radius:6,length:12},{shape:'R',radius:6,length:3}]})
     if(design==='32199')for(const port of supported){
       port.flexible=true
       if(port.role==='axle')port.flexTipRanges=[[0,20],[200,220]]
