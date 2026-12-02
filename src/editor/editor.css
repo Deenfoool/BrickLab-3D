@@ -345,3 +345,6 @@ body:has(.editor:not([hidden])){overflow:hidden}
 .service-stage [data-finish]{background:#315c48;border-color:#487e63;font-weight:600;min-width:220px}
 .service-tools{display:flex;gap:8px}.service-tools button{display:flex;align-items:center;gap:7px;padding:10px 15px}.service-tools svg{width:21px;height:21px}
 @media(max-width:720px){.bricklab-service[open]{grid-template-columns:135px minmax(0,1fr);width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border-radius:0}.service-inventory{padding:8px}.service-header{padding:8px}.service-header [data-progress]{font-size:10px}.service-header small{display:none}.service-cells{grid-template-columns:1fr}.service-item{padding:6px;min-height:36px}.service-item svg{width:23px}.service-stage footer>small{display:none}.service-stage [data-finish]{min-width:0;width:100%}}
+
+.editor-webgl-notice{position:absolute;z-index:5;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:12px 16px;border:1px solid #d6a652;border-radius:8px;background:#25272d;color:#f6dfa6;text-align:center;pointer-events:none}
+.editor-webgl-notice[hidden]{display:none}

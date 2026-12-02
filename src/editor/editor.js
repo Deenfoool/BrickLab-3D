@@ -25,7 +25,7 @@ import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=instance-colliders-1'
+import { createScene } from './scene.js?v=compat-2'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=stage2-differential-1'
@@ -34,7 +34,7 @@ import {mountDriveEstimate} from './drive-estimate-panel.js?v=feedback-2'
 import {engineeringReport,downloadEngineeringReport} from './engineering-report.js'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
-import { driveTitle, mountDrivePanel } from './drive-panel.js?v=stage2-crown-2'
+import { driveTitle, mountDrivePanel } from './drive-panel.js?v=compat-2'
 import { mountBeltPanel } from './belt-panel.js?v=belt-drive'
 import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
@@ -314,7 +314,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let scene
   let tutorial = null
   try {
-    scene = createScene(el('viewport'), models)
+    scene = createScene(el('viewport'), models,{language})
   } catch (error) {
     root.replaceChildren()
     throw error

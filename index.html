@@ -19,7 +19,7 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"BrickLab 3D","url":"https://bricklab-3d.ru/","description":"Создавайте 3D-модели из деталей Technic и System, собирайте по инструкциям, изучайте кинематику механизмов и испытывайте конструкции на виртуальном полигоне.","inLanguage":"ru"}</script>
   <link rel="icon" href="./assets/bricklab.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./src/menu/menu.css?v=charger-hero-1">
-  <link rel="stylesheet" href="./src/editor/editor.css?v=service-1">
+  <link rel="stylesheet" href="./src/editor/editor.css?v=compat-2">
   <link rel="stylesheet" href="./src/sets/sets.css?v=recognition-v9">
   <link rel="stylesheet" href="./src/menu/startup.css?v=ldraw-brand">
   <link rel="stylesheet" href="./src/feedback/feedback.css?v=bug-report-v1">
@@ -368,6 +368,7 @@
         <label class="settings-row">
           <span class="settings-copy"><strong data-text="settingsQuality">Качество 3D-графики</strong><small data-text="settingsQualityHint">Применяется при следующем открытии редактора</small></span>
           <select data-pref="quality">
+            <option value="auto" data-text="settingsQualityAuto">Автоматически</option>
             <option value="low" data-text="settingsQualityLow">Экономное</option>
             <option value="balanced" data-text="settingsQualityBalanced">Среднее</option>
             <option value="high" data-text="settingsQualityHigh">Высокое</option>

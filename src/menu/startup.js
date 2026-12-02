@@ -198,7 +198,7 @@ export function startStartup(root, language, background, renderDestination, onRe
     void reveal(true)
   },{signal})
   // A slow external map, parsing failure, or unavailable network must never gate the menu.
-  void optionalStartup(preload,5000).then(()=>reveal(true))
+  void optionalStartup(preload,5000).then(()=>reveal())
 
 }
 

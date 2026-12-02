@@ -11,7 +11,7 @@ const preferences = Object.freeze({
   grid: { storage: 'bricklab.editor.grid', defaultValue: 'on', values: ['on', 'off'] },
   axes: { storage: 'bricklab.editor.axes', defaultValue: 'on', values: ['on', 'off'] },
   previews: { storage: 'bricklab.ui.previews', defaultValue: 'on', values: ['on', 'off'] },
-  quality: { storage: 'bricklab.editor.quality', defaultValue: 'high', values: ['low', 'balanced', 'high'] },
+  quality: { storage: 'bricklab.editor.quality', defaultValue: 'auto', values: ['auto', 'low', 'balanced', 'high'] },
 })
 
 export function readPreference(name) {

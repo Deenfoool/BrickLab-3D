@@ -1,3 +1,4 @@
+import {observeSize} from '../compat/browser.js?v=1'
 import { ACESFilmicToneMapping, MathUtils, WebGLRenderer } from 'three'
 import { createStartupBrand } from './startup-brand.js?v=bold-brand'
 
@@ -83,8 +84,7 @@ export async function mountStartupStage(host, { signal, motion, intro, started }
     queueFrame()
   }
   host.append(renderer.domElement)
-  observer = new ResizeObserver(resize)
-  observer.observe(host)
+  observer = observeSize(host,resize)
   motion.addEventListener('change', () => {
     lastCarFrame = undefined
     queueFrame()

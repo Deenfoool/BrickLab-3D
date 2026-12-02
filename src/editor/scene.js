@@ -1,3 +1,4 @@
+import {graphicsProfile,observeSize} from '../compat/browser.js?v=1'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
@@ -15,7 +16,7 @@ import {normalizeEnvironment,isRoomEnvironment} from './workbench-options.js?v=g
 const unitScale = [1, 1, 1]
 const axesUp = new THREE.Vector3(0, 1, 0)
 
-export function createScene(host, models) {
+export function createScene(host, models, {language='ru'}={}) {
   const world = new THREE.Scene()
   const editorSky = new THREE.Color('#16191f')
   const trackSky = new THREE.Color('#b8d2e7')
@@ -28,14 +29,19 @@ export function createScene(host, models) {
   const perspectiveHalf=distance=>Math.tan(THREE.MathUtils.degToRad(21))*distance
   function updateProjection(){perspectiveCamera.aspect=aspect;perspectiveCamera.updateProjectionMatrix();orthographicCamera.aspect=aspect;orthographicCamera.left=-orthoHalf*aspect;orthographicCamera.right=orthoHalf*aspect;orthographicCamera.top=orthoHalf;orthographicCamera.bottom=-orthoHalf;orthographicCamera.updateProjectionMatrix()}
   function fitOrthographic(){if(camera===orthographicCamera){orthoHalf=perspectiveHalf(camera.position.distanceTo(controls.target));camera.zoom=1;updateProjection()}}
+  const profile=graphicsProfile(readPreference('quality'),window)
   let renderer
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true })
+    try {renderer=new THREE.WebGLRenderer({antialias:profile.antialias})}
+    catch(error){
+      if(!profile.antialias)throw error
+      renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'})
+      profile.pixelRatio=Math.min(profile.pixelRatio,.75)
+    }
   } catch (cause) {
     throw Object.assign(new Error('Failed to initialize WebGL', { cause }), { code: 'webgl-init' })
   }
-  const qualityCaps = { low: .75, balanced: 1.25, high: 1.75 }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, qualityCaps[readPreference('quality')] ?? 1.75))
+  renderer.setPixelRatio(profile.pixelRatio)
   renderer.setClearColor('#16191f')
   renderer.outputColorSpace = THREE.SRGBColorSpace
   const canvas = renderer.domElement
@@ -126,7 +132,7 @@ export function createScene(host, models) {
   let selectedId
   let fitted = false
   let viewportMeasured = false
-  const resize = new ResizeObserver(() => {
+  const resize = observeSize(host,() => {
     const { clientWidth: width, clientHeight: height } = host
     if (!width || !height) return
     aspect=width/height;updateProjection()
@@ -136,7 +142,6 @@ export function createScene(host, models) {
     if (!fitted) resetView()
     invalidate()
   })
-  resize.observe(host)
   controls.addEventListener('change', invalidate)
   // Only real user camera interactions count towards onboarding.
   let userCameraStart
@@ -155,10 +160,30 @@ export function createScene(host, models) {
   }, { passive: true })
 
   let onViewChange
-  canvas.addEventListener('webglcontextrestored', invalidate)
+  const contextNotice=host.ownerDocument.createElement('div')
+  contextNotice.className='editor-webgl-notice'
+  contextNotice.setAttribute('role','status')
+  contextNotice.hidden=true
+  contextNotice.textContent=language==='ru'?'Графический контекст потерян. Ожидаем восстановления. Сборка не удалена. Если сцена не восстановится, сохрани сборку и открой редактор заново.':'Graphics context lost. Waiting for recovery. Your build has not been deleted. If the scene does not recover, save and reopen the editor.'
+  host.append(contextNotice)
+  function contextLost(event){
+    event.preventDefault()
+    if(frame!==null){cancelAnimationFrame(frame);frame=null}
+    contextNotice.hidden=false
+    host.dataset.webglLost='true'
+    console.warn('Editor WebGL context lost')
+  }
+  function contextRestored(){
+    contextNotice.hidden=true
+    delete host.dataset.webglLost
+    remoteFrameTime=0
+    invalidate()
+  }
+  canvas.addEventListener('webglcontextlost',contextLost)
+  canvas.addEventListener('webglcontextrestored',contextRestored)
   let remoteFrameTime=0
   function invalidate() {
-    if (!active || frame !== null) return
+    if (!active || frame !== null || renderer.getContext().isContextLost()) return
     frame = requestAnimationFrame(now => {
       frame = null
       if (!active || renderer.getContext().isContextLost()) return
@@ -573,7 +598,9 @@ export function createScene(host, models) {
     remotePreview([])
     setFlexPoints([]);flexPointMaterial.dispose()
     for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();wireMaterial.dispose();pointGeometry.dispose();pointMale.dispose();pointFemale.dispose()
-    canvas.removeEventListener('webglcontextrestored', invalidate)
+    canvas.removeEventListener('webglcontextlost',contextLost)
+    canvas.removeEventListener('webglcontextrestored',contextRestored)
+    contextNotice.remove();delete host.dataset.webglLost
     if (frame !== null) cancelAnimationFrame(frame)
     resize.disconnect()
     controls.dispose()
