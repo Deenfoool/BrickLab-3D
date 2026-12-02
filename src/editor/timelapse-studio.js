@@ -64,10 +64,12 @@ export function openTimelapseStudio({document:doc,models,hidden,language,signal,
    const model=models.get(p.design),color=p.color??parts[p.design]?.color??'#9ba3ad'
    if(!p.position?.every(Number.isFinite)||!p.rotation?.every(Number.isFinite))throw Error('invalid_replay_pose')
    point.fromArray(p.position);quat.fromArray(p.rotation).normalize();scale.set(p.mirrored?-1:1,1,1)
-   matrix.compose(point,quat,scale);box.copy(model.bounds).applyMatrix4(matrix);bounds.union(box);partBounds.set(p.id,box.clone())
-   if(p.mirrored){
-    const mesh=partMesh(model,color);previewActuatorMesh(mesh,p);group.add(mesh);loose.push({index,p,mesh});templates.push(mesh);continue
+   matrix.compose(point,quat,scale)
+   if(p.mirrored||p.flexibleAxle){
+    const mesh=partMesh(model,color);previewActuatorMesh(mesh,p);group.add(mesh);loose.push({index,p,mesh});templates.push(mesh)
+    box.copy(mesh.userData.flexBounds??model.bounds).applyMatrix4(matrix);bounds.union(box);partBounds.set(p.id,box.clone());continue
    }
+   box.copy(model.bounds).applyMatrix4(matrix);bounds.union(box);partBounds.set(p.id,box.clone())
    const key=JSON.stringify([p.design,color,p.actuatorExtension??null,p.actuatorInputPhase??null])
    let bucket=byKey.get(key)
    if(!bucket){bucket={entries:[],model,color,p,meshes:[],settled:new Set()};byKey.set(key,bucket);buckets.push(bucket)}
