@@ -119,5 +119,22 @@ DO $$ DECLARE ticket uuid:=current_setting('bricklab.test_ticket')::uuid; target
  IF bricklab.control_user('restore',target,'{"reason":"test"}')->>'ok'<>'true' THEN RAISE EXCEPTION 'restore failed'; END IF;
  IF EXISTS(SELECT 1 FROM bricklab.users WHERE id=target AND blocked_at IS NOT NULL) THEN RAISE EXCEPTION 'restore did not unblock'; END IF;
 END $$;
+-- CRM filters before pagination and never exposes private credentials.
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);
+DO $$ BEGIN
+ PERFORM bricklab.control_seen();
+ IF bricklab.control_crm_list('{}','[]') IS NOT NULL OR bricklab.control_crm_detail(current_setting('bricklab.test_admin')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'CRM access leaked'; END IF;
+ IF has_table_privilege(current_user,'bricklab.control_last_seen','SELECT') THEN RAISE EXCEPTION 'presence table exposed'; END IF;
+END $$;
+SELECT set_config('bricklab.user_id',current_setting('bricklab.test_admin'),true);
+DO $$ DECLARE target uuid:=current_setting('bricklab.test_user')::uuid; result jsonb; BEGIN
+ result:=bricklab.control_crm_list(jsonb_build_object('q',target::text,'presence','online','plan','free'),jsonb_build_array(target));
+ IF (result->>'total')::int IS DISTINCT FROM 1 OR result->'items'->0->>'id' IS DISTINCT FROM target::text THEN RAISE EXCEPTION 'combined CRM filter failed'; END IF;
+ IF result->'items'->0 ? 'password_hash' THEN RAISE EXCEPTION 'CRM credential leak'; END IF;
+ result:=bricklab.control_crm_list(jsonb_build_object('q',target::text,'offset',30),'[]');
+ IF (result->>'total')::int IS DISTINCT FROM 1 OR jsonb_array_length(result->'items') IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'CRM pagination failed'; END IF;
+ IF bricklab.control_crm_detail(target)->>'lastSeen' IS NULL THEN RAISE EXCEPTION 'CRM last seen missing'; END IF;
+ IF bricklab.control_crm_detail(target) ? 'password_hash' THEN RAISE EXCEPTION 'CRM detail credential leak'; END IF;
+END $$;
 ROLLBACK;
 \echo Account security DB assertions passed; all fixtures rolled back.

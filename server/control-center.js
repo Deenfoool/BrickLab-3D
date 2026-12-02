@@ -17,6 +17,13 @@ export function validateSupportAttachment(d){
  if(d.mime==='application/json'&&/\.(bricklab|json)$/i.test(d.name)){try{const x=JSON.parse(bytes.toString('utf8'));return x?.format==='bricklab-3d'&&x.version===1&&typeof x.name==='string'&&Array.isArray(x.parts)&&Array.isArray(x.connections)}catch{return false}}
  return false
 }
+export function crmFilters(d){
+ const result={q:typeof d.q==='string'?d.q.trim():'',offset:d.offset??0,limit:d.limit??30}
+ if(d.q!==undefined&&typeof d.q!=='string'||result.q.length>100||/[\u0000-\u001f\u007f]/.test(result.q)||!Number.isInteger(result.offset)||result.offset<0||result.offset>100000||![20,30,50].includes(result.limit))return null
+ const allowed={status:['all','active','blocked','deletion','admin'],plan:['all','plus','free'],presence:['all','online','offline'],verification:['all','verified','unverified'],telegram:['all','linked','unlinked'],sort:['newest','oldest','name','activity','projects']}
+ for(const [key,values] of Object.entries(allowed)){const value=d[key]??values[0];if(!values.includes(value))return null;result[key]=value}
+ return result
+}
 export function createPresence({clock=Date.now,max=20000}={}){
  const active=new Map(),history=new Map()
  const prune=()=>{const now=clock();for(const [k,v] of active)if(now-v.at>=90000)active.delete(k);for(const k of history.keys())if(k<Math.floor(now/300000)*300000-86400000)history.delete(k)}
@@ -25,7 +32,7 @@ export function createPresence({clock=Date.now,max=20000}={}){
   prune();if(uid&&guestKey)active.delete(guestKey)
   if(active.has(key)||active.size<max)active.set(key,{uid,area,at:clock()})
   const d=snapshot(),bucket=Math.floor(clock()/300000)*300000;history.set(bucket,Math.max(history.get(bucket)||0,d.online));return d
- },snapshot,users(ids){prune();const seen=new Set([...active.values()].map(v=>v.uid).filter(Boolean));return ids.filter(id=>seen.has(id))},history(){prune();return [...history].sort((a,b)=>a[0]-b[0]).map(([at,online])=>({at,online}))}}
+ },snapshot,onlineIds(){prune();return [...new Set([...active.values()].map(v=>v.uid).filter(Boolean))]},users(ids){prune();const seen=new Set([...active.values()].map(v=>v.uid).filter(Boolean));return ids.filter(id=>seen.has(id))},history(){prune();return [...history].sort((a,b)=>a[0]-b[0]).map(([at,online])=>({at,online}))}}
 }
 export function createControlCenterHandler({store,origin,presence=createPresence(),logger=console,clock=Date.now}){
  const secure=new URL(origin).protocol==='https:',sessionName=secure?'__Host-bricklab_session':'bricklab_session',guestName=secure?'__Host-bricklab_support':'bricklab_support',limits=new Map()
@@ -53,7 +60,9 @@ export function createControlCenterHandler({store,origin,presence=createPresence
    if(path.endsWith('/presence')){
     const area=['home','editor','sets','kinematics','other'].includes(d.area)?d.area:'other'
     const ua=req.headers['user-agent']||''
-    result=ua&&!/bot|spider|crawler|headless|curl|wget/i.test(ua)?presence.beat(key,uid,area,'g:'+guestHash):presence.snapshot()
+    const human=ua&&!/bot|spider|crawler|headless|curl|wget/i.test(ua)
+    result=human?presence.beat(key,uid,area,'g:'+guestHash):presence.snapshot()
+    if(human&&uid&&store.controlSeen){try{await store.controlSeen(uid)}catch(e){logger.error('CRM last seen unavailable:',e.code||e.name)}}
    }else if(path.endsWith('/support')){
     if(!['list','create','thread','send','rating','visitor_resolve','visitor_reopen','attach','download'].includes(d.action)){reply(res,400,{error:'invalid_action'},setCookie);return true}
     if(d.action==='create'&&(!categories.has(d.category)||!text(d.body,2000)||!['ru','en'].includes(d.language))||['thread','send','rating','visitor_resolve','visitor_reopen','attach','download'].includes(d.action)&&!uuid.test(d.id||'')||d.action==='attach'&&(!validateSupportAttachment(d)||!['ru','en'].includes(d.language))||d.action==='download'&&!uuid.test(d.attachmentId||'')||d.action==='send'&&!text(d.body,2000)||d.action==='rating'&&(!Number.isInteger(d.rating)||d.rating<1||d.rating>5)){reply(res,400,{error:'invalid_input'},setCookie);return true}
@@ -67,6 +76,8 @@ export function createControlCenterHandler({store,origin,presence=createPresence
     if(user?.admin!==true){reply(res,user?403:401,{error:'admin_required'});return true}
     const a=d.action
     if(a==='presence'){result={...presence.snapshot(),history:presence.history()}}
+    else if(a==='crm_list'){const filters=crmFilters(d);if(!filters){reply(res,400,{error:'invalid_input'});return true}result=await store.controlCrmList(uid,filters,presence.onlineIds())}
+    else if(a==='crm_detail'){if(!uuid.test(d.userId||'')){reply(res,400,{error:'invalid_input'});return true}const data=await store.controlCrmDetail(uid,d.userId);result=data?{...data,online:!data.blockedAt&&presence.users([d.userId]).length===1}:null}
     else if(a==='presence_users'){if(!Array.isArray(d.ids)||d.ids.length>100||d.ids.some(x=>!uuid.test(x))){reply(res,400,{error:'invalid_input'});return true}result={ids:presence.users(d.ids)}}
     else if(['detail','note','schedule_delete','restore','finalize_delete','temporary_block'].includes(a)){
      if(!uuid.test(d.userId||'')||a==='note'&&!text(d.body,1000)||['schedule_delete','restore','finalize_delete','temporary_block'].includes(a)&&!text(d.reason,500)||a==='temporary_block'&&![1,3,7,30].includes(d.days)){reply(res,400,{error:'invalid_input'});return true}
