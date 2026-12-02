@@ -1,0 +1,27 @@
+.telegram-welcome{box-sizing:border-box;width:min(620px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:28px;border:1px solid #304963;border-radius:26px;background:radial-gradient(ellipse at 50% 0,#173b58 0,transparent 58%),#101c2a;color:#f4f8ff;box-shadow:0 24px 100px #0009;font-family:inherit;text-align:center;position:fixed;inset:0;margin:auto}
+.telegram-welcome::backdrop{background:#07101bd6;backdrop-filter:blur(7px)}
+.telegram-welcome *{box-sizing:border-box}
+.tg-welcome-close{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid #ffffff24;background:#ffffff0b;color:#d9e7f6;font-size:25px;line-height:1;cursor:pointer}
+.tg-welcome-hero{display:flex;flex-direction:column;align-items:center;gap:12px}
+.tg-welcome-mark{width:76px;height:76px;display:grid;place-items:center;border-radius:25px;background:linear-gradient(145deg,#65d0ff,#168acb);box-shadow:0 0 48px #279cda60,inset 0 1px 0 #ffffff66;transform:rotate(-7deg);color:white;margin:3px 0 4px}
+.tg-welcome-mark svg{width:39px;height:39px;transform:rotate(7deg)}
+.tg-welcome-kicker{font-size:10px;font-weight:800;letter-spacing:.18em;color:#82d8ff;margin:0}
+.telegram-welcome h2{font-size:clamp(24px,5vw,36px);line-height:1.13;letter-spacing:-.04em;margin:0;color:#f7fbff}
+.tg-welcome-intro{font-size:14px;line-height:1.55;color:#b1c6dc;max-width:420px;margin:0}
+.tg-welcome-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:24px 0 16px;text-align:left}
+.tg-welcome-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid #35516b;background:#16283b;border-radius:18px}
+.tg-welcome-card-head{display:flex;align-items:center;gap:10px}
+.tg-welcome-symbol{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:11px;color:#87dcff;background:#229bda26}
+.tg-welcome-symbol svg{width:22px;height:22px}
+.tg-welcome-card h3{margin:0;color:#f3f8ff;font-size:15px;line-height:1.3}
+.tg-welcome-card p{color:#b4c7da;font-size:13px;line-height:1.5;margin:0 0 4px;flex:1}
+.tg-welcome-link{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:10px 12px;border-radius:10px;background:#58bdf1;color:#092238;text-decoration:none;font-size:13px;font-weight:800;transition:background .16s}
+.tg-welcome-link:hover{background:#90d8ff;color:#092238}
+.tg-welcome-card:nth-child(2) .tg-welcome-link{background:#263e55;color:#e3f4ff;border:1px solid #466982}
+.tg-welcome-card:nth-child(2) .tg-welcome-link:hover{background:#35556e}
+.tg-welcome-skip{width:100%;padding:12px;border:1px solid #ffffff20;background:transparent;color:#c5d5e5;border-radius:12px;font:inherit;font-size:13px;cursor:pointer}
+.tg-welcome-skip:hover,.tg-welcome-close:hover{background:#ffffff14}
+.tg-welcome-once{margin:12px 0 0;color:#9bb0c6;font-size:11px}
+.telegram-welcome :focus-visible{outline:2px solid #8bdcff;outline-offset:3px}
+@media(max-width:520px){.telegram-welcome{padding:21px 16px;border-radius:20px}.tg-welcome-cards{grid-template-columns:1fr;gap:9px;margin:17px 0 12px}.tg-welcome-card{padding:12px;gap:8px}.tg-welcome-mark{width:58px;height:58px;border-radius:19px}.tg-welcome-mark svg{width:31px;height:31px}.tg-welcome-hero{gap:8px}}
+@media(prefers-reduced-motion:no-preference){.telegram-welcome[open]{animation:tg-welcome-enter .23s ease-out both}@keyframes tg-welcome-enter{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}}

@@ -8,8 +8,20 @@ INSERT INTO bricklab.users(id,email,display_name,password_hash,email_verified_at
  ('00000000-0000-4000-8000-000000000203','hub-other@example.invalid','Hub other','test',now());
 INSERT INTO bricklab.admin_accounts(user_id) VALUES('00000000-0000-4000-8000-000000000201');
 SET LOCAL ROLE bricklab_app;
+SELECT set_config('bricklab.user_id','',true);
+DO $ BEGIN
+ IF bricklab.claim_telegram_welcome_v1() THEN RAISE EXCEPTION 'anonymous invitation claim'; END IF;
+ IF has_table_privilege(current_user,'bricklab.telegram_welcome_v1','SELECT') OR has_table_privilege(current_user,'bricklab.telegram_welcome_v1','INSERT') THEN RAISE EXCEPTION 'invitation records directly accessible'; END IF;
+END $;
+SELECT set_config('bricklab.user_id','00000000-0000-4000-8000-000000000203',true);
+DO $ BEGIN
+ IF NOT bricklab.claim_telegram_welcome_v1() THEN RAISE EXCEPTION 'first invitation missing for unlinked account'; END IF;
+ IF bricklab.claim_telegram_welcome_v1() THEN RAISE EXCEPTION 'duplicate invitation for unlinked account'; END IF;
+END $;
 SELECT set_config('bricklab.user_id','00000000-0000-4000-8000-000000000202',true);
-DO $$ BEGIN
+DO $ BEGIN
+ IF NOT bricklab.claim_telegram_welcome_v1() THEN RAISE EXCEPTION 'other account suppressed invitation'; END IF;
+ IF bricklab.claim_telegram_welcome_v1() THEN RAISE EXCEPTION 'duplicate invitation'; END IF;
  IF NOT bricklab.telegram_pair_code(repeat('a',64)) THEN RAISE EXCEPTION 'pairing creation failed'; END IF;
  IF NOT bricklab.telegram_claim(repeat('a',64),900002) THEN RAISE EXCEPTION 'pairing failed'; END IF;
  IF bricklab.telegram_claim(repeat('a',64),900003) THEN RAISE EXCEPTION 'pairing replay'; END IF;
