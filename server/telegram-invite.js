@@ -11,7 +11,7 @@ export function readGroupInviteLinks(file){
  try{
   const d=JSON.parse(readFileSync(file,'utf8'))
   if(d.chat_id!==-1005795239924||!['group_button','group_qr'].every(k=>typeof d[k]==='string'&&/^https:\/\/t\.me\/\+[A-Za-z0-9_-]{10,100}$/.test(d[k]))||d.group_button===d.group_qr)return null
-  return d
+  return {group_button:d.group_button,group_qr:d.group_qr}
  }catch{return null}
 }
 export function createTelegramInviteHandler({store,origin,logger=console,groupFile=''}){

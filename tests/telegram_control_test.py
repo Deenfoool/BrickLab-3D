@@ -22,6 +22,19 @@ class Control(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_invite_group_join_is_exact_and_new(self):
+        conf={"chat_id":-1005795239924,"group_button":"https://t.me/+button123456","group_qr":"https://t.me/+qr123456789"}
+        m={"chat":{"id":conf["chat_id"]},"old_chat_member":{"status":"left"},"new_chat_member":{"status":"member","user":{"id":77,"is_bot":False}},"invite_link":{"creator":{"id":99},"invite_link":conf["group_qr"]}}
+        event={"chat_member":m}
+        self.assertEqual(control.invite_group_source(event,conf,99),(77,"group_qr"))
+        self.assertIsNone(control.invite_group_source(event,conf,98))
+        m["old_chat_member"]["status"]="member"
+        self.assertIsNone(control.invite_group_source(event,conf,99))
+        m["old_chat_member"]["status"]="left";m["chat"]["id"]=-42
+        self.assertIsNone(control.invite_group_source(event,conf,99))
+        m["chat"]["id"]=conf["chat_id"];m["invite_link"]["invite_link"]="https://t.me/+other12345"
+        self.assertIsNone(control.invite_group_source(event,conf,99))
+
     def test_owner_only(self):
         for m in (msg(43), msg(42, "group"), msg(42, chat=43)):
             calls = []

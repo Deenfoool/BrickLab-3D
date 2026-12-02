@@ -68,7 +68,7 @@ function buildDialog(doc,language,{token,origin,record}={}){
  return dialog
 }
 export function mountTelegramWelcome({getAccount,getLanguage,isReady,doc=document,win=window,reserve=reserveTelegramWelcome}){
- const decided=new Map();let pending=null,active=null,retryAfter=0
+ const decided=new Map(),retryAfter=new Map(),reservedAt=new Map();let pending=null,active=null
  const eligible=()=>eligibleTelegramWelcome(getAccount(),isReady(),doc.visibilityState!=='hidden',!!doc.querySelector('dialog[open]'))
  function show(id){
   const token=decided.get(id)
@@ -84,11 +84,12 @@ export function mountTelegramWelcome({getAccount,getLanguage,isReady,doc=documen
   const account=getAccount(),id=account?.ownerId
   if(active&&active.id!==id&&active.dialog.open)active.dialog.close()
   if(active&&active.id===id)void active.ensure?.().catch(()=>{})
-  if(!eligible()||pending||Date.now()<retryAfter||decided.get(id)==='done')return
-  if(decided.has(id)){show(id);return}
+  if(!eligible()||pending||Date.now()<(retryAfter.get(id)??0)||decided.get(id)==='done')return
+  if(decided.has(id)&&Date.now()-(reservedAt.get(id)??0)<75000){show(id);return}
+  decided.delete(id);reservedAt.delete(id)
   pending=id
-  try{const r=await reserve(id);if(r.show){decided.set(id,r.token);show(id)}else{retryAfter=Date.now()+95000}}
-  catch{retryAfter=Date.now()+15000}
+  try{const started=Date.now(),r=await reserve(id);if(r.show){decided.set(id,r.token);reservedAt.set(id,started);if(Date.now()-started<75000)show(id)}else{retryAfter.set(id,Date.now()+95000)}}
+  catch{retryAfter.set(id,Date.now()+15000)}
   finally{pending=null;if(getAccount()?.ownerId!==id)queueMicrotask(check)}
  }
  doc.addEventListener('close',()=>queueMicrotask(check),true)

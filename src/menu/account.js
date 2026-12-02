@@ -138,7 +138,7 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
    }
    return row
  }
- function deepAdmin(){const hash=location.hash,m=/^#account\/admin\/(user|bug)\/([0-9a-f-]{36})$/i.exec(hash);if(m)return {initialMode:m[1]==='user'?'users':'bugs',initialQuery:m[2]};const tab=/^#account\/admin\/(overview|seo|season|rehearsal|referrals|users|reports|build-reports|bugs|audit|content|achievements)$/.exec(hash);return tab?{initialMode:tab[1]}:null}
+ function deepAdmin(){const hash=location.hash,m=/^#account\/admin\/(user|bug)\/([0-9a-f-]{36})$/i.exec(hash);if(m)return {initialMode:m[1]==='user'?'users':'bugs',initialQuery:m[2]};const tab=/^#account\/admin\/(overview|telegram|seo|season|rehearsal|referrals|users|reports|build-reports|bugs|audit|content|achievements)$/.exec(hash);return tab?{initialMode:tab[1]}:null}
  function render(){
    onProjectsPanel(null)
    workshopController?.abort();workshopController=null
