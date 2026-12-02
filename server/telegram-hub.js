@@ -17,7 +17,8 @@ export function createTelegramHubHandler({store,origin,keyFile='',ownerId='',log
  return async(req,res,path)=>{
   if(!routes.has(path))return false
   try{
-   if(!key){reply(res,503,{error:'hub_disabled'});return true}
+   // The site invitation uses only the authenticated web session, not the Telegram bridge.
+   if(!key&&path!=='/api/telegram/welcome-claim'){reply(res,503,{error:'hub_disabled'});return true}
    if(req.method!==routes.get(path)){reply(res,405,{error:'method_not_allowed'});return true}
    if(req.url!==path){reply(res,400,{error:'invalid_path'});return true}
    if(['/api/telegram/welcome-claim','/api/telegram/link','/api/telegram/code','/api/telegram/unlink','/api/telegram/site-redeem','/api/telegram/site-notifications','/api/telegram/site-notification-preference'].includes(path)){
