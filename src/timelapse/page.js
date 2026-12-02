@@ -2,7 +2,7 @@ import {readProjects,parseProject} from '../projects/documents.js'
 import {createProjectsClient} from '../menu/projects-client.js'
 import {readSceneLayers,hiddenSceneParts} from '../editor/scene-layers.js'
 import {loadPartModel,loadStudioGeometryModel,parts} from '../editor/parts.js?v=studio-replay-1'
-import {validateStudioGeometry,studioModelText} from '../editor/studio-geometry.js'
+import {validateStudioGeometry,studioRenderAsset} from '../editor/studio-geometry.js'
 import {openTimelapseStudio} from '../editor/timelapse-studio.js?v=director-1'
 const $=id=>document.getElementById(id)
 const status=$('studio-status'),home=$('studio-home'),local=$('studio-local'),cloud=$('studio-cloud')
@@ -44,8 +44,9 @@ async function open(doc,key){
     let model
     if(Object.hasOwn(parts,id))model=await loadPartModel(parts[id])
     else if(pack&&Object.hasOwn(pack.parts,id)){
-     model=await loadStudioGeometryModel(studioModelText(pack,id))
-     if(!controller.signal.aborted){const value={design:id,en:'Studio '+pack.parts[id].sourceDesign,ru:'Studio '+pack.parts[id].sourceDesign,color:'#9ba3ad',group:'other'};parts[id]=value;embedded.push([id,value])}
+     const renderAsset=await studioRenderAsset(pack,id)
+     model=await loadStudioGeometryModel(renderAsset.text)
+     if(!controller.signal.aborted){const value={design:id,en:'Studio '+pack.parts[id].sourceDesign,ru:'Studio '+pack.parts[id].sourceDesign,color:'#9ba3ad',group:'other'};const canonical=renderAsset.design&&parts[renderAsset.design];if(canonical)Object.assign(value,{en:canonical.en,ru:canonical.ru,group:canonical.group,sourceDesign:renderAsset.design});parts[id]=value;embedded.push([id,value])}
     }
     if(!model)throw Error('Нет геометрии детали '+id)
     if(controller.signal.aborted){for(const g of model.meshes??[])g.dispose();return}
