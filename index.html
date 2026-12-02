@@ -35,7 +35,8 @@
   <link rel="stylesheet" href="./src/menu/site-motion.css?v=showcase-motion-2">
   <link rel="stylesheet" href="./src/menu/season-one.css?v=engineering-release-1">
   <link rel="stylesheet" href="./src/menu/telegram-welcome.css?v=3">
-  <script type="module" src="./src/menu/menu.js?v=telegram-welcome-3"></script>
+  <link rel="stylesheet" href="./src/menu/control-center.css?v=1">
+  <script type="module" src="./src/menu/menu.js?v=control-center-1"></script>
 </head>
 <body>
   <section class="startup" id="startup" aria-label="Подготовка BrickLab 3D">
@@ -158,6 +159,7 @@
           <img class="hub-hero-art" src="./assets/examples/bricklab-dodge-hero.webp" alt="" width="1600" height="686" decoding="async">
         </section>
         <section id="season-home-promo" class="season-home-promo" hidden><div><strong data-text="seasonHomeTitle">Первый сезон · Инженерия без границ</strong><p data-text="seasonHomeNote">Инженерный чемпионат · бесплатное участие. Сроки и условия на странице сезона.</p></div><a class="season-button" data-season-link="/championships/season-01" href="/championships/season-01" data-text="seasonDetails">О чемпионате</a></section>
+         <div data-live-metrics hidden aria-label="BrickLab Live"></div>
          <div id="funnel-home-wrap" hidden><section id="funnel-home" class="funnel-consent" hidden aria-label="Необязательная аналитика"></section></div>
          <div id="season-home-quick" class="season-home-quick" hidden><button type="button" id="season-new-build"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg><span data-text="seasonGuest">Собрать свою модель</span></button><button type="button" data-example-file="5-plus-r-gearbox.bricklab"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg><span data-text="seasonDemo">Испытать коробку передач</span></button><a href="#sets"><svg class="icon" aria-hidden="true"><use href="#book"/></svg><span data-text="sets">Сборка по инструкции</span></a><a href="/showcase" data-season-link="/showcase"><svg class="icon" aria-hidden="true"><use href="#icon-community"/></svg><span data-text="seasonShowcase">Мобильная витрина</span></a></div>
          <div class="page-toolbar">
@@ -274,6 +276,7 @@
       </div>
       <footer class="shell-footer">
         <small>© 2026 BrickLab</small>
+        <span data-live-online hidden></span>
         <div class="shell-footer-actions">
           
           <a href="/assets/analytics-privacy.html">Cookie / Analytics</a>

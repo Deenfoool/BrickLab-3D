@@ -13,11 +13,12 @@ import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
 import { createCloudAccount } from './account.js?v=telegram-analytics-1'
-import { createNotificationPopover } from './notifications.js?v=showcase-motion-2'
+import { createNotificationPopover } from './notifications.js?v=control-center-1'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=gallery-1'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
+import {mountControlCenter} from './control-ui.js?v=1'
 import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
 import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
@@ -77,7 +78,7 @@ const notificationPopover = createNotificationPopover({root:byId('notification-c
   onOpen:()=>{cloudAccount.showNotifications();if(location.hash!=='#account')location.hash='#account'}
 })
 const cloudAccount = createCloudAccount({ root: byId('account-panel'), link: byId('account-link'),
-  getProjects: () => projects, createBuild:()=>addProject(newProject(strings().untitled)), openLocal:openProject, previewsEnabled:()=>readPreference('previews')!=='off', download: downloadProject, openCopy: (data, cloud) => addProject(data, null, cloud), linkLocal: linkCloudProject, onNotifications: state => {notificationPopover.update(state);brandPlus.update(state);queueMicrotask(()=>telegramWelcome.check())}, onProjectsPanel:mountAccountProjects, onProjectsChanged:()=>{void refreshStudioLink();const signedIn=cloudAccount.projectState().signedIn;if(renderedPage&&workshopRoute(location.hash.slice(1))&&currentPage()!==renderedPage)queueMicrotask(()=>{if(currentPage()!==renderedPage)render()});document.querySelector('[data-page="projects"]').href=signedIn?'#account/projects':'#projects';if(currentPage()==='projects'){if(signedIn)location.replace('#account/projects');else renderList()}else if(dashboard.parentNode!==dashboardHome&&!dashboard.hidden)renderList();if(currentPage()==='home')renderCloudContinue()} })
+  getProjects: () => projects, createBuild:()=>addProject(newProject(strings().untitled)), openLocal:openProject, previewsEnabled:()=>readPreference('previews')!=='off', download: downloadProject, openCopy: (data, cloud) => addProject(data, null, cloud), linkLocal: linkCloudProject, onNotifications: state => {notificationPopover.update(state);brandPlus.update(state);queueMicrotask(()=>{telegramWelcome.check();controlCenter.reset()})}, onProjectsPanel:mountAccountProjects, onProjectsChanged:()=>{void refreshStudioLink();const signedIn=cloudAccount.projectState().signedIn;if(renderedPage&&workshopRoute(location.hash.slice(1))&&currentPage()!==renderedPage)queueMicrotask(()=>{if(currentPage()!==renderedPage)render()});document.querySelector('[data-page="projects"]').href=signedIn?'#account/projects':'#projects';if(currentPage()==='projects'){if(signedIn)location.replace('#account/projects');else renderList()}else if(dashboard.parentNode!==dashboardHome&&!dashboard.hidden)renderList();if(currentPage()==='home')renderCloudContinue()} })
 
 try {
   if (localStorage.getItem('bricklab.language') === 'en') language = 'en'
@@ -963,7 +964,8 @@ void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 let telegramReady=false
 const telegramWelcome=mountTelegramWelcome({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,isReady:()=>telegramReady&&startupRoot.hidden&&!shell.hidden&&!shell.inert&&currentPage()!=='project'})
-function readyTelegram(){telegramReady=true;telegramWelcome.check()}
+const controlCenter=mountControlCenter({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?'editor':p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
+function readyTelegram(){telegramReady=true;telegramWelcome.check();void controlCenter.start()}
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
  if(currentPage()!=='home'||!['','#home','#'].includes(location.hash)){readyTelegram();return}
  void fetch('/api/championships/season-01',{credentials:'omit',cache:'no-store',redirect:'error'}).then(async response=>{
