@@ -20,7 +20,7 @@ import { axleEnds, axleOptions, resizeAxle } from './axle-length.js?v=belt-drive
 import { nearestDetent } from '../mechanics/axial.js?v=volvo-actuator-xl-1'
 import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap.js?v=stage2-differential-1'
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=studio-replay-1'
-import {validateStudioGeometry,studioModelText} from './studio-geometry.js?v=diagnostics-1'
+import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=stage2-differential-1'
@@ -105,9 +105,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
     for(const [id,spec] of Object.entries(pack.parts)){
       if(!needed.has(id)||signal.aborted)continue
       if(Object.hasOwn(parts,id))throw Error('studio_design_conflict')
-      const model=await loadStudioGeometryModel(studioModelText(pack,id))
+      const renderAsset=await studioRenderAsset(pack,id)
+      const model=await loadStudioGeometryModel(renderAsset.text)
       if(signal.aborted){for(const g of model.meshes)g.dispose();return}
       const value={design:id,en:'Studio part '+spec.sourceDesign,ru:'Деталь Studio '+spec.sourceDesign,color:'#9ba3ad',group:'other'}
+      const canonical=renderAsset.design&&parts[renderAsset.design]
+      if(canonical)Object.assign(value,{en:canonical.en,ru:canonical.ru,group:canonical.group,sourceDesign:renderAsset.design})
       parts[id]=value;embeddedParts.set(id,value);models.set(id,model)
     }
   }
