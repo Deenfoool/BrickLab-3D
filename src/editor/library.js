@@ -56,6 +56,13 @@ export function mountLibrary(root, { sections, models, language, labels, selectP
       const card = rendered.get(node.dataset.design)
       if (!card?.node.contains(node)) continue
       const { assetPath, preview, revision, previewAssetPath = assetPath, previewRevision = revision } = card.part
+      if (card.part.previewFile && assetPath==='technic-supplement') {
+        const image=new URL('../../assets/ldraw/technic-supplement/previews/'+card.part.previewFile,import.meta.url)
+        image.searchParams.set('v',revision)
+        node.style.backgroundImage=`url("${image.href}")`
+        node.style.backgroundSize='contain';node.style.backgroundPosition='center';node.style.backgroundRepeat='no-repeat'
+        previews.unobserve(node);continue
+      }
       if (!Number.isInteger(preview)) {
         previews.unobserve(node)
         continue
