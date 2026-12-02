@@ -25,3 +25,29 @@
 .telegram-welcome :focus-visible{outline:2px solid #8bdcff;outline-offset:3px}
 @media(max-width:520px){.telegram-welcome{padding:21px 16px;border-radius:20px}.tg-welcome-cards{grid-template-columns:1fr;gap:9px;margin:17px 0 12px}.tg-welcome-card{padding:12px;gap:8px}.tg-welcome-mark{width:58px;height:58px;border-radius:19px}.tg-welcome-mark svg{width:31px;height:31px}.tg-welcome-hero{gap:8px}}
 @media(prefers-reduced-motion:no-preference){.telegram-welcome[open]{animation:tg-welcome-enter .23s ease-out both}@keyframes tg-welcome-enter{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}}
+
+.telegram-welcome{width:min(720px,calc(100% - 24px));background:radial-gradient(ellipse at 50% 0,#173c58 0,transparent 48%),#090f19;padding:24px}
+.tg-welcome-scene{position:relative;width:min(100%,360px);height:124px;display:grid;place-items:center;isolation:isolate}
+.tg-welcome-scene:before,.tg-welcome-scene:after{content:'';position:absolute;inset:23px 10%;border:1px dashed #5dc5ff35;border-radius:50%;transform:rotate(-16deg);z-index:-1}
+.tg-welcome-scene:after{inset:12px 0;transform:rotate(15deg);border-color:#5dc5ff20}
+.tg-welcome-mark{box-shadow:0 0 70px #279cda80,0 12px 26px #0005,inset 0 1px 0 #ffffff66}
+.tg-welcome-particle{position:absolute;width:3px;height:3px;border-radius:50%;background:#a5eaff;box-shadow:0 0 9px #67d4ff;top:15%;left:10%}
+.tg-welcome-particle:nth-child(2){left:25%;top:70%}.tg-welcome-particle:nth-child(3){left:75%;top:20%}.tg-welcome-particle:nth-child(4){left:88%;top:80%}.tg-welcome-particle:nth-child(5){left:15%;top:88%}.tg-welcome-particle:nth-child(6){left:64%;top:5%}.tg-welcome-particle:nth-child(7){left:91%;top:36%}.tg-welcome-particle:nth-child(8){left:35%;top:95%}
+.tg-welcome-card{background:linear-gradient(155deg,#15283a,#0e1926);transition:border-color .2s,box-shadow .2s}
+.tg-welcome-card:hover{border-color:#64caff;box-shadow:0 0 24px #269ee820}
+.tg-welcome-preview{padding:10px;background:#0a131e;border:1px solid #2a4359;border-radius:12px;display:grid;gap:8px;flex:1}
+.tg-welcome-preview.bot{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tg-welcome-feature{display:flex;align-items:center;gap:7px;color:#c7e0f2;font-size:12px;min-width:0}
+.tg-welcome-feature svg,.tg-welcome-link svg,.tg-welcome-skip svg,.tg-welcome-close svg{width:17px;height:17px;flex:none}
+.tg-welcome-feature svg{color:#64caff}.tg-welcome-preview.bot .tg-welcome-feature{flex-direction:column;align-items:flex-start;background:#152638;padding:9px;border-radius:7px}
+.tg-welcome-skip{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:8px}
+.tg-welcome-qr-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.tg-welcome-qr-panel[hidden]{display:none}
+.tg-welcome-qr-code{display:grid;justify-items:center;gap:8px;color:#c5d5e5;font-size:12px}
+.tg-welcome-qr-code canvas{width:min(100%,180px);height:auto;image-rendering:pixelated;background:#fff;border-radius:5px}
+.tg-invite-admin svg{width:20px;height:20px;color:#55bff5;vertical-align:middle;margin-right:6px}
+.tg-invite-admin .account-card{display:flex;flex-direction:column;gap:7px}.tg-invite-admin .account-card strong{font-size:23px}
+.tg-invite-admin progress{width:100%;height:8px;accent-color:#299ed8}.tg-invite-admin .tg-invite-daily{display:grid;gap:5px;max-height:260px;overflow:auto}
+.tg-permanent-nav{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:9px 12px;border-radius:10px}.tg-permanent-nav:hover{background:#299ed81a;color:#55bff5}.tg-permanent-nav .icon{width:18px;height:18px;flex:none}
+@media(max-width:520px){.telegram-welcome{padding:16px}.tg-welcome-scene{height:82px}.tg-welcome-preview.bot{grid-template-columns:repeat(4,minmax(0,1fr))}.tg-welcome-preview.bot .tg-welcome-feature{padding:5px;font-size:10px}.tg-welcome-preview.group{grid-template-columns:repeat(2,minmax(0,1fr))}.tg-welcome-card{gap:7px}.tg-welcome-qr-code canvas{width:min(100%,150px)}}
+@media(prefers-reduced-motion:no-preference){.tg-welcome-mark{animation:tg-flight 3.8s ease-in-out infinite}.tg-welcome-particle{animation:tg-spark 2s ease-in-out infinite alternate}.tg-welcome-particle:nth-child(2n){animation-delay:.7s}.tg-welcome-card{animation:tg-welcome-enter .4s ease-out both}.tg-welcome-card:nth-child(2){animation-delay:.1s}@keyframes tg-flight{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-8px) rotate(-2deg)}}@keyframes tg-spark{from{opacity:.25;transform:scale(.7)}to{opacity:1;transform:scale(1.3)}}}
