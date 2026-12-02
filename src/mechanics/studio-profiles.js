@@ -2,6 +2,8 @@
 // mechanical profile from a user-controlled Studio design name alone.
 const active = new Map()
 const CAM_HASH = '0c723e6c1dbd14a8d8cd3f7c4425c7d90381cdc6599e32d9cd6328480899232e'
+const PISTON_HASH = '28da70dfbb2b0ea5d226f28e0e3dc25e55fc6e5a41537237a482056bcf754c25'
+const DIFFERENTIAL_HASH = '476fdeabb9a3335ed4f3a0b227ed00d588cfcd8b37255dac7ff9783be67e3720'
 const TIP_HASH = 'bf77dae17546af9464d5f9991f753c4fb9000be68cae40a3631d9fb921ec9107'
 const tipFile = 'softaxleendtip.dat'
 const dot = (a,b) => a.reduce((sum,v,i) => sum+v*b[i],0)
@@ -50,7 +52,28 @@ export async function deriveStudioProfiles(pack,{needed=new Set(Object.keys(pack
     if(spec.sourceDesign==='4368'&&await studioGeometryDigest(pack,spec.file)===CAM_HASH){
       // The exact axlehol5.dat transform places the cross bore on local Z.
       profiles.set(id,[{id:'studio-cam-axle-hole',role:'key',gender:'F',openings:['start','end'],
-        start:[0,0,-10],axis:[0,0,1],reference:[1,0,0],sections:[{shape:'A',radius:6,length:20}]}])
+        start:[0,0,-10],axis:[0,0,1],reference:[1,0,0],camTrack:{center:[0,-4,0],radius:21},sections:[{shape:'A',radius:6,length:20}]}])
+    }else if(spec.sourceDesign==='4369'&&await studioGeometryDigest(pack,spec.file)===PISTON_HASH){
+      // The tapered stem slides in a Technic hole; the fork follows the cam's
+      // eccentric ring. A loose guide is not a keyed axle or a crank wrist.
+      profiles.set(id,[{id:'studio-piston-guide',role:'cam-follower',gender:'M',
+        openings:['start','end'],start:[-30,0,0],axis:[1,0,0],reference:[0,0,1],
+        follower:{datum:[-41,0,0],forkAxis:[0,0,1]},
+        sections:[{shape:'R',radius:3.38625,length:20.1}]}])
+    }else if(spec.sourceDesign==='62821b'&&await studioGeometryDigest(pack,spec.file)===DIFFERENTIAL_HASH){
+      // The embedded mesh is not the native LDraw coordinate system. Its
+      // ring center is (0,-36.25,0), and its satellite support points along X.
+      const origin=[0,-36.25,0]
+      profiles.set(id,[
+        ...[['differential-bearing-left',-30],['differential-bearing-right',22]].map(([key,z])=>({
+          id:key,role:'bearing',gender:'F',openings:['start','end'],
+          start:[0,-36.25,z],axis:[0,0,1],sections:[{shape:'R',radius:6,length:8}]})),
+        {id:'differential-satellite-support',role:'rod',gender:'M',openings:['start','end'],
+          start:[20,-36.25,0],axis:[-1,0,0],sections:[{shape:'R',radius:4,length:10}]},
+        {id:'differential-crown-28',role:'gear',gender:'M',openings:[],
+          start:[0,-36.25,21],axis:[0,0,1],sections:[{shape:'G',radius:35,length:8,teeth:28}],
+          bevelFace:-1,crown:true,carrierAxis:{start:origin,axis:[0,0,1]}}
+      ])
     }else if(spec.sourceDesign==='32199'){
       const rows=pack.files[spec.file].split('\n').filter(row=>row.startsWith('1 ')&&row.endsWith(' '+tipFile))
       if(rows.length!==2)continue
