@@ -11,7 +11,21 @@ CREATE TABLE bricklab.telegram_invite_events (
  hits integer NOT NULL DEFAULT 1 CHECK(hits BETWEEN 1 AND 1000),
  PRIMARY KEY(user_id,event,day)
 );
-REVOKE ALL ON bricklab.telegram_invite_v2,bricklab.telegram_invite_events FROM PUBLIC,bricklab_app;
+CREATE TABLE bricklab.telegram_invite_group_join (
+ identity_hash text PRIMARY KEY CHECK(identity_hash ~ '^[0-9a-f]{64}$'),
+ source text NOT NULL CHECK(source IN ('group_button','group_qr')),
+ joined_day date NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')::date
+);
+REVOKE ALL ON bricklab.telegram_invite_v2,bricklab.telegram_invite_events,bricklab.telegram_invite_group_join FROM PUBLIC,bricklab_app;
+CREATE FUNCTION bricklab.telegram_invite_group_join(p_hash text,p_source text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
+BEGIN
+ INSERT INTO bricklab.telegram_invite_group_join(identity_hash,source) VALUES(p_hash,p_source)
+ ON CONFLICT(identity_hash) DO NOTHING;
+ RETURN FOUND;
+END $$;
+REVOKE ALL ON FUNCTION bricklab.telegram_invite_group_join(text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bricklab.telegram_invite_group_join(text,text) TO bricklab_app;
 CREATE FUNCTION bricklab.telegram_invite_reserve(p_token text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,bricklab AS $$
 DECLARE uid uuid:=nullif(current_setting('bricklab.user_id',true),'')::uuid;
@@ -62,6 +76,7 @@ BEGIN
  'qr',(SELECT count(DISTINCT user_id) FROM events WHERE event IN ('bot_qr','group_qr')),
  'linkedAfter',(SELECT count(*) FROM cohort c JOIN bricklab.telegram_links l USING(user_id) WHERE l.linked_at>=c.shown_at),
  'closedWithoutClick',(SELECT count(DISTINCT e.user_id) FROM events e WHERE e.event='close' AND NOT EXISTS(SELECT 1 FROM events a WHERE a.user_id=e.user_id AND a.event IN ('bot_button','group_button','bot_qr','group_qr'))),
+ 'groupJoins',jsonb_build_object('group_button',(SELECT count(*) FROM bricklab.telegram_invite_group_join WHERE source='group_button' AND joined_day>=since_day),'group_qr',(SELECT count(*) FROM bricklab.telegram_invite_group_join WHERE source='group_qr' AND joined_day>=since_day)),
  'legacy',(SELECT count(*) FROM bricklab.telegram_welcome_v1 w WHERE NOT EXISTS(SELECT 1 FROM bricklab.telegram_invite_v2 v WHERE v.user_id=w.user_id)),
  'sources',coalesce((SELECT jsonb_object_agg(event,jsonb_build_object('unique',unique_users,'hits',hits)) FROM sources),'{}'::jsonb),
  'daily',coalesce((SELECT jsonb_agg(jsonb_build_object('day',day,'shown',shown) ORDER BY day) FROM daily),'[]'::jsonb))

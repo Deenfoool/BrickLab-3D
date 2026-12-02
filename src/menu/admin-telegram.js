@@ -21,9 +21,14 @@ export function renderTelegramAnalytics({lang,signal,fetcher}){
     row.append(el('p',null,label+' · '+fmt(unique)+' / '+fmt(v?.hits)),bar);sources.append(row)
    }
    sources.append(el('p','account-muted',ru?'Уникальные аккаунты / все открытия. QR означает открытие ссылки, а не наведение камеры. Привязка после показа не доказывает причинность.':'Unique accounts / all opens. QR means URL opened, not camera detection. Linking after a view is not proof of causation.'))
+   const joins=el('div','account-card');joins.append(el('h3',null,ru?'Подтверждённые вступления в группу':'Confirmed group joins'))
+   if(d.groupConfigured){
+    joins.append(el('p',null,(ru?'По ссылке кнопки: ':'Button invite: ')+fmt(d.groupJoins?.group_button)),el('p',null,(ru?'По QR-ссылке: ':'QR invite: ')+fmt(d.groupJoins?.group_qr)))
+    joins.append(el('p','account-muted',ru?'Уникальные Telegram-пользователи за выбранный период. Считаются отдельно от когорты показов; ссылка могла быть переслана.':'Unique Telegram users in the selected period, separate from the impression cohort; links may have been forwarded.'))
+   }else joins.append(el('p','account-muted',ru?'Требуется активация двух пригласительных ссылок и права бота на приглашение участников.':'Activate two invitation links and grant the bot invite permissions.'))
    const daily=el('div','account-card');daily.append(el('h3',null,ru?'Показы по дням (UTC)':'Views by day (UTC)'));const list=el('div','tg-invite-daily')
    for(const item of [...(d.daily??[])].reverse())list.append(el('p',null,item.day+' · '+fmt(item.shown)));daily.append(list)
-   content.replaceChildren(grid,sources,daily,el('p','account-muted',(ru?'Старые отметки без подтверждения, за всё время: ':'Legacy unconfirmed marks, all time: ')+fmt(d.legacy)));status.textContent=''
+   content.replaceChildren(grid,sources,joins,daily,el('p','account-muted',(ru?'Старые отметки без подтверждения, за всё время: ':'Legacy unconfirmed marks, all time: ')+fmt(d.legacy)));status.textContent=''
   }catch{if(!signal.aborted&&current===serial)status.textContent=ru?'Не удалось загрузить статистику':'Could not load analytics'}
  }
  select.onchange=refresh.onclick=()=>void load();root.append(title,controls,status,content);void load();return root

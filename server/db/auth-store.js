@@ -461,6 +461,7 @@ export function connectAuthStore(env = process.env) {
     async telegramInviteConfirm(uid,token){return scope(uid,async tx=>(await tx`select bricklab.telegram_invite_confirm(${token}) as ok`)[0].ok)},
     async telegramInviteEvent(uid,token,event){return scope(uid,async tx=>(await tx`select bricklab.telegram_invite_event(${token},${event}) as ok`)[0].ok)},
     async telegramInvitePublicEvent(token,event){return (await sql`select bricklab.telegram_invite_event(${token},${event}) as ok`)[0].ok},
+    async telegramInviteGroupJoin(identityHash,source){return (await sql`select bricklab.telegram_invite_group_join(${identityHash},${source}) as ok`)[0].ok},
     async telegramInviteStats(uid,days){return scope(uid,async tx=>(await tx`select bricklab.telegram_invite_stats(${days}::integer) as data`)[0].data)},
     async claimTelegramWelcome(uid){return scope(uid,async tx=>(await tx`select bricklab.claim_telegram_welcome_v1() as ok`)[0].ok)},
     async telegramPreparePersonal(uid){return scope(uid,async tx=>(await tx`select bricklab.hub_prepare_personal() as ok`)[0].ok)},
