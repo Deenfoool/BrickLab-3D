@@ -1,5 +1,6 @@
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
+import {attachCamFollowers} from '../mechanics/cam-followers.js'
 import {recognizeDifferentials,differentialAxisFor} from './differential-recognition.js?v=stage2-crown-2'
 import {differentialAngles} from '../mechanics/differential.js?v=stage2-crown-2'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
@@ -277,6 +278,8 @@ function carrierMotion(selected,parts,assembly,joints,gears,units,preferred,coup
   base=engineDrive(selected,byId,jointBodies(ids,native),gears,native,assembly.belts,{input:selected,preferred:inputLine,couplings})
  }
  if(!base?.ok)return null
+ const followerParts=new Map(parts.filter(p=>!planets.has(p.id)).map(p=>[p.id,p]))
+ base=attachCamFollowers(base,followerParts,jointBodies(ids,native),{selected})??base
  const reached=units.filter(u=>base.spins.has(u.carrier))
  if(!reached.length)return null
  const engineNeutral=base.solve?.(0)
