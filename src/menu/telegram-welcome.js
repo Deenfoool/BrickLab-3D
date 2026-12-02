@@ -1,3 +1,5 @@
+import {bricklabQR,paintQR} from './bricklab-qr.js'
+import {telegramIcon as icon} from './telegram-icons.js'
 export const telegramWelcomeLinks=Object.freeze({
  bot:'https://t.me/BrickLabCloudMonitor_bot',
  group:'https://t.me/br1icklab'
@@ -16,55 +18,85 @@ export async function claimTelegramWelcome(accountId,fetcher=globalThis.fetch){
  if(typeof data.show!=='boolean')throw Error('welcome_unavailable')
  return data.show
 }
-function element(doc,tag,cls,text){const el=doc.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el}
-function icon(doc,kind){
- const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg')
- svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round')
- const p=doc.createElementNS(svg.namespaceURI,'path')
- p.setAttribute('d',kind==='bot'?'M12 3v3m-2-3h4M5 10H3v7h2m14-7h2v7h-2M5 8h14v12H5zM9 12v2m6-2v2m-5 3h4':kind==='group'?'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-3.9M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m7-8a4 4 0 0 1 0 8':'M22 2 2 10l7 3 3 7 10-18ZM9 13 22 2')
- svg.append(p);return svg
+
+const details={
+ ru:{headline:'BrickLab всегда рядом',intro:'Твоя мастерская и сообщество конструкторов - прямо в Telegram.',botItems:['Опыт','Награды','Сборки','События'],groupItems:['Новости проекта','Конкурсы и сезоны','Работы участников','Курилка'],qr:'Открыть на смартфоне',hide:'Скрыть QR-коды',scan:'Наведи камеру телефона на QR-код',privacy:'BrickLab учитывает открытие приглашения и переходы по ссылкам. QR-код не содержит данные для входа.'},
+ en:{headline:'BrickLab is always close',intro:'Your workshop and builder community - right in Telegram.',botItems:['Experience','Awards','Builds','Events'],groupItems:['Project news','Competitions','Member builds','Lounge'],qr:'Open on your phone',hide:'Hide QR codes',scan:'Scan the QR code with your phone',privacy:'BrickLab records invitation views and link opens. QR codes do not contain login credentials.'}
 }
-function buildDialog(doc,language){
- const t=copy[language==='en'?'en':'ru'],dialog=element(doc,'dialog','telegram-welcome')
- dialog.lang=language==='en'?'en':'ru';dialog.setAttribute('aria-labelledby','telegram-welcome-title');dialog.setAttribute('aria-describedby','telegram-welcome-intro')
- const close=element(doc,'button','tg-welcome-close','×');close.type='button';close.setAttribute('aria-label',t.close);close.autofocus=true;close.onclick=()=>dialog.close()
- const hero=element(doc,'div','tg-welcome-hero'),mark=element(doc,'div','tg-welcome-mark');mark.append(icon(doc,'telegram'))
- const title=element(doc,'h2',null,t.title);title.id='telegram-welcome-title'
- const intro=element(doc,'p','tg-welcome-intro',t.intro);intro.id='telegram-welcome-intro'
- hero.append(mark,element(doc,'p','tg-welcome-kicker',t.kicker),title,intro)
- const cards=element(doc,'div','tg-welcome-cards')
+function element(doc,tag,cls,text){const el=doc.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el}
+async function post(kind,accountId,token,event,fetcher=globalThis.fetch){
+ const response=await fetcher('/api/telegram/welcome-'+kind,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({accountId,token,event})})
+ if(!response.ok)throw Error('welcome_unavailable')
+ return response.json()
+}
+export async function reserveTelegramWelcome(accountId,fetcher=globalThis.fetch){
+ const data=await post('reserve',accountId,undefined,undefined,fetcher)
+ if(typeof data.show!=='boolean'||(data.show&&!/^[a-f0-9]{32}$/.test(data.token)))throw Error('welcome_unavailable')
+ return data
+}
+export function trackedTelegramUrl(origin,token,kind,source){
+ if(!/^[a-f0-9]{32}$/.test(token)||!['bot','group'].includes(kind)||!['button','qr'].includes(source))throw Error('invalid_invite')
+ return new URL('/api/telegram/welcome-go?c='+token+'&s='+kind+'_'+source,origin).href
+}
+function buildDialog(doc,language,{token,origin,record}={}){
+ const lang=language==='en'?'en':'ru',t=copy[lang],d=details[lang],dialog=element(doc,'dialog','telegram-welcome')
+ dialog.lang=lang;dialog.setAttribute('aria-labelledby','telegram-welcome-title');dialog.setAttribute('aria-describedby','telegram-welcome-intro')
+ const close=element(doc,'button','tg-welcome-close');close.append(icon(doc,'x'));close.type='button';close.setAttribute('aria-label',t.close);close.autofocus=true;close.onclick=()=>dialog.close()
+ const hero=element(doc,'div','tg-welcome-hero'),scene=element(doc,'div','tg-welcome-scene'),mark=element(doc,'div','tg-welcome-mark');mark.append(icon(doc,'send'))
+ for(let i=0;i<8;i++){const dot=element(doc,'i','tg-welcome-particle');dot.setAttribute('aria-hidden','true');scene.append(dot)}
+ scene.append(mark);const title=element(doc,'h2',null,d.headline);title.id='telegram-welcome-title'
+ const intro=element(doc,'p','tg-welcome-intro',d.intro);intro.id='telegram-welcome-intro'
+ hero.append(scene,element(doc,'p','tg-welcome-kicker',t.kicker),title,intro)
+ const cards=element(doc,'div','tg-welcome-cards'),qrPanel=element(doc,'div','tg-welcome-qr-panel');qrPanel.hidden=true
  for(const kind of ['bot','group']){
   const card=element(doc,'section','tg-welcome-card'),head=element(doc,'div','tg-welcome-card-head'),symbol=element(doc,'span','tg-welcome-symbol')
-  symbol.append(icon(doc,kind));head.append(symbol,element(doc,'h3',null,t[kind]))
-  const link=element(doc,'a','tg-welcome-link',t[kind+'Action']);link.href=telegramWelcomeLinks[kind];link.target='_blank';link.rel='noopener noreferrer';link.append(element(doc,'span',null,'↗'));link.onclick=()=>dialog.close()
-  card.append(head,element(doc,'p',null,t[kind+'Desc']),link);cards.append(card)
+  symbol.append(icon(doc,kind==='bot'?'bot':'users'));head.append(symbol,element(doc,'h3',null,t[kind]))
+  const preview=element(doc,'div','tg-welcome-preview '+kind)
+  for(const [i,label] of d[kind+'Items'].entries()){const line=element(doc,'span','tg-welcome-feature');line.append(icon(doc,(kind==='bot'?['zap','trophy','box','bell']:['news','trophy','box','chat'])[i]),element(doc,'span',null,label));preview.append(line)}
+  const link=element(doc,'a','tg-welcome-link',t[kind+'Action']);link.href=token?trackedTelegramUrl(origin,token,kind,'button'):telegramWelcomeLinks[kind];link.target='_blank';link.rel='noopener noreferrer';link.append(icon(doc,'external'))
+  card.append(head,preview,element(doc,'p',null,t[kind+'Desc']),link);cards.append(card)
+  const qr=element(doc,'div','tg-welcome-qr-code'),canvas=element(doc,'canvas');canvas.width=canvas.height=225;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',t[kind]+' QR')
+  const url=token?trackedTelegramUrl(origin,token,kind,'qr'):telegramWelcomeLinks[kind]
+  try{paintQR(canvas.getContext('2d'),bricklabQR(url),0,0,5);qr.append(canvas)}catch{const a=element(doc,'a',null,t[kind+'Action']);a.href=url;a.target='_blank';a.rel='noopener noreferrer';qr.append(a)}
+  qr.append(element(doc,'strong',null,t[kind]));qrPanel.append(qr)
  }
- const skip=element(doc,'button','tg-welcome-skip',t.skip);skip.type='button';skip.onclick=()=>dialog.close()
- dialog.append(close,hero,cards,skip,element(doc,'p','tg-welcome-once',t.once))
- dialog.addEventListener('close',()=>dialog.remove(),{once:true})
+ const toggle=element(doc,'button','tg-welcome-skip tg-welcome-qr-toggle');toggle.type='button';toggle.append(icon(doc,'qr'),element(doc,'span',null,d.qr));toggle.setAttribute('aria-expanded','false')
+ toggle.onclick=()=>{qrPanel.hidden=!qrPanel.hidden;toggle.setAttribute('aria-expanded',String(!qrPanel.hidden));toggle.lastChild.textContent=qrPanel.hidden?d.qr:d.hide;if(!qrPanel.hidden)record?.('qr_open')}
+ const skip=element(doc,'button','tg-welcome-skip',t.skip);skip.type='button';skip.append(icon(doc,'arrow'));skip.onclick=()=>dialog.close()
+ dialog.append(close,hero,cards,toggle,qrPanel,skip,element(doc,'p','tg-welcome-once',token?t.once+' '+d.privacy:d.scan))
+ dialog.addEventListener('close',()=>{record?.('close');dialog.remove()},{once:true})
  return dialog
 }
-export function mountTelegramWelcome({getAccount,getLanguage,isReady,doc=document,win=window,claim=claimTelegramWelcome}){
- const decided=new Map();let pending=null,active=null,retryAfter=0
+export function mountTelegramWelcome({getAccount,getLanguage,isReady,doc=document,win=window,reserve=reserveTelegramWelcome}){
+ const decided=new Map(),retryAfter=new Map(),reservedAt=new Map();let pending=null,active=null
  const eligible=()=>eligibleTelegramWelcome(getAccount(),isReady(),doc.visibilityState!=='hidden',!!doc.querySelector('dialog[open]'))
  function show(id){
-  if(!eligible()||getAccount().ownerId!==id||decided.get(id)!=='claimed')return
-  const dialog=buildDialog(doc,getLanguage());doc.body.append(dialog)
-  try{dialog.showModal();decided.set(id,'done');active={id,dialog};dialog.addEventListener('close',()=>{active=null},{once:true})}catch{dialog.remove()}
+  const token=decided.get(id)
+  if(!eligible()||getAccount().ownerId!==id||typeof token!=='string'||!/^[a-f0-9]{32}$/.test(token))return
+  let confirmation
+  const confirm=()=>post('confirm',id,token).then(r=>{if(!r.ok)throw Error('confirm_failed')})
+  const ensure=()=>confirmation??(confirmation=confirm().catch(e=>{confirmation=null;throw e}))
+  const record=event=>{void ensure().then(()=>post('event',id,token,event)).catch(()=>{})}
+  const dialog=buildDialog(doc,getLanguage(),{token,origin:win.location.origin,record});doc.body.append(dialog)
+  try{dialog.showModal();decided.set(id,'done');active={id,dialog,ensure};dialog.addEventListener('close',()=>{active=null},{once:true});void ensure().catch(()=>{})}catch{dialog.remove()}
  }
  async function check(){
   const account=getAccount(),id=account?.ownerId
   if(active&&active.id!==id&&active.dialog.open)active.dialog.close()
-  if(!eligible()||pending||Date.now()<retryAfter||decided.get(id)==='done')return
-  if(decided.get(id)==='claimed'){show(id);return}
+  if(active&&active.id===id)void active.ensure?.().catch(()=>{})
+  if(!eligible()||pending||Date.now()<(retryAfter.get(id)??0)||decided.get(id)==='done')return
+  if(decided.has(id)&&Date.now()-(reservedAt.get(id)??0)<75000){show(id);return}
+  decided.delete(id);reservedAt.delete(id)
   pending=id
-  try{decided.set(id,await claim(id)?'claimed':'done');show(id)}
-  catch{retryAfter=Date.now()+15000}
+  try{const started=Date.now(),r=await reserve(id);if(r.show){decided.set(id,r.token);reservedAt.set(id,started);if(Date.now()-started<75000)show(id)}else{retryAfter.set(id,Date.now()+95000)}}
+  catch{retryAfter.set(id,Date.now()+15000)}
   finally{pending=null;if(getAccount()?.ownerId!==id)queueMicrotask(check)}
  }
  doc.addEventListener('close',()=>queueMicrotask(check),true)
  doc.addEventListener('visibilitychange',check)
  win.addEventListener('focus',check)
  win.addEventListener('hashchange',()=>queueMicrotask(check))
+ const nav=doc.querySelector('[data-telegram-community]')
+ if(nav)nav.addEventListener('click',()=>{if(doc.querySelector('dialog[open]'))return;const dialog=buildDialog(doc,getLanguage());doc.body.append(dialog);dialog.showModal()})
  return {check}
 }

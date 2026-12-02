@@ -1,5 +1,7 @@
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
 import {readFileSync} from 'node:fs'
+import {dirname,join} from 'node:path'
+import {createTelegramInviteHandler} from './telegram-invite.js'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 export function bridgeIdentity({method,path,body,headers,key,now=Date.now()/1000}){
  const id=headers['x-bricklab-hub-id'],stamp=headers['x-bricklab-hub-time'],sig=headers['x-bricklab-hub-signature']
@@ -11,10 +13,12 @@ export function createTelegramHubHandler({store,origin,keyFile='',ownerId='',log
  let key=null
  if(keyFile){const raw=readFileSync(keyFile,'utf8').trim();if(!/^[a-f0-9]{64}$/.test(raw))throw Error('Invalid Hub bridge key');key=Buffer.from(raw,'hex')}
  const cookieName=new URL(origin).protocol==='https:'?'__Host-bricklab_session':'bricklab_session'
- const routes=new Map([['/api/telegram/welcome-claim','POST'],['/api/telegram/link','GET'],['/api/telegram/site-notifications','GET'],['/api/telegram/site-notification-preference','POST'],['/api/telegram/code','POST'],['/api/telegram/unlink','POST'],['/api/telegram/site-redeem','POST'],['/api/telegram/hub','GET'],['/api/telegram/avatar','GET'],['/api/telegram/cover','GET'],['/api/telegram/claim','POST'],['/api/telegram/preferences','POST'],['/api/telegram/redeem','POST'],['/api/telegram/promos','GET'],['/api/telegram/promo-create','POST'],['/api/telegram/promo-disable','POST'],['/api/telegram/campaigns','GET'],['/api/telegram/campaign-create','POST'],['/api/telegram/campaign-queue','POST'],['/api/telegram/campaign-cancel','POST'],['/api/telegram/campaign-claim','POST'],['/api/telegram/campaign-finish','POST'],['/api/telegram/campaign-preview','POST'],['/api/telegram/personal-prepare','POST'],['/api/telegram/personal-claim','POST'],['/api/telegram/personal-finish','POST'],['/api/telegram/personal-preferences','POST']])
+ const invite=createTelegramInviteHandler({store,origin,logger,groupFile:keyFile?join(dirname(keyFile),'telegram-invite-links.json'):''})
+ const routes=new Map([['/api/telegram/welcome-group-join','POST'],['/api/telegram/welcome-start','POST'],['/api/telegram/welcome-claim','POST'],['/api/telegram/link','GET'],['/api/telegram/site-notifications','GET'],['/api/telegram/site-notification-preference','POST'],['/api/telegram/code','POST'],['/api/telegram/unlink','POST'],['/api/telegram/site-redeem','POST'],['/api/telegram/hub','GET'],['/api/telegram/avatar','GET'],['/api/telegram/cover','GET'],['/api/telegram/claim','POST'],['/api/telegram/preferences','POST'],['/api/telegram/redeem','POST'],['/api/telegram/promos','GET'],['/api/telegram/promo-create','POST'],['/api/telegram/promo-disable','POST'],['/api/telegram/campaigns','GET'],['/api/telegram/campaign-create','POST'],['/api/telegram/campaign-queue','POST'],['/api/telegram/campaign-cancel','POST'],['/api/telegram/campaign-claim','POST'],['/api/telegram/campaign-finish','POST'],['/api/telegram/campaign-preview','POST'],['/api/telegram/personal-prepare','POST'],['/api/telegram/personal-claim','POST'],['/api/telegram/personal-finish','POST'],['/api/telegram/personal-preferences','POST']])
  function reply(res,status,data){const b=JSON.stringify(data);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Content-Length':Buffer.byteLength(b)});res.end(b)}
  async function body(req){let size=0;const chunks=[];for await(const c of req.iterator({destroyOnReturn:false})){size+=c.length;if(size>16384){req.resume();throw Error('invalid_body')}chunks.push(c)}return Buffer.concat(chunks)}
  return async(req,res,path)=>{
+  if(await invite(req,res,path))return true
   if(!routes.has(path))return false
   try{
    // The site invitation uses only the authenticated web session, not the Telegram bridge.
@@ -50,6 +54,15 @@ export function createTelegramHubHandler({store,origin,keyFile='',ownerId='',log
    const raw=req.method==='POST'?await body(req):Buffer.alloc(0)
    const id=bridgeIdentity({method:req.method,path,body:raw,headers:req.headers,key})
    if(!id){reply(res,403,{error:'unauthorized'});return true}
+   if(path==='/api/telegram/welcome-group-join'){
+    const input=JSON.parse(raw.toString('utf8'));if(!['group_button','group_qr'].includes(input?.source)){reply(res,400,{error:'invalid_source'});return true}
+    const identityHash=createHmac('sha256',key).update('welcome-group:'+id).digest('hex')
+    reply(res,200,{ok:await store.telegramInviteGroupJoin(identityHash,input.source)});return true
+   }
+   if(path==='/api/telegram/welcome-start'){
+    const input=JSON.parse(raw.toString('utf8'));if(typeof input?.token!=='string'||!/^[a-f0-9]{32}$/.test(input.token)){reply(res,400,{error:'invalid_token'});return true}
+    reply(res,200,{ok:await store.telegramInvitePublicEvent(input.token,'bot_start')});return true
+   }
    if(path.endsWith('/claim')){
     const input=JSON.parse(raw.toString('utf8'))
     if(typeof input?.code!=='string'||!/^[A-Za-z0-9_-]{32}$/.test(input.code)){reply(res,400,{error:'invalid_code'});return true}

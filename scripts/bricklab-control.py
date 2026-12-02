@@ -398,7 +398,42 @@ def handle_action(data, cb, msg, owner, call):
                              "text": ACTIONS[action][0] + "\n" + RESULTS[result],
                              "reply_markup": {"inline_keyboard": [[{"text": "⬅ Меню", "callback_data": "cc:home"}]]}})
 
-def handle(update, owner, call, kurilka=None):
+def invite_bridge(ident, route, payload):
+    try:
+        import runpy
+        directory=pathlib.Path(os.environ.get("CREDENTIALS_DIRECTORY","/nonexistent"))
+        key=bytes.fromhex((directory/"hub.key").read_text().strip())
+        if len(key)!=32: return False
+        bridge=runpy.run_path(str(pathlib.Path(__file__).with_name("bricklab-control-miniapp.py")))
+        status,_=bridge["hub_request"](key,ident,route,json.dumps(payload).encode())
+        return status==200
+    except (OSError,ValueError,RuntimeError,ImportError):
+        return False
+
+def invite_group_source(update, config, bot_id):
+    member=update.get("chat_member",{})
+    if not config or member.get("chat",{}).get("id")!=config.get("chat_id") or config.get("chat_id")!=-1005795239924:
+        return None
+    old=member.get("old_chat_member",{});new=member.get("new_chat_member",{})
+    def joined(x):
+        return x.get("status") in ("member","administrator","creator") or (x.get("status")=="restricted" and x.get("is_member") is True)
+    if joined(old) or not joined(new):return None
+    user=new.get("user",{});ident=user.get("id")
+    if type(ident) is not int or ident<=0 or user.get("is_bot") is True:return None
+    invite=member.get("invite_link",{})
+    if invite.get("creator",{}).get("id")!=bot_id:return None
+    for source in ("group_button","group_qr"):
+        if isinstance(config.get(source),str) and invite.get("invite_link")==config[source]:
+            return ident,source
+    return None
+
+def handle(update, owner, call, kurilka=None, invite_config=None):
+    if "chat_member" in update:
+        if kurilka is not None:
+            event=invite_group_source(update,invite_config,kurilka.bot_id)
+            if event and not invite_bridge(event[0],"welcome-group-join",{"source":event[1]}):
+                print("Telegram group attribution unavailable",flush=True)
+        return
     if "callback_query" in update:
         cb = update["callback_query"]
         msg = cb.get("message", {})
@@ -452,6 +487,16 @@ def handle(update, owner, call, kurilka=None):
             # cause the same Telegram update to be replayed.
             print("Kurilka interaction failed: "+type(exc).__name__,flush=True)
             return
+    # Deep links are attribution only, never login or operator authorization.
+    match = re.fullmatch(r"/start blw_([a-f0-9]{32})",command) if isinstance(command,str) else None
+    if match and os.environ.get("BRICKLAB_HUB_ENABLED")=="1" and chat.get("type")=="private" and type(sender.get("id")) is int and sender["id"]>0 and chat.get("id")==sender["id"]:
+        if not invite_bridge(sender["id"],"welcome-start",{"token":match.group(1)}):
+            print("Telegram attribution unavailable",flush=True)
+        try:
+            call("sendMessage",{"chat_id":sender["id"],"text":"BrickLab Hub · Твоя мастерская в Telegram","reply_markup":{"inline_keyboard":[[{"text":"Открыть BrickLab Hub","web_app":{"url":ORIGIN+"/control/hub/"}}]]}})
+        except ApiError as exc:
+            if exc.code not in ("400","403"): raise
+        return
     if not authorized(msg, msg.get("from", {}), owner):
         chat=msg.get("chat",{})
         sender=msg.get("from",{})
@@ -565,6 +610,10 @@ def main():
     from bricklab_kurilka import Kurilka
     kurilka=Kurilka(state.parent/"kurilka.json",owner,int(token.split(":",1)[0]))
     identity_retry=0
+    try:
+        invite_config=json.loads((pathlib.Path(os.environ["CREDENTIALS_DIRECTORY"])/"telegram-invite-links.json").read_text())
+        if not isinstance(invite_config,dict) or invite_config.get("chat_id")!=-1005795239924:invite_config=None
+    except (OSError,ValueError):invite_config=None
     while True:
         try:
             if not kurilka.username and time.monotonic()>=identity_retry:
@@ -581,9 +630,9 @@ def main():
             except (ApiError,OSError) as exc:
                 print("Kurilka scheduled message failed: "+type(exc).__name__,flush=True)
             updates = call("getUpdates", {"offset": offset, "timeout": 25,
-                           "allowed_updates": ["message", "callback_query"]}, 35)
+                           "allowed_updates": ["message", "callback_query"] + (["chat_member"] if invite_config else [])}, 35)
             for update in updates:
-                handle(update, owner, call, kurilka=kurilka)
+                handle(update, owner, call, kurilka=kurilka,invite_config=invite_config)
                 offset = int(update["update_id"]) + 1
                 tmp = state.with_suffix(".tmp")
                 tmp.write_text(str(offset))

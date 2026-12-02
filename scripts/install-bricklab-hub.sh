@@ -36,7 +36,7 @@ for line in ('BRICKLAB_HUB_KEY_FILE=/app/private-commerce/hub.key',f'BRICKLAB_HU
 PY
 install -d -m 0755 /etc/systemd/system/bricklab-control-miniapp.service.d /etc/systemd/system/bricklab-control.service.d
 printf '[Service]\nLoadCredential=hub.key:/etc/bricklab-backup/hub.key\n' >/etc/systemd/system/bricklab-control-miniapp.service.d/30-hub.conf
-printf '[Service]\nEnvironment=BRICKLAB_HUB_ENABLED=1\n' >/etc/systemd/system/bricklab-control.service.d/30-hub.conf
+printf '[Service]\nEnvironment=BRICKLAB_HUB_ENABLED=1\nLoadCredential=hub.key:/etc/bricklab-backup/hub.key\n' >/etc/systemd/system/bricklab-control.service.d/30-hub.conf
 install -m 0644 scripts/bricklab-hub-campaign-worker.py /usr/local/lib/bricklab-control/
 cat >/etc/systemd/system/bricklab-hub-campaign.service <<'UNIT'
 [Unit]
