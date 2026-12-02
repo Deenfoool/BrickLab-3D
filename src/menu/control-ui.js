@@ -1,0 +1,106 @@
+import {telegramIcon} from './telegram-icons.js'
+export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+export function controlIcon(kind){
+ if(['headset','shield','trash','clock','star','plus','check','user','menu'].includes(kind)){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path')
+  const paths={headset:'M3 14v-3a9 9 0 0 1 18 0v5a4 4 0 0 1-4 4h-4M3 12h3v6H4a1 1 0 0 1-1-1zm18 0h-3v6h2a1 1 0 0 0 1-1z',shield:'m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z',trash:'M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7',clock:'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',plus:'M12 5v14M5 12h14',check:'m5 12 4 4L19 6',user:'M20 21v-2a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v2m12-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',menu:'M5 12h.01M12 12h.01M19 12h.01'}
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v)
+  p.setAttribute('d',paths[kind]);svg.append(p);return svg
+ }
+ return telegramIcon(document,kind)
+}
+export function controlButton(label,fn,kind,cls='workspace-action'){const b=controlEl('button',cls);b.type='button';if(kind)b.append(controlIcon(kind));b.append(controlEl('span',null,label));b.onclick=fn;return b}
+export async function controlRequest(route,data,signal,fetcher=globalThis.fetch){
+ const r=await fetcher('/api/control/'+route,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(data)})
+ const d=await r.json();if(!r.ok)throw Error(d.error??'control_request_failed')
+ return d
+}
+export async function downloadSupportFile(request,id,attachmentId){
+ const d=await request({id,attachmentId}),binary=atob(d.data),bytes=Uint8Array.from(binary,x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=controlEl('a')
+ a.href=url;a.download=d.name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+export function controlMessageList(messages,lang,download){
+ const list=controlEl('div','cc-messages')
+ for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton(m.attachment.name+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
+ return list
+}
+export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices}){
+ const ru=()=>getLanguage()!=='en',tr=(a,b)=>ru()?a:b,launcher=controlButton('BrickLab Support',open,'headset','cc-launcher'),counter=document.querySelector('[data-live-online]'),live=document.querySelector('[data-live-metrics]'),badge=controlEl('span','cc-unread')
+ launcher.hidden=true;badge.hidden=true;launcher.append(badge);launcher.setAttribute('aria-label','BrickLab Support');document.body.append(launcher)
+ let panel=null,body=null,heading=null,activeId=null,owner=null,busy=false,polling=false,online=false,serial=0,latest=[],announcements=[],readyCookie=false
+ const request=(data)=>controlRequest('support',data)
+ function accountKey(){const a=getAccount();return a?.signedIn?a.ownerId:'guest'}
+ function updateOwner(){const next=accountKey();if(next===owner)return;owner=next;serial++;activeId=null;latest=[];announcements=[];badge.hidden=true;onNotices?.([]);close()}
+ function close(){panel?.remove();panel=null;body=null;heading=null;activeId=null;launcher.setAttribute('aria-expanded','false')}
+ function updateNotices(){badge.hidden=!latest.some(x=>x.unread);badge.textContent=String(latest.filter(x=>x.unread).length)
+  onNotices?.([...latest.filter(x=>x.unread).map(x=>({kind:'support',id:x.id,body:x.preview,at:x.updatedAt,read:false})),...announcements.map(x=>({kind:'announcement',id:x.id,body:x.body,at:x.createdAt,read:x.read}))])}
+ async function beat(){
+  if(!isReady()||document.hidden)return
+  updateOwner();launcher.hidden=false
+  try{
+   const d=await controlRequest('presence',{area:getArea()});readyCookie=true
+   if(counter){counter.hidden=false;counter.textContent=d.online+' '+tr('онлайн','online')}
+   if(live&&getArea()==='home'){live.replaceChildren(...[['users',tr('Онлайн','Online'),d.online],['box',tr('В редакторе','In editor'),d.editor],['news',tr('По инструкции','Instructions'),d.sets],['zap',tr('Кинематика','Kinematics'),d.kinematics]].map(([icon,label,value])=>{const x=controlEl('div','cc-live-metric');x.append(controlIcon(icon),controlEl('strong',null,String(value)),controlEl('span',null,label));return x}));live.hidden=false}else if(live)live.hidden=true
+   await refresh()
+  }catch{if(counter)counter.hidden=true;if(live)live.hidden=true}
+ }
+ async function refresh(){
+  if(polling||!readyCookie||!isReady()||document.hidden)return;polling=true
+  const key=owner,version=serial
+  try{
+   const data=await request({action:'list'});if(version!==serial||key!==accountKey())return;latest=data.items;online=data.operatorOnline===true
+   if(key!=='guest'){const a=await controlRequest('announcements',{action:'list'});if(version!==serial||key!==accountKey())return;announcements=a.items}
+   updateNotices();if(heading)heading.textContent=online?tr('Оператор онлайн','Operator online'):tr('Ответим в ближайшее время','We will respond soon')
+   if(panel&&activeId&&!busy)await thread(activeId,true)
+   else if(panel&&!activeId&&!busy&&!body.querySelector('textarea'))renderList()
+  }catch{}finally{polling=false}
+ }
+ function error(){if(body)body.append(controlEl('p','cc-error',tr('Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.')))}
+ async function open(id){
+  if(panel){if(typeof id==='string')void thread(id);return}
+  if(!isReady())return;updateOwner();panel=controlEl('section','cc-support');panel.setAttribute('aria-label','BrickLab Support');launcher.setAttribute('aria-expanded','true')
+  const head=controlEl('header','cc-head'),title=controlEl('div');title.append(controlEl('strong',null,'BrickLab Support'));heading=controlEl('small',null,online?tr('Оператор онлайн','Operator online'):tr('Ответим в ближайшее время','We will respond soon'));title.append(heading);head.append(controlIcon('headset'),title,controlButton(tr('Закрыть','Close'),close,'x','cc-close'))
+  body=controlEl('div','cc-body');panel.append(head,body);document.body.append(panel);renderList()
+  if(!readyCookie)await beat();else await refresh()
+  if(typeof id==='string')void thread(id);else if(panel&&!activeId&&!body.querySelector('textarea'))renderList()
+ }
+ function renderList(){
+  if(!body)return;activeId=null
+  body.replaceChildren(controlEl('h3',null,tr('Чем помочь?','How can we help?')))
+  const topics=controlEl('div','cc-topics')
+  for(const [id,label,icon] of [['editor',tr('Редактор и сборки','Editor and builds'),'box'],['account',tr('Аккаунт','Account'),'user'],['payment',tr('Оплата и Plus','Payments and Plus'),'shield'],['other',tr('Другой вопрос','Other question'),'chat']])topics.append(controlButton(label,()=>compose(id),icon))
+  body.append(topics)
+  if(latest.length){body.append(controlEl('h3',null,tr('Мои обращения','My conversations')));for(const x of latest){const btn=controlButton('#'+x.number+' · '+(x.preview||'').slice(0,90),()=>thread(x.id),'chat','cc-case');if(x.unread)btn.classList.add('cc-new');body.append(btn)}}
+  if(announcements.length){body.append(controlEl('h3',null,tr('Объявления','Announcements')));for(const a of announcements){const card=controlEl('article','cc-announcement');card.append(controlEl('p',null,a.body));if(!a.read)card.append(controlButton(tr('Прочитано','Mark read'),async()=>{try{await controlRequest('announcements',{action:'read',id:a.id});a.read=true;updateNotices();renderList()}catch{error()}},'check'));body.append(card)}}
+  body.append(controlEl('small','cc-muted',tr('Не отправляй пароли, коды доступа или платёжные данные. Гостевой чат доступен в этом браузере.','Do not send passwords, access codes or payment data. Guest chat is available in this browser.')))
+ }
+ function compose(category){
+  if(!body)return;activeId=null;const area=controlEl('textarea');area.maxLength=2000;area.placeholder=tr('Опиши проблему…','Describe your issue…');area.setAttribute('aria-label',area.placeholder)
+  const consent=controlEl('input');consent.type='checkbox';const diagnostic=controlEl('label','cc-muted');diagnostic.append(consent,document.createTextNode(tr(' Приложить технические сведения о браузере и разделе',' Include browser and page diagnostics')))
+  const submit=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;submit.disabled=true;const version=serial
+   try{if(!readyCookie)await beat();const d=await request({action:'create',category,language:ru()?'ru':'en',body:(area.value.trim()+(consent.checked?'\n\n[Diagnostic] '+getArea()+' · '+String(navigator.userAgent).slice(0,240)+' · '+screen.width+'×'+screen.height:'')).slice(0,2000)});if(version===serial&&panel)await thread(d.id)}catch{error()}finally{busy=false;submit.disabled=false}
+  },'send','workspace-action primary')
+  body.replaceChildren(controlButton(tr('Назад','Back'),renderList,'arrow'),area,diagnostic,submit);area.focus()
+ }
+ async function thread(id,background=false){
+  if(!body)return;const version=serial,was=activeId;activeId=id
+  try{const d=await request({action:'thread',id});if(version!==serial||!body||activeId!==id)return
+   const previous=body.querySelector('textarea')?.value??'',existing=body.querySelector('.cc-messages'),bottom=existing?existing.scrollHeight-existing.scrollTop-existing.clientHeight<45:true
+   if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage(),a=>downloadSupportFile(x=>request({action:'download',...x}),id,a));existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices();if(body.dataset.status===d.status)return}
+   const list=controlMessageList(d.messages,getLanguage(),a=>downloadSupportFile(x=>request({action:'download',...x}),id,a));body.dataset.status=d.status;body.replaceChildren(controlButton(tr('Все обращения','All conversations'),renderList,'arrow'),controlEl('h3',null,'#'+d.number),list)
+   if(d.status==='resolved'){body.append(controlEl('p',null,tr('Обращение решено','Resolved')));if(!d.rating){const stars=controlEl('div','cc-stars');for(let n=1;n<=5;n++)stars.append(controlButton(String(n),async()=>{try{await request({action:'rating',id,rating:n});await thread(id)}catch{error()}},'star'));body.append(stars)}body.append(controlButton(tr('Открыть снова','Reopen'),async()=>{try{await request({action:'visitor_reopen',id});await thread(id)}catch{error()}},'chat'))}
+   else{const area=controlEl('textarea');area.maxLength=2000;area.value=previous;area.placeholder=tr('Сообщение…','Message…');area.setAttribute('aria-label',area.placeholder);const send=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;send.disabled=true;try{await request({action:'send',id,body:area.value.trim()});area.value='';await thread(id)}catch{error()}finally{busy=false;send.disabled=false}},'send','workspace-action primary');const file=controlEl('input');file.type='file';file.accept='.bricklab,.json,image/png,image/jpeg,image/webp';file.hidden=true
+    const attach=controlButton(tr('Прикрепить файл (до 2 МБ)','Attach file (up to 2 MB)'),()=>file.click(),'box')
+    file.onchange=async()=>{const f=file.files?.[0];if(!f||busy)return;if(f.size>2097152){error();return}if(!confirm(tr('Передать этот файл администратору?','Share this file with support?')))return;busy=true;attach.disabled=true
+     try{const mime=/\.(bricklab|json)$/i.test(f.name)?'application/json':f.type,data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f)});await request({action:'attach',id,name:f.name,mime,data,language:ru()?'ru':'en'});await thread(id)}catch{error()}finally{busy=false;attach.disabled=false;file.value=''}}
+    const solved=controlButton(tr('Вопрос решён','Issue solved'),async()=>{try{await request({action:'visitor_resolve',id});await thread(id)}catch{error()}},'check')
+    body.append(area,send,file,attach,solved)}
+   list.scrollTop=list.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices()
+  }catch{if(!background)error()}
+ }
+ async function notice(n){if(n.kind==='support')return open(n.id);await open();if(panel&&activeId)renderList();if(n.kind==='announcement'&&owner!=='guest'){try{await controlRequest('announcements',{action:'read',id:n.id});await refresh();if(body&&!activeId)renderList()}catch{error()}}}
+ let beating=false;const tick=async()=>{if(beating)return;beating=true;try{await beat()}finally{beating=false}}
+ setInterval(tick,30000);setInterval(()=>{if(panel)void refresh()},5000)
+ window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);window.addEventListener('hashchange',tick)
+ return {start:tick,open,notice,reset(){const changed=owner!==accountKey();updateOwner();if(changed)void tick()}}
+}

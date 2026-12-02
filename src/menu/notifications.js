@@ -12,7 +12,7 @@ function icon(id){const s=document.createElementNS('http://www.w3.org/2000/svg',
 function button(text,fn,cls='notification-action'){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b}
 export function createNotificationPopover({root,trigger,count,panel,onRefresh,onRead,onOpen}){
  let state={lang:'ru',signedIn:false,checked:false,busy:false,items:null,error:false}
- let opened=false
+ let opened=false,controlItems=[],openControl=()=>{}
  let seenOwner=null,initialized=false,seen=new Set(),toast=null,timer=null
  function clearToast(){if(timer!==null)clearTimeout(timer);timer=null;toast?.remove();toast=null}
  function chime(){
@@ -44,14 +44,14 @@ export function createNotificationPopover({root,trigger,count,panel,onRefresh,on
  }
  function close(focus=false){if(!opened)return;opened=false;panel.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus()}
  function render(){
-  const t=labels[state.lang==='en'?'en':'ru'],{unread,recent}=notificationSummary(state.signedIn?state.items:null)
+  const t=labels[state.lang==='en'?'en':'ru'],{unread:awardUnread,recent}=notificationSummary(state.signedIn?state.items:null),extra=state.signedIn?controlItems:[],unread=awardUnread+extra.filter(n=>!n.read).length
   count.hidden=unread===0;count.textContent=unread>99?'99+':String(unread)
   trigger.title=t.title;trigger.setAttribute('aria-label',t.title+(unread?' ('+unread+')':''))
   if(!opened)return
   const focused=document.activeElement?.dataset?.noticeAction
   panel.replaceChildren()
   const heading=el('div','notification-heading'),title=el('h2',null,t.title);title.id='notification-heading'
-  const mark=button(t.mark,onRead);mark.dataset.noticeAction='read';mark.disabled=!unread||state.busy||!state.signedIn
+  const mark=button(t.mark,onRead);mark.dataset.noticeAction='read';mark.disabled=!awardUnread||state.busy||!state.signedIn
   heading.append(title,mark);panel.append(heading)
   const list=el('div','notification-list');list.setAttribute('aria-live','polite')
   if(!state.checked&&state.busy)list.append(el('p','notification-empty',t.loading))
@@ -69,6 +69,7 @@ export function createNotificationPopover({root,trigger,count,panel,onRefresh,on
    if(!n.read){const dot=el('span','notification-dot');dot.setAttribute('aria-hidden','true');row.append(dot)}
    list.append(row)
   }
+  for(const n of extra.slice(0,8)){const row=el('article','notification-item'+(!n.read?' unread':'')),b=button((n.kind==='support'?(state.lang==='en'?'Support: ':'Поддержка: '):(state.lang==='en'?'Announcement: ':'Объявление: '))+String(n.body??'').slice(0,120),()=>{close();openControl(n)});row.append(b);list.prepend(row)}
   panel.append(list)
   if(state.error){const retry=button(t.retry,onRefresh);retry.disabled=state.busy;retry.dataset.noticeAction='retry';panel.append(retry)}
   const footer=button(t.all,()=>{close();onOpen()},'notification-footer');footer.dataset.noticeAction='open';footer.append(icon('down'));panel.append(footer)
@@ -77,5 +78,5 @@ export function createNotificationPopover({root,trigger,count,panel,onRefresh,on
  trigger.addEventListener('click',()=>{if(opened){close();return}opened=true;panel.hidden=false;trigger.setAttribute('aria-expanded','true');render();onRefresh()})
  document.addEventListener('pointerdown',e=>{if(opened&&!root.contains(e.target))close()})
  document.addEventListener('keydown',e=>{if(opened&&e.key==='Escape'){e.preventDefault();close(true)}})
- return {update(next){checkAwards(next);state=next;render()},close}
+ return {update(next){if(state.userId!==next.userId)controlItems=[];checkAwards(next);state=next;render()},updateControl(items,open){controlItems=items;openControl=open;render()},close}
 }

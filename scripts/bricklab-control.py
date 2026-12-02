@@ -21,7 +21,7 @@ MENUS = {
              ("🐙 GitHub", "github"), ("⚙ Автоматизация", "automation"), ("📈 Аналитика 7 дней", "analytics")],
 }
 LINKS = {
-    "community": [("Администрирование", "/#account/admin/overview"),
+    "community": [("🎧 Поддержка", "/#account/admin/support"), ("Администрирование", "/#account/admin/overview"),
                   ("Жалобы на сборки", "/#account/admin/build-reports"),
                   ("Жалобы на комментарии", "/#account/admin/reports"),
                   ("Журнал модерации", "/#account/admin/audit")],
@@ -398,17 +398,22 @@ def handle_action(data, cb, msg, owner, call):
                              "text": ACTIONS[action][0] + "\n" + RESULTS[result],
                              "reply_markup": {"inline_keyboard": [[{"text": "⬅ Меню", "callback_data": "cc:home"}]]}})
 
-def invite_bridge(ident, route, payload):
+def signed_hub(ident, route, payload):
     try:
         import runpy
         directory=pathlib.Path(os.environ.get("CREDENTIALS_DIRECTORY","/nonexistent"))
         key=bytes.fromhex((directory/"hub.key").read_text().strip())
-        if len(key)!=32: return False
+        if len(key)!=32: return None
         bridge=runpy.run_path(str(pathlib.Path(__file__).with_name("bricklab-control-miniapp.py")))
-        status,_=bridge["hub_request"](key,ident,route,json.dumps(payload).encode())
-        return status==200
+        status,raw=bridge["hub_request"](key,ident,route,json.dumps(payload).encode())
+        if status!=200:return None
+        result=json.loads(raw)
+        return result if isinstance(result,dict) else None
     except (OSError,ValueError,RuntimeError,ImportError):
-        return False
+        return None
+
+def invite_bridge(ident, route, payload):
+    return signed_hub(ident,route,payload) is not None
 
 def invite_group_source(update, config, bot_id):
     member=update.get("chat_member",{})
@@ -427,6 +432,49 @@ def invite_group_source(update, config, bot_id):
             return ident,source
     return None
 
+SUPPORT_ID=r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+def support_send(owner,call,text,buttons=None):
+    data={"chat_id":owner,"text":text[:3900],"protect_content":True}
+    if buttons:data["reply_markup"]={"inline_keyboard":buttons}
+    return call("sendMessage",data)
+def support_command(owner,call,action,cid=None,body=None,request_id=None):
+    payload={"action":action}
+    if cid:payload["id"]=cid
+    if body is not None:payload["body"]=body
+    if request_id is not None:payload["requestId"]=str(request_id)
+    result=signed_hub(owner,"support-owner",payload)
+    if result is None:
+        support_send(owner,call,"Поддержка недоступна. Проверь привязку Telegram к аккаунту администратора.")
+        return
+    if action=="admin_list":
+        rows=[x for x in result.get("items",[]) if x.get("status")!="resolved"][:10]
+        buttons=[[{"text":"#"+str(x["number"])+" · "+str(x.get("category","")),"callback_data":"sup:open:"+x["id"]}] for x in rows if re.fullmatch(SUPPORT_ID,x.get("id",""))]
+        buttons.append([{"text":"Открыть админку","url":ORIGIN+"/#account/admin/support"}])
+        support_send(owner,call,"🎧 BrickLab Support · Открытые обращения: "+str(len(rows))+" (до 10)",buttons)
+    elif action=="admin_thread":
+        lines=["#"+str(result.get("number",""))+" · "+str(result.get("status",""))]
+        for m in result.get("messages",[])[-5:]:
+            label={"visitor":"Посетитель","operator":"Оператор","bot":"Автоответ"}.get(m.get("sender"),"")
+            lines.append(label+": "+str(m.get("body",""))[:500])
+        lines.append("Ответ: /reply "+cid+" текст")
+        buttons=[[{"text":"Решено","callback_data":"sup:resolve:"+cid}]] if result.get("status")!="resolved" else [[{"text":"Открыть снова","callback_data":"sup:reopen:"+cid}]]
+        support_send(owner,call,"\n\n".join(lines),buttons)
+    else:
+        support_send(owner,call,"✓ Действие выполнено.")
+def support_poll(owner,call,path):
+    # Private metadata-only alerts. No message bodies or guest credentials in automatic pushes.
+    result=signed_hub(owner,"support-owner",{"action":"admin_list"})
+    if result is None:return
+    try:
+        seen=json.loads(path.read_text())
+        if not isinstance(seen,dict):seen={}
+    except (OSError,ValueError):seen={}
+    rows=[x for x in result.get("items",[]) if x.get("status")!="resolved" and re.fullmatch(SUPPORT_ID,x.get("id","")) and re.fullmatch(r"[0-9]{1,18}",str(x.get("visitorMessageId","")))]
+    pending=[x for x in rows if seen.get(x["id"])!=x["visitorMessageId"]]
+    for x in reversed(pending[:5]):
+        support_send(owner,call,"🎧 Обращение #"+str(x["number"])+" · "+str(x["category"]),[[{"text":"Открыть / ответить","callback_data":"sup:open:"+x["id"]}]])
+        seen[x["id"]]=x["visitorMessageId"]
+        kept=dict(list(seen.items())[-500:]);tmp=path.with_suffix(".tmp");tmp.write_text(json.dumps(kept));tmp.replace(path)
 def handle(update, owner, call, kurilka=None, invite_config=None):
     if "chat_member" in update:
         if kurilka is not None:
@@ -441,6 +489,11 @@ def handle(update, owner, call, kurilka=None, invite_config=None):
             return
         data = cb.get("data", "")
         if not isinstance(data, str):
+            return
+        support=re.fullmatch(r"sup:(open|resolve|reopen):("+SUPPORT_ID+r")",data)
+        if support:
+            call("answerCallbackQuery",{"callback_query_id":cb["id"]})
+            support_command(owner,call,{"open":"admin_thread","resolve":"admin_resolve","reopen":"admin_reopen"}[support.group(1)],support.group(2))
             return
         if data.startswith(("issue:","issueyes:","issueno:")):
             handle_issue(data,cb,msg,owner,call)
@@ -508,6 +561,11 @@ def handle(update, owner, call, kurilka=None, invite_config=None):
                 if exc.code not in ("400","403"): raise
         return
     text = msg.get("text", "")
+    if text=="/support":
+        support_command(owner,call,"admin_list");return
+    reply=re.fullmatch(r"/reply ("+SUPPORT_ID+r") ([\s\S]{1,2000})",text) if isinstance(text,str) else None
+    if reply:
+        support_command(owner,call,"admin_reply",reply.group(1),reply.group(2),msg.get("message_id"));return
     if text=="/hub" and os.environ.get("BRICKLAB_HUB_ENABLED")=="1":
         call("sendMessage",{"chat_id":owner,"text":"BrickLab Hub","reply_markup":{"inline_keyboard":[[{"text":"Личный кабинет","web_app":{"url":ORIGIN+"/control/hub/"}}]]}})
         return
@@ -610,6 +668,7 @@ def main():
     from bricklab_kurilka import Kurilka
     kurilka=Kurilka(state.parent/"kurilka.json",owner,int(token.split(":",1)[0]))
     identity_retry=0
+    support_retry=0
     try:
         invite_config=json.loads((pathlib.Path(os.environ["CREDENTIALS_DIRECTORY"])/"telegram-invite-links.json").read_text())
         if not isinstance(invite_config,dict) or invite_config.get("chat_id")!=-1005795239924:invite_config=None
@@ -625,6 +684,10 @@ def main():
                 except ApiError:
                     pass
             check_alerts(owner, call)
+            if os.environ.get("BRICKLAB_HUB_ENABLED")=="1" and time.monotonic()>=support_retry:
+                support_retry=time.monotonic()+60
+                try:support_poll(owner,call,state.parent/"support-seen.json")
+                except (ApiError,OSError):print("Support notification unavailable",flush=True)
             try:
                 kurilka.tick(call)
             except (ApiError,OSError) as exc:
