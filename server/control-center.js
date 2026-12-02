@@ -8,6 +8,15 @@ const routes=new Map([
  ['/api/control/presence','POST'],['/api/control/live','GET'],['/api/control/support','POST'],
  ['/api/control/admin','POST'],['/api/control/announcements','POST']
 ])
+export function validateSupportAttachment(d){
+ if(typeof d.name!=='string'||d.name.length<1||d.name.length>120||/[\\/\u0000-\u001f\u007f]/.test(d.name)||typeof d.data!=='string'||d.data.length>2796204||d.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(d.data))return false
+ const bytes=Buffer.from(d.data,'base64');if(bytes.length<1||bytes.length>2097152||bytes.toString('base64')!==d.data)return false
+ if(d.mime==='image/png')return bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))
+ if(d.mime==='image/jpeg')return bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex'))
+ if(d.mime==='image/webp')return bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'
+ if(d.mime==='application/json'&&/\.(bricklab|json)$/i.test(d.name)){try{const x=JSON.parse(bytes.toString('utf8'));return x?.format==='bricklab-3d'&&x.version===1&&typeof x.name==='string'&&Array.isArray(x.parts)&&Array.isArray(x.connections)}catch{return false}}
+ return false
+}
 export function createPresence({clock=Date.now,max=20000}={}){
  const active=new Map(),history=new Map()
  const prune=()=>{const now=clock();for(const [k,v] of active)if(now-v.at>=90000)active.delete(k);for(const k of history.keys())if(k<Math.floor(now/300000)*300000-86400000)history.delete(k)}
@@ -23,7 +32,7 @@ export function createControlCenterHandler({store,origin,presence=createPresence
  const cookie=(req,name)=>(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='))?.slice(name.length+1)
  function rate(k,max,window){const now=clock();let old=limits.get(k);if(old&&old.until>now){if(old.count>=max)return false;old.count++;return true}if(limits.size>=20000){for(const [id,v] of limits)if(v.until<=now)limits.delete(id);if(limits.size>=20000)return false}limits.set(k,{count:1,until:now+window});return true}
  const reply=(res,status,data,setCookie)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...(setCookie?{'Set-Cookie':setCookie}:{})});res.end(JSON.stringify(data))}
- async function read(req){if(req.headers['content-type']?.split(';')[0]!=='application/json')throw Error('invalid_body');let size=0;const chunks=[];for await(const c of req.iterator({destroyOnReturn:false})){size+=c.length;if(size>12288){req.resume();throw Error('invalid_body')}chunks.push(c)}const d=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!d||typeof d!=='object'||Array.isArray(d))throw Error('invalid_body');return d}
+ async function read(req,limit=12288){if(req.headers['content-type']?.split(';')[0]!=='application/json')throw Error('invalid_body');let size=0;const chunks=[];for await(const c of req.iterator({destroyOnReturn:false})){size+=c.length;if(size>limit){req.resume();throw Error('invalid_body')}chunks.push(c)}const d=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!d||typeof d!=='object'||Array.isArray(d))throw Error('invalid_body');return d}
  return async(req,res,path)=>{
   if(!routes.has(path))return false
   let setCookie
@@ -31,7 +40,7 @@ export function createControlCenterHandler({store,origin,presence=createPresence
    if(req.method!==routes.get(path)){reply(res,405,{error:'method_not_allowed'});return true}
    if(req.method==='POST'&&req.headers.origin!==origin){reply(res,403,{error:'invalid_origin'});return true}
    if(path==='/api/control/live'){reply(res,200,presence.snapshot());return true}
-   const d=await read(req),rawSession=cookie(req,sessionName),user=token.test(rawSession||'')?await store.getSession(hash(rawSession)):null
+   const d=await read(req,path.endsWith('/support')?2810000:12288),rawSession=cookie(req,sessionName),user=token.test(rawSession||'')?await store.getSession(hash(rawSession)):null
    let guest=cookie(req,guestName)
    if(!token.test(guest||'')){
     guest=randomBytes(32).toString('hex')
@@ -46,8 +55,9 @@ export function createControlCenterHandler({store,origin,presence=createPresence
     const ua=req.headers['user-agent']||''
     result=ua&&!/bot|spider|crawler|headless|curl|wget/i.test(ua)?presence.beat(key,uid,area,'g:'+guestHash):presence.snapshot()
    }else if(path.endsWith('/support')){
-    if(!['list','create','thread','send','rating'].includes(d.action)){reply(res,400,{error:'invalid_action'},setCookie);return true}
-    if(d.action==='create'&&(!categories.has(d.category)||!text(d.body,2000)||!['ru','en'].includes(d.language))||['thread','send','rating'].includes(d.action)&&!uuid.test(d.id||'')||d.action==='send'&&!text(d.body,2000)||d.action==='rating'&&(!Number.isInteger(d.rating)||d.rating<1||d.rating>5)){reply(res,400,{error:'invalid_input'},setCookie);return true}
+    if(!['list','create','thread','send','rating','visitor_resolve','visitor_reopen','attach','download'].includes(d.action)){reply(res,400,{error:'invalid_action'},setCookie);return true}
+    if(d.action==='create'&&(!categories.has(d.category)||!text(d.body,2000)||!['ru','en'].includes(d.language))||['thread','send','rating','visitor_resolve','visitor_reopen','attach','download'].includes(d.action)&&!uuid.test(d.id||'')||d.action==='attach'&&(!validateSupportAttachment(d)||!['ru','en'].includes(d.language))||d.action==='download'&&!uuid.test(d.attachmentId||'')||d.action==='send'&&!text(d.body,2000)||d.action==='rating'&&(!Number.isInteger(d.rating)||d.rating<1||d.rating>5)){reply(res,400,{error:'invalid_input'},setCookie);return true}
+    if(d.action==='attach'&&!rate('upload:'+key,3,60000)){reply(res,429,{error:'rate_limit'},setCookie);return true}
     result=await store.supportControl(uid,guestHash,d.action,d)
    }else if(path.endsWith('/announcements')){
     if(!user){reply(res,401,{error:'unauthenticated'});return true}
@@ -64,8 +74,8 @@ export function createControlCenterHandler({store,origin,presence=createPresence
     }else if(a==='publish'){
      if(!text(d.body,2000)||!['all','verified'].includes(d.audience)){reply(res,400,{error:'invalid_input'});return true}
      result=await store.controlAnnouncement(uid,a,d)
-    }else if(['admin_list','admin_stats','admin_status','admin_articles','admin_article','admin_message','admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(a)){
-     if(a==='admin_status'&&typeof d.accepting!=='boolean'||a==='admin_article'&&(!text(d.question,160)||!text(d.answer,2000)||typeof d.keywords!=='string'||d.keywords.length>250||!['ru','en'].includes(d.language)||d.id&&!uuid.test(d.id))||a==='admin_message'&&(!uuid.test(d.userId||'')||!text(d.body,2000))||['admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(a)&&!uuid.test(d.id||'')||a==='admin_reply'&&!text(d.body,2000)){reply(res,400,{error:'invalid_input'});return true}
+    }else if(['admin_list','admin_stats','admin_status','admin_articles','admin_article','admin_message','admin_thread','admin_reply','admin_resolve','admin_reopen','admin_download'].includes(a)){
+     if(a==='admin_status'&&typeof d.accepting!=='boolean'||a==='admin_article'&&(!text(d.question,160)||!text(d.answer,2000)||typeof d.keywords!=='string'||d.keywords.length>250||!['ru','en'].includes(d.language)||d.id&&!uuid.test(d.id))||a==='admin_message'&&(!uuid.test(d.userId||'')||!text(d.body,2000))||['admin_thread','admin_reply','admin_resolve','admin_reopen','admin_download'].includes(a)&&!uuid.test(d.id||'')||a==='admin_download'&&!uuid.test(d.attachmentId||'')||a==='admin_reply'&&!text(d.body,2000)){reply(res,400,{error:'invalid_input'});return true}
      const {requestId,...safe}=d;result=await store.supportControl(uid,guestHash,a,safe)
     }else{reply(res,400,{error:'invalid_action'});return true}
    }

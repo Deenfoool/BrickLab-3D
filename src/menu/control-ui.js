@@ -15,9 +15,13 @@ export async function controlRequest(route,data,signal,fetcher=globalThis.fetch)
  const d=await r.json();if(!r.ok)throw Error(d.error??'control_request_failed')
  return d
 }
-export function controlMessageList(messages,lang){
+export async function downloadSupportFile(request,id,attachmentId){
+ const d=await request({id,attachmentId}),binary=atob(d.data),bytes=Uint8Array.from(binary,x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=controlEl('a')
+ a.href=url;a.download=d.name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+export function controlMessageList(messages,lang,download){
  const list=controlEl('div','cc-messages')
- for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));list.append(node)}
+ for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton(m.attachment.name+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
  return list
 }
 export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices}){
@@ -72,19 +76,25 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
  }
  function compose(category){
   if(!body)return;activeId=null;const area=controlEl('textarea');area.maxLength=2000;area.placeholder=tr('Опиши проблему…','Describe your issue…');area.setAttribute('aria-label',area.placeholder)
+  const consent=controlEl('input');consent.type='checkbox';const diagnostic=controlEl('label','cc-muted');diagnostic.append(consent,document.createTextNode(tr(' Приложить технические сведения о браузере и разделе',' Include browser and page diagnostics')))
   const submit=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;submit.disabled=true;const version=serial
-   try{if(!readyCookie)await beat();const d=await request({action:'create',category,language:ru()?'ru':'en',body:area.value.trim()});if(version===serial&&panel)await thread(d.id)}catch{error()}finally{busy=false;submit.disabled=false}
+   try{if(!readyCookie)await beat();const d=await request({action:'create',category,language:ru()?'ru':'en',body:(area.value.trim()+(consent.checked?'\n\n[Diagnostic] '+getArea()+' · '+String(navigator.userAgent).slice(0,240)+' · '+screen.width+'×'+screen.height:'')).slice(0,2000)});if(version===serial&&panel)await thread(d.id)}catch{error()}finally{busy=false;submit.disabled=false}
   },'send','workspace-action primary')
-  body.replaceChildren(controlButton(tr('Назад','Back'),renderList,'arrow'),area,submit);area.focus()
+  body.replaceChildren(controlButton(tr('Назад','Back'),renderList,'arrow'),area,diagnostic,submit);area.focus()
  }
  async function thread(id,background=false){
   if(!body)return;const version=serial,was=activeId;activeId=id
   try{const d=await request({action:'thread',id});if(version!==serial||!body||activeId!==id)return
    const previous=body.querySelector('textarea')?.value??'',existing=body.querySelector('.cc-messages'),bottom=existing?existing.scrollHeight-existing.scrollTop-existing.clientHeight<45:true
-   if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage());existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices();if(body.dataset.status===d.status)return}
-   const list=controlMessageList(d.messages,getLanguage());body.dataset.status=d.status;body.replaceChildren(controlButton(tr('Все обращения','All conversations'),renderList,'arrow'),controlEl('h3',null,'#'+d.number),list)
-   if(d.status==='resolved'){body.append(controlEl('p',null,tr('Обращение решено','Resolved')));if(!d.rating){const stars=controlEl('div','cc-stars');for(let n=1;n<=5;n++)stars.append(controlButton(String(n),async()=>{try{await request({action:'rating',id,rating:n});await thread(id)}catch{error()}},'star'));body.append(stars)}}
-   else{const area=controlEl('textarea');area.maxLength=2000;area.value=previous;area.placeholder=tr('Сообщение…','Message…');area.setAttribute('aria-label',area.placeholder);const send=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;send.disabled=true;try{await request({action:'send',id,body:area.value.trim()});area.value='';await thread(id)}catch{error()}finally{busy=false;send.disabled=false}},'send','workspace-action primary');body.append(area,send)}
+   if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage(),a=>downloadSupportFile(x=>request({action:'download',...x}),id,a));existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices();if(body.dataset.status===d.status)return}
+   const list=controlMessageList(d.messages,getLanguage(),a=>downloadSupportFile(x=>request({action:'download',...x}),id,a));body.dataset.status=d.status;body.replaceChildren(controlButton(tr('Все обращения','All conversations'),renderList,'arrow'),controlEl('h3',null,'#'+d.number),list)
+   if(d.status==='resolved'){body.append(controlEl('p',null,tr('Обращение решено','Resolved')));if(!d.rating){const stars=controlEl('div','cc-stars');for(let n=1;n<=5;n++)stars.append(controlButton(String(n),async()=>{try{await request({action:'rating',id,rating:n});await thread(id)}catch{error()}},'star'));body.append(stars)}body.append(controlButton(tr('Открыть снова','Reopen'),async()=>{try{await request({action:'visitor_reopen',id});await thread(id)}catch{error()}},'chat'))}
+   else{const area=controlEl('textarea');area.maxLength=2000;area.value=previous;area.placeholder=tr('Сообщение…','Message…');area.setAttribute('aria-label',area.placeholder);const send=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;send.disabled=true;try{await request({action:'send',id,body:area.value.trim()});area.value='';await thread(id)}catch{error()}finally{busy=false;send.disabled=false}},'send','workspace-action primary');const file=controlEl('input');file.type='file';file.accept='.bricklab,.json,image/png,image/jpeg,image/webp';file.hidden=true
+    const attach=controlButton(tr('Прикрепить файл (до 2 МБ)','Attach file (up to 2 MB)'),()=>file.click(),'box')
+    file.onchange=async()=>{const f=file.files?.[0];if(!f||busy)return;if(f.size>2097152){error();return}if(!confirm(tr('Передать этот файл администратору?','Share this file with support?')))return;busy=true;attach.disabled=true
+     try{const mime=/\.(bricklab|json)$/i.test(f.name)?'application/json':f.type,data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f)});await request({action:'attach',id,name:f.name,mime,data,language:ru()?'ru':'en'});await thread(id)}catch{error()}finally{busy=false;attach.disabled=false;file.value=''}}
+    const solved=controlButton(tr('Вопрос решён','Issue solved'),async()=>{try{await request({action:'visitor_resolve',id});await thread(id)}catch{error()}},'check')
+    body.append(area,send,file,attach,solved)}
    list.scrollTop=list.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices()
   }catch{if(!background)error()}
  }

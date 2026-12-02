@@ -16,3 +16,5 @@
 @media(max-width:850px){.cc-crm-row{grid-template-columns:minmax(0,1fr) auto}.cc-crm-actions{grid-column:1/-1;justify-content:flex-start}.cc-admin-case{flex-wrap:wrap}}
 
 @media(max-width:600px){[data-live-metrics]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.cc-message .workspace-action{max-width:100%;overflow-wrap:anywhere;white-space:normal;margin-top:6px}.cc-message .workspace-action span{min-width:0}

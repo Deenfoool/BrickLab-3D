@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
-import {createPresence,createControlCenterHandler} from '../server/control-center.js'
+import {createPresence,createControlCenterHandler,validateSupportAttachment} from '../server/control-center.js'
 test('presence deduplicates tabs and accounts, expires inactive visitors, and counts kinematics',()=>{
  let now=1000000;const p=createPresence({clock:()=>now,max:3})
  p.beat('g:a','','home');p.beat('g:a','','sets');assert.equal(p.snapshot().online,1)
@@ -28,4 +28,12 @@ test('control API enforces same-origin, admin and bounded validation',async()=>{
  const r=await request('support',{action:'list'});assert.equal(r.status,200);assert.match(r.head['Set-Cookie'],/HttpOnly/);assert.equal(calls,1)
  admin=true;assert.equal((await request('admin',{action:'admin_list'},cookie)).status,200)
  assert.equal((await request('support',{action:'send',id:'invalid',body:'hi'},cookie)).status,400)
+})
+
+test('attachments accept only bounded screenshots and BrickLab JSON documents',()=>{
+ const data=Buffer.from(JSON.stringify({format:'bricklab-3d',version:1,name:'test',parts:[],connections:[]})).toString('base64')
+ assert.equal(validateSupportAttachment({name:'test.bricklab',mime:'application/json',data}),true)
+ assert.equal(validateSupportAttachment({name:'../test.bricklab',mime:'application/json',data}),false)
+ assert.equal(validateSupportAttachment({name:'test.html',mime:'text/html',data}),false)
+ assert.equal(validateSupportAttachment({name:'fake.png',mime:'image/png',data}),false)
 })

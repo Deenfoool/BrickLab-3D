@@ -99,7 +99,7 @@ DO $$ DECLARE ticket uuid; BEGIN
  ticket:=(bricklab.support_control('create',repeat('a',64),'{"category":"editor","language":"ru","body":"Как сохранить сборку?"}')->>'id')::uuid;
  IF ticket IS NULL THEN RAISE EXCEPTION 'guest support creation failed'; END IF;
  IF bricklab.support_control('thread',repeat('b',64),jsonb_build_object('id',ticket)) IS NOT NULL THEN RAISE EXCEPTION 'guest support leaked'; END IF;
- IF jsonb_array_length(bricklab.support_control('thread',repeat('a',64),jsonb_build_object('id',ticket))->'messages')<>2 THEN RAISE EXCEPTION 'knowledge answer missing'; END IF;
+ IF jsonb_array_length(bricklab.support_control('thread',repeat('a',64),jsonb_build_object('id',ticket))->'messages') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'knowledge answer missing'; END IF;
  PERFORM set_config('bricklab.test_ticket',ticket::text,true);
 END $$;
 SELECT set_config('bricklab.user_id',current_setting('bricklab.test_user'),true);

@@ -1,4 +1,4 @@
-import {controlEl as el,controlButton as btn,controlRequest,controlMessageList,controlIcon} from './control-ui.js?v=1'
+import {controlEl as el,controlButton as btn,controlRequest,controlMessageList,controlIcon,downloadSupportFile} from './control-ui.js?v=1'
 export function renderControlAdmin({lang,signal,fetcher,mode}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=el('section','cc-admin'),status=el('p','account-muted'),content=el('div','cc-admin-content')
  const call=data=>controlRequest('admin',data,signal,fetcher),fail=()=>{status.textContent=t('Запрос не выполнен.','Request failed.')},refresh=()=>void load()
@@ -44,8 +44,8 @@ export function renderControlAdmin({lang,signal,fetcher,mode}){
  async function show(id,background=false){
   active=id;try{const d=await call({action:'admin_thread',id});if(signal.aborted||active!==id)return
    const existing=content.querySelector('.cc-messages'),draft=content.querySelector('textarea')?.value??''
-   if(background&&existing&&content.dataset.status===d.status){const bottom=existing.scrollHeight-existing.scrollTop-existing.clientHeight<45,next=controlMessageList(d.messages,lang);existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;return}
-   const list=controlMessageList(d.messages,lang),reply=area(t('Ответ пользователю','Reply to visitor')),back=btn(t('Все обращения','All cases'),()=>{active=null;void load()},'arrow');reply.value=draft
+   if(background&&existing&&content.dataset.status===d.status){const bottom=existing.scrollHeight-existing.scrollTop-existing.clientHeight<45,next=controlMessageList(d.messages,lang,a=>downloadSupportFile(x=>call({action:'admin_download',...x}),id,a));existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;return}
+   const list=controlMessageList(d.messages,lang,a=>downloadSupportFile(x=>call({action:'admin_download',...x}),id,a)),reply=area(t('Ответ пользователю','Reply to visitor')),back=btn(t('Все обращения','All cases'),()=>{active=null;void load()},'arrow');reply.value=draft
    const send=btn(t('Ответить','Reply'),async()=>{if(busy||!reply.value.trim())return;busy=true;send.disabled=true;try{await call({action:'admin_reply',id,body:reply.value.trim()});reply.value='';await show(id)}catch{fail()}finally{busy=false;send.disabled=false}},'send','workspace-action primary')
    const resolve=btn(d.status==='resolved'?t('Открыть снова','Reopen'):t('Решено','Resolve'),async()=>{try{await call({action:d.status==='resolved'?'admin_reopen':'admin_resolve',id});await show(id)}catch{fail()}},'check')
    content.dataset.status=d.status;content.replaceChildren(back,el('h3',null,'#'+d.number+' · '+d.status),list);if(d.status!=='resolved')content.append(reply,send);content.append(resolve);list.scrollTop=list.scrollHeight

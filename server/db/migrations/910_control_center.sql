@@ -27,6 +27,17 @@ CREATE TABLE bricklab.support_messages (
 );
 CREATE INDEX support_messages_case ON bricklab.support_messages(case_id,id);
 CREATE UNIQUE INDEX support_message_idempotency ON bricklab.support_messages(case_id,client_key) WHERE client_key IS NOT NULL;
+CREATE TABLE bricklab.support_attachments (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ case_id uuid NOT NULL REFERENCES bricklab.support_cases(id) ON DELETE CASCADE,
+ message_id bigint UNIQUE NOT NULL REFERENCES bricklab.support_messages(id) ON DELETE CASCADE,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ mime text NOT NULL CHECK(mime IN ('image/png','image/jpeg','image/webp','application/json')),
+ data bytea NOT NULL CHECK(octet_length(data) BETWEEN 1 AND 2097152),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX support_attachment_case ON bricklab.support_attachments(case_id);
+CREATE INDEX support_attachment_created ON bricklab.support_attachments(created_at);
 CREATE TABLE bricklab.support_articles (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  question text NOT NULL CHECK(length(btrim(question)) BETWEEN 1 AND 160),
@@ -80,7 +91,7 @@ CREATE TABLE bricklab.control_announcement_reads (
  announcement_id bigint REFERENCES bricklab.control_announcements(id) ON DELETE CASCADE,
  PRIMARY KEY(user_id,announcement_id)
 );
-REVOKE ALL ON bricklab.support_cases,bricklab.support_messages,bricklab.support_articles,bricklab.support_operator,bricklab.control_notes,bricklab.control_deletion_requests,bricklab.control_temporary_blocks,bricklab.control_log,bricklab.control_announcements,bricklab.control_announcement_reads FROM PUBLIC,bricklab_app;
+REVOKE ALL ON bricklab.support_cases,bricklab.support_messages,bricklab.support_attachments,bricklab.support_articles,bricklab.support_operator,bricklab.control_notes,bricklab.control_deletion_requests,bricklab.control_temporary_blocks,bricklab.control_log,bricklab.control_announcements,bricklab.control_announcement_reads FROM PUBLIC,bricklab_app;
 INSERT INTO bricklab.support_articles(question,answer,keywords,language) VALUES
  ('Как сохранить сборку?','Сохрани проект в редакторе. Для облачного хранения войди в свою мастерскую. Локальную копию можно экспортировать через меню проекта.','сохранить,сохранение,экспорт','ru'),
  ('Как привязать Telegram?','Открой настройки своей мастерской, раздел интеграций Telegram. Следуй инструкции привязки аккаунта.','привязать telegram,привязка телеграм','ru'),
@@ -143,27 +154,50 @@ BEGIN
    IF cat IS NULL OR cat NOT IN ('editor','account','payment','other') THEN RETURN NULL; END IF;
    PERFORM pg_advisory_xact_lock(hashtextextended(coalesce(uid::text,p_guest),910));
    IF (SELECT count(*) FROM bricklab.support_cases s WHERE ((uid IS NOT NULL AND s.user_id=uid) OR (uid IS NULL AND s.guest_hash=p_guest)) AND s.created_at>now()-interval '1 day')>=5 THEN RETURN NULL; END IF;
+   IF uid IS NULL THEN
+    PERFORM pg_advisory_xact_lock(810031,910);
+    IF (SELECT count(*) FROM bricklab.support_cases WHERE user_id IS NULL AND created_at>now()-interval '1 day')>=200 OR (SELECT count(*) FROM bricklab.support_cases WHERE user_id IS NULL)>=2000 THEN RETURN NULL; END IF;
+   END IF;
    INSERT INTO bricklab.support_cases(user_id,guest_hash,category,priority) VALUES(uid,CASE WHEN uid IS NULL THEN p_guest END,cat,cat='payment') RETURNING id INTO cid;
    INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'visitor',txt);
    SELECT a.answer INTO ans FROM bricklab.support_articles a WHERE a.enabled AND a.language=lang AND EXISTS(SELECT 1 FROM unnest(string_to_array(a.keywords,',')) k WHERE length(btrim(k))>=4 AND strpos(lower(txt),lower(btrim(k)))>0) ORDER BY a.id LIMIT 1;
-   IF ans IS NOT NULL THEN INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'bot',ans); END IF;
+   IF NOT EXISTS(SELECT 1 FROM bricklab.support_operator WHERE accepting AND heartbeat>now()-interval '90 seconds') THEN
+    IF ans IS NOT NULL THEN
+     INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'bot',ans);
+    ELSE
+     INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'bot',CASE WHEN lang='en' THEN 'Your question has been received. An operator will review it when available.' ELSE 'Обращение принято. Оператор ответит, когда будет доступен.' END);
+    END IF;
+   END IF;
   END IF;
   RETURN jsonb_build_object('id',cid);
  END IF;
- IF p_action NOT IN ('thread','admin_thread','send','admin_reply','admin_resolve','admin_reopen','rating') THEN RETURN NULL; END IF;
+ IF p_action NOT IN ('thread','admin_thread','send','admin_reply','admin_resolve','admin_reopen','visitor_resolve','visitor_reopen','rating','attach','download','admin_download') THEN RETURN NULL; END IF;
  cid:=(p_data->>'id')::uuid;
  SELECT * INTO c FROM bricklab.support_cases s WHERE s.id=cid AND ((adm AND p_action LIKE 'admin_%') OR (uid IS NOT NULL AND s.user_id=uid) OR (uid IS NULL AND s.guest_hash=p_guest)) FOR UPDATE;
  IF NOT FOUND THEN RETURN NULL; END IF;
  IF p_action IN ('thread','admin_thread') THEN
   IF p_action='thread' THEN UPDATE bricklab.support_cases SET visitor_read_at=clock_timestamp() WHERE id=cid; END IF;
-  RETURN jsonb_build_object('id',cid,'number',c.number::text,'status',c.status,'rating',c.rating,'messages',(SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]'::jsonb) FROM (SELECT id,sender,body,created_at AS "createdAt" FROM bricklab.support_messages WHERE case_id=cid ORDER BY id DESC LIMIT 200) m));
+  RETURN jsonb_build_object('id',cid,'number',c.number::text,'status',c.status,'rating',c.rating,'messages',(SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]'::jsonb) FROM (SELECT sm.id,sm.sender,sm.body,sm.created_at AS "createdAt",(SELECT jsonb_build_object('id',a.id,'name',a.name,'size',octet_length(a.data)) FROM bricklab.support_attachments a WHERE a.message_id=sm.id) AS attachment FROM bricklab.support_messages sm WHERE sm.case_id=cid ORDER BY sm.id DESC LIMIT 200) m));
+ END IF;
+ IF p_action IN ('download','admin_download') THEN
+  RETURN (SELECT jsonb_build_object('name',a.name,'mime',a.mime,'data',encode(a.data,'base64')) FROM bricklab.support_attachments a WHERE a.case_id=cid AND a.id=(p_data->>'attachmentId')::uuid);
+ END IF;
+ IF p_action='attach' THEN
+  IF c.status='resolved' OR (SELECT count(*) FROM bricklab.support_messages WHERE case_id=cid)>=1000 THEN RETURN NULL; END IF;
+  PERFORM pg_advisory_xact_lock(810031,911);
+  IF (SELECT count(*) FROM bricklab.support_attachments WHERE case_id=cid)>=3 OR (SELECT coalesce(sum(octet_length(data)),0) FROM bricklab.support_attachments WHERE created_at>now()-interval '1 day')>=67108864 OR (SELECT coalesce(sum(octet_length(data)),0) FROM bricklab.support_attachments)>=268435456 THEN RETURN NULL; END IF;
+  WITH inserted AS (INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,'visitor',CASE WHEN p_data->>'language'='en' THEN 'Attachment' ELSE 'Вложение' END) RETURNING id)
+  INSERT INTO bricklab.support_attachments(case_id,message_id,name,mime,data)
+  SELECT cid,id,p_data->>'name',p_data->>'mime',decode(p_data->>'data','base64') FROM inserted;
+  UPDATE bricklab.support_cases SET updated_at=now() WHERE id=cid;
+  RETURN jsonb_build_object('ok',true);
  END IF;
  IF p_action='rating' THEN
   n:=(p_data->>'rating')::integer;
   IF c.status<>'resolved' OR c.rating IS NOT NULL OR n IS NULL OR n NOT BETWEEN 1 AND 5 THEN RETURN NULL; END IF;
   UPDATE bricklab.support_cases SET rating=n WHERE id=cid;
- ELSIF p_action IN ('admin_resolve','admin_reopen') THEN
-  UPDATE bricklab.support_cases SET status=CASE WHEN p_action='admin_resolve' THEN 'resolved' ELSE 'working' END,updated_at=now(),resolved_at=CASE WHEN p_action='admin_resolve' THEN now() END WHERE id=cid;
+ ELSIF p_action IN ('admin_resolve','admin_reopen','visitor_resolve','visitor_reopen') THEN
+  UPDATE bricklab.support_cases SET status=CASE WHEN p_action IN ('admin_resolve','visitor_resolve') THEN 'resolved' WHEN p_action='visitor_reopen' THEN 'new' ELSE 'working' END,updated_at=now(),resolved_at=CASE WHEN p_action IN ('admin_resolve','visitor_resolve') THEN now() END,rating=CASE WHEN p_action IN ('admin_reopen','visitor_reopen') THEN NULL ELSE rating END WHERE id=cid;
  ELSE
   txt:=btrim(p_data->>'body');
   IF txt IS NULL OR length(txt) NOT BETWEEN 1 AND 2000 OR c.status='resolved' THEN RETURN NULL; END IF;
@@ -223,7 +257,9 @@ BEGIN
    OR EXISTS(SELECT 1 FROM bricklab.engineering_entries WHERE owner_id=p_target)
    OR EXISTS(SELECT 1 FROM bricklab.bureaus WHERE owner_id=p_target)
    OR EXISTS(SELECT 1 FROM bricklab.referral_claims WHERE inviter_id=p_target OR invited_id=p_target)
-   OR EXISTS(SELECT 1 FROM bricklab.project_revisions r JOIN bricklab.projects p ON p.id=r.project_id WHERE r.author_id=p_target AND p.owner_id<>p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.project_revisions r JOIN bricklab.projects p ON p.id=r.project_id WHERE (r.author_id=p_target AND p.owner_id<>p_target) OR (p.owner_id=p_target AND r.author_id<>p_target))
+   OR EXISTS(SELECT 1 FROM bricklab.project_members m JOIN bricklab.projects p ON p.id=m.project_id WHERE p.owner_id=p_target AND m.user_id<>p_target)
+   OR EXISTS(SELECT 1 FROM bricklab.public_builds b JOIN bricklab.public_profiles p ON p.public_id=b.author_id WHERE p.user_id=p_target AND cardinality(b.coauthor_ids)>0)
    OR EXISTS(SELECT 1 FROM bricklab.public_builds b JOIN bricklab.public_profiles p ON p.user_id=p_target WHERE p.public_id=ANY(b.coauthor_ids))
    THEN RETURN jsonb_build_object('ok',false,'error','retention_review_required'); END IF;
   BEGIN
@@ -267,7 +303,7 @@ BEGIN
  IF operation NOT IN ('block','unblock','revoke_sessions') OR EXISTS(SELECT 1 FROM bricklab.admin_accounts WHERE user_id=target) THEN RETURN false; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(target::text,312042));
  IF NOT EXISTS(SELECT 1 FROM bricklab.users WHERE id=target) THEN RETURN false; END IF;
- IF operation='unblock' AND EXISTS(SELECT 1 FROM bricklab.control_deletion_requests WHERE user_id=target) THEN RETURN false; END IF;
+ IF operation IN ('block','unblock') AND EXISTS(SELECT 1 FROM bricklab.control_deletion_requests WHERE user_id=target) THEN RETURN false; END IF;
  IF operation='block' THEN UPDATE bricklab.users SET blocked_at=coalesce(blocked_at,now()) WHERE id=target;
  ELSIF operation='unblock' THEN UPDATE bricklab.users SET blocked_at=NULL WHERE id=target; END IF;
  IF operation IN ('block','unblock') THEN DELETE FROM bricklab.control_temporary_blocks WHERE user_id=target; END IF;
