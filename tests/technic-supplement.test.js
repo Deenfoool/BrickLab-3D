@@ -68,3 +68,19 @@ test('only the verified carrier pin can be a loose bevel satellite support',()=>
  assert.equal(evaluateInsertion({...rod,satelliteSupport:false},bevel,{offset:0,direction:1},seated).ok,false)
  assert.equal(evaluateInsertion(rod,{...bevel,satelliteBore:false},{offset:0,direction:1},seated).ok,false)
 })
+
+test('flexible axle tip fits a hollow pin without admitting its thick section',()=>{
+ const bore={gender:'F',role:'rod-bore',openings:['start','end'],sections:[{shape:'R',radius:4,length:20}]}
+ assert.ok(evaluateInsertion(soft,bore,{offset:0,direction:1},seated).ok)
+ assert.equal(evaluateInsertion(soft,bore,{offset:-10,direction:1},seated).ok,false)
+ assert.equal(evaluateInsertion({...soft,flexible:false},bore,{offset:0,direction:1},seated).ok,false)
+})
+test('round plate, hollow brick and steering wheel expose native missing seats',()=>{
+ const stud=portsFor('6141').find(p=>p.id==='6141-top-stud')
+ const seat=portsFor('3062b').find(p=>p.id==='3062b-bottom-seat')
+ assert.ok(stud&&seat)
+ assert.ok(evaluateInsertion(stud,seat,{offset:4,direction:-1,side:'end'},seated).ok)
+ const wheel=portsFor('2819').find(p=>p.id==='2819-steering-axle')
+ assert.equal(wheel.role,'blind-key')
+ assert.deepEqual(wheel.openings,['end'])
+})
