@@ -5,6 +5,7 @@ import { partMesh, parts, previewActuatorMesh } from './parts.js?v=service-1'
 import { createBeltScene } from './belt-scene.js?v=linear-actuator-2'
 import { createMotorCables } from './motor-cables.js?v=service-1'
 import { createPartOutlines } from './part-outlines.js?v=transmission-map-1'
+import { createPowerFlowXray } from './power-flow-xray.js?v=power-xray-1'
 import { isRodPort } from '../mechanics/actuators.js'
 import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
@@ -108,6 +109,7 @@ export function createScene(host, models) {
     return part && { design: part.userData.design, position: part.position.toArray(), rotation: part.quaternion.toArray() }
   }, invalidate)
   const outlines = createPartOutlines(renderer)
+  const flowXray=createPowerFlowXray(renderer,objects)
   const marker = new THREE.Mesh(
     new THREE.SphereGeometry(2.8, 14, 10),
     new THREE.MeshBasicMaterial({ color: 0xffbd42, depthTest: false }),
@@ -166,11 +168,11 @@ export function createScene(host, models) {
       if (presenting) {
         const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
         const visibility=helpers.map(object=>object.visible)
-        try { for(const object of helpers)object.visible=false;renderer.render(world,camera) }
+        try { for(const object of helpers)object.visible=false;renderer.render(world,camera);flowXray.render(camera,highlights.flow) }
         finally { helpers.forEach((object,index)=>object.visible=visibility[index]) }
       } else {
         renderer.render(world, camera)
-        outlines.render(camera, selectedId, highlights)
+        if(!flowXray.render(camera,highlights.flow))outlines.render(camera, selectedId, highlights)
       }
       onViewChange?.()
       if(remoteMoving)invalidate()
@@ -201,6 +203,7 @@ export function createScene(host, models) {
       if (keep.get(id) === object.userData.design) continue
       solids.remove(object)
       outlines.untrack(id)
+      flowXray.remove(id)
       object.userData.finish.dispose()
       objects.delete(id)
       renderedRecords.delete(id);previewedIds.delete(id)
@@ -450,8 +453,8 @@ export function createScene(host, models) {
     invalidate()
   }
 
-  function highlight(ids, color = 0xff6666, throughParts = true, codes = null) {
-    highlights = { ids: new Set(ids), color, throughParts, codes }
+  function highlight(ids, color = 0xff6666, throughParts = true, codes = null, flow = null) {
+    highlights = { ids: new Set(ids), color, throughParts, codes, flow }
     invalidate()
   }
 
@@ -565,6 +568,7 @@ export function createScene(host, models) {
     resize.disconnect()
     controls.dispose()
     outlines.dispose()
+    flowXray.dispose()
     belts.dispose()
     motorCables.dispose()
     gizmo.dispose()
