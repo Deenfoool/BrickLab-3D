@@ -249,7 +249,7 @@ export function assemblyJoints(parts, assembly) {
     const male = assembly.port(shaft.part, shaft.port)
     const female = assembly.port(socket.part, socket.port)
     return {
-      a: shaft.part, b: socket.part, motion: fit.motion.rotation, group: male.group, restLength: male.restLength,
+      a: shaft.part, b: socket.part, motion: male.flexible ? 'flexible' : fit.motion.rotation, group: male.group, restLength: male.restLength,
       socketPort: socket.port, shaftPort: shaft.port,
       ...(fit.motion.torqueLimit && { torqueLimit: fit.motion.torqueLimit }),
       detents: fit.motion.detents, roll: fit.placement.roll,
@@ -334,7 +334,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const driver = byId.get(selected)
   const joints = assemblyJoints(parts, assembly)
   const graph = jointBodies(byId.keys(), joints)
-  const units=parts.some(p=>p.design==='62821')?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
+  const units=parts.some(p=>['62821','62821b'].includes(p.design))?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
   const internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
   const gears = gearPoses(parts).filter(g=>!internal.has(g.part))
   if (linearActuators[driver?.design]) return linearActuatorMotion(selected, parts, joints)
