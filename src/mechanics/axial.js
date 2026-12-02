@@ -48,6 +48,10 @@ export function connectionMode(male, female) {
     return mate && { rotation: 'locked', rimSeat: mate }
   }
   const family = `${male.role}:${female.role}`
+  if (family === 'cam-follower:bearing' && male.follower && female.openings?.length===2 &&
+      female.sections.length===3 && female.sections.every((s,i)=>s.shape==='R'&&s.radius===[8,6,8][i]&&s.length===[2,16,2][i])) {
+    return { rotation:'cam-slider', followerGuide:true }
+  }
   if (female.actuatorInput && ['axle','axle-pin','friction-axle-pin'].includes(male.role)) return { rotation:'continuous', translation:male.role==='axle', inputScrew:true }
   if (male.group && male.group === female.group) {
     if (family === 'torque-clutch-inner:torque-clutch-outer') {
@@ -254,6 +258,18 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
     return { ok: false, reason: 'stroke-limit' }
   }
 
+  if (mode.followerGuide) {
+    // Recognize a previously assembled loose follower only. The physical
+    // head and fork cannot be pushed through this bore by rigid insertion.
+    if (!seated) return {ok:false,reason:'follower-seat-only'}
+    const end=offset+direction*portLength(male)
+    const lo=Math.max(0,Math.min(offset,end)),hi=Math.min(portLength(female),Math.max(offset,end))
+    if(hi-lo<10-EPSILON)return {ok:false,reason:'insufficient-guide-engagement'}
+    const shaft=[(lo-offset)*direction,(hi-offset)*direction].sort((a,b)=>a-b)
+    return {ok:true,occupancy:{shaft,socket:[0,portLength(female)]},
+      motion:{rotation:'cam-slider',friction:false,detents:[],travel:[0,0]},
+      placement:{offset,direction,side,roll,keyStep:null}}
+  }
   let fit = fitAt(male, female, offset, direction)
   const events = breakpoints(male, female, direction)
   let fitOffset = offset
