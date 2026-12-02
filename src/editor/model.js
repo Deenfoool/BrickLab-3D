@@ -1,6 +1,6 @@
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
-import {recognizeDifferentials} from './differential-recognition.js?v=stage2-crown-2'
+import {recognizeDifferentials,differentialAxisFor} from './differential-recognition.js?v=stage2-crown-2'
 import {differentialAngles} from '../mechanics/differential.js?v=stage2-crown-2'
 import { connectionMode } from '../mechanics/axial.js?v=linear-actuator-2'
 import { Assembly, measureInsertion } from '../mechanics/assembly.js?v=precision-final-1'
@@ -334,7 +334,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const driver = byId.get(selected)
   const joints = assemblyJoints(parts, assembly)
   const graph = jointBodies(byId.keys(), joints)
-  const units=parts.some(p=>['62821','62821b'].includes(p.design))?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
+  const units=parts.some(p=>differentialAxisFor(p.design))?recognizeDifferentials(parts,assembly.connections).filter(r=>r.status==='recognized'):[]
   const internal=new Set(units.flatMap(r=>[r.left.gear,r.right.gear,r.satellite.gear]))
   const gears = gearPoses(parts).filter(g=>!internal.has(g.part))
   if (linearActuators[driver?.design]) return linearActuatorMotion(selected, parts, joints)
@@ -372,7 +372,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
   const spinJoints = joints.filter(joint => !replaced.has(joint))
   const differential=carrierMotion(selected,parts,assembly,spinJoints,gears,units,preferred,couplings)
   if(differential)return differential
-  if(driver.design==='62821')return {ok:false,reason:'incomplete-differential'}
+  if(differentialAxisFor(driver.design))return {ok:false,reason:'incomplete-differential'}
   const engine=engineDrive(selected,byId,graph,gears,joints,assembly.belts)
   if(engine){
     if(units.some(u=>[u.carrier,u.left.shaft,u.left.gear,u.right.shaft,u.right.gear,u.satellite.gear].some(id=>engine.spins.has(id))))return {ok:false,reason:'incomplete-differential'}
