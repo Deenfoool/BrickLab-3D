@@ -8,6 +8,9 @@ const desktop = {viewport:{width:1440,height:900},deviceScaleFactor:1}
 const phone = {viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true}
 const tablet = {viewport:{width:1280,height:800},deviceScaleFactor:1.5,hasTouch:true}
 const profiles = [['desktop',desktop],['phone',phone],['tablet',tablet]]
+const profileFilter=new Set((process.env.BRICKLAB_PROFILES||'desktop,phone,tablet').split(','))
+const scenarioFilter=new Set((process.env.BRICKLAB_SCENARIOS||'empty,buggy').split(','))
+const mapMode=process.env.BRICKLAB_MAP_MODE||'normal'
 const results = []
 const short = v => String(v).slice(0,500)
 function output(row){results.push(row);console.log(JSON.stringify(row))}
@@ -30,22 +33,42 @@ async function ready(page){
 }
 async function scenario(browser,engine,version,profile,settings,name,hash,button){
  let context, page, caps, stage='navigation'
- const errors=[], assets=[], warnings=[]
+ const errors=[], assets=[], warnings=[], apiErrors=[], optionalErrors=[]
+ let startupSeconds, contextRecovery
  const start=Date.now()
- const push=(arr,v)=>{if(arr.length<30)arr.push(short(v))}
+ const push=(arr,v)=>{const entry=short(v);if(arr.length<30&&!arr.includes(entry))arr.push(entry)}
  try {
   context=await browser.newContext({...settings,...(engine==='firefox'?{}:{isMobile:profile!=='desktop'}),locale:'ru-RU',reducedMotion:'reduce'})
   page=await context.newPage()
   page.on('pageerror',e=>push(errors,e.message))
-  page.on('console',m=>{if(m.type()==='error')push(warnings,m.text())})
+  page.on('console',m=>{
+   if(m.type()!=='error'&&m.type()!=='warning')return
+   const location=m.location()
+   const source=location.url?location.url.split(/[?#]/)[0]+':'+location.lineNumber:''
+   push(warnings,m.text()+(source?' @ '+source:''))
+  })
+  if(mapMode!=='normal')await page.route('https://raw.githubusercontent.com/swift502/Sketchbook/**/world.glb',async route=>{
+   if(mapMode==='slow')await new Promise(resolve=>setTimeout(resolve,15000))
+   await route.abort().catch(()=>{})
+  })
   const isAsset=u=>{try{const x=new URL(u);return x.origin===base.origin&&/^\/(src|catalog|vendor|assets|examples)\//.test(x.pathname)}catch{return false}}
-  page.on('response',r=>{if(r.status()>=400&&isAsset(r.url()))push(assets,r.status()+' '+r.url())})
-  page.on('requestfailed',r=>{if(isAsset(r.url())&&!/ERR_ABORTED|NS_BINDING_ABORTED/.test(r.failure()?.errorText||''))push(assets,r.failure()?.errorText+' '+r.url())})
+  page.on('response',r=>{
+   if(r.status()<400)return
+   if(isAsset(r.url()))push(assets,r.status()+' '+new URL(r.url()).pathname)
+   else {const u=new URL(r.url());if(u.origin===base.origin&&u.pathname.startsWith('/api/'))push(apiErrors,r.status()+' '+u.pathname)}
+  })
+  page.on('requestfailed',r=>{
+   const error=r.failure()?.errorText||''
+   if(/ERR_ABORTED|NS_BINDING_ABORTED/.test(error))return
+   if(isAsset(r.url()))push(assets,error+' '+new URL(r.url()).pathname)
+   else if(r.url().includes('/Sketchbook/'))push(optionalErrors,error+' Sketchbook')
+  })
   const url=new URL(base);url.hash=hash
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout})
   caps=await capabilities(page)
   stage='menu'
-  await page.locator('#startup').waitFor({state:'hidden',timeout})
+  await page.locator('#startup').waitFor({state:'hidden',timeout:mapMode==='normal'?timeout:20000})
+  startupSeconds=Math.round((Date.now()-start)/1000)
   await page.locator(button).click({timeout})
   stage='editor'
   await ready(page)
@@ -53,28 +76,47 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
   const mode=page.locator('#editor [data-el="kinematics"]')
   await mode.click({timeout})
   await page.waitForFunction(()=>document.querySelector('#editor [data-el="kinematics"]')?.getAttribute('aria-pressed')==='true',undefined,{timeout:15000})
+  if(process.env.BRICKLAB_CONTEXT_TEST==='1'&&name==='empty'){
+   stage='context-recovery'
+   const supported=await page.evaluate(()=>{
+    const canvas=document.querySelector('#editor [data-el="viewport"] canvas')
+    const extension=canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')
+    if(!extension)return false
+    window.__bricklabSmokeLoss=extension
+    extension.loseContext();return true
+   })
+   if(supported){
+    await page.locator('#editor [data-webgl-lost="true"]').waitFor({state:'visible',timeout:10000})
+    await page.evaluate(()=>window.__bricklabSmokeLoss.restoreContext())
+    await page.locator('#editor [data-webgl-lost="true"]').waitFor({state:'hidden',timeout:20000})
+    contextRecovery='RESTORED'
+   }else contextRecovery='UNAVAILABLE'
+  }
   stage='reload'
   await page.reload({waitUntil:'domcontentloaded',timeout})
   await ready(page)
   await page.waitForTimeout(500)
-  output({engine,version,profile,scenario:name,status:errors.length||assets.length?'FAIL':warnings.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings})
+  output({engine,version,profile,scenario:name,status:errors.length||assets.length?'FAIL':warnings.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
  } catch(error) {
-  output({engine,version,profile,scenario:name,status:caps?.webgl2===false&&stage==='editor'?'BLOCKED_NO_WEBGL2':'FAIL',stage,seconds:Math.round((Date.now()-start)/1000),reason:short(error.message),caps,errors,assets,warnings})
+  let startupPhase
+  try{startupPhase=await page?.locator('#startup').getAttribute('data-phase',{timeout:1000})}catch{}
+  output({engine,version,profile,scenario:name,status:caps?.webgl2===false&&stage==='editor'?'BLOCKED_NO_WEBGL2':'FAIL',stage,seconds:Math.round((Date.now()-start)/1000),reason:short(error.message),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,startupPhase,contextRecovery})
  } finally {await context?.close().catch(()=>{})}
 }
 for(const [engine,type] of Object.entries({chromium,firefox,webkit})){
  if(!selected.has(engine))continue
  let browser
  try {
-  browser=await type.launch({headless:true,...(engine==='chromium'?{args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:engine==='firefox'?{firefoxUserPrefs:{'webgl.force-enabled':true}}:{})})
+  browser=await type.launch({headless:!(engine==='firefox'&&process.env.BRICKLAB_FIREFOX_HEADED==='1'),...(engine==='chromium'?{args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']}:engine==='firefox'?{firefoxUserPrefs:{'webgl.force-enabled':true}}:{})})
   const version=browser.version()
   for(const [profile,settings] of profiles){
-   await scenario(browser,engine,version,profile,settings,'empty','projects','#create')
-   await scenario(browser,engine,version,profile,settings,'buggy','examples','#buggy-open')
+   if(!profileFilter.has(profile))continue
+   if(scenarioFilter.has('empty'))await scenario(browser,engine,version,profile,settings,'empty','projects','#create')
+   if(scenarioFilter.has('buggy'))await scenario(browser,engine,version,profile,settings,'buggy','examples','#buggy-open')
   }
  }catch(error){output({engine,status:'BLOCKED_BROWSER',reason:short(error.message)})}
  finally{await browser?.close().catch(()=>{})}
 }
 console.log('=== BROWSER MATRIX SUMMARY ===')
 console.log(JSON.stringify(results.map(({engine,version,profile,scenario,status,stage,reason})=>({engine,version,profile,scenario,status,stage,reason})),null,2))
-if(!results.length||results.some(r=>r.status!=='PASS'))process.exitCode=1
+if(!results.length||results.some(r=>r.status!=='PASS'&&!(process.env.BRICKLAB_ALLOW_WARNINGS==='1'&&r.status==='PASS_WITH_WARNINGS')))process.exitCode=1

@@ -1,3 +1,4 @@
+import {browserCapabilities} from '../compat/browser.js?v=1'
 export const reportContacts = Object.freeze({ email: 'salumbek.den@gmail.com', telegram: 'DeenFoool' })
 export const maxScreenshots = 3
 export const maxAttachmentBytes = 10 * 1024 * 1024
@@ -17,6 +18,7 @@ export function reportEnvironment(win, version) {
       : win.location.hash.startsWith('#project/') ? 'editor' : 'home',
     browser: win.navigator.userAgent, language: win.navigator.language,
     viewport: win.innerWidth + ' × ' + win.innerHeight, pixelRatio: win.devicePixelRatio,
+    capabilities: browserCapabilities(win),
   }
 }
 

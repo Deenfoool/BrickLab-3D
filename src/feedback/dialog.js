@@ -1,4 +1,4 @@
-import { reportContacts, reportEnvironment, reportText, reportLinks, imageExtension, zipReport, maxScreenshots, maxAttachmentBytes } from './report.js?v=bug-report-v1'
+import { reportContacts, reportEnvironment, reportText, reportLinks, imageExtension, zipReport, maxScreenshots, maxAttachmentBytes } from './report.js?v=compat-2'
 const copy = {
   "ru": {
     "title": "Сообщить о баге",

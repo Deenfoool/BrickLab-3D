@@ -14,7 +14,7 @@ export function browserCapabilities(win=globalThis) {
   const canvas=existing||win.document?.createElement('canvas')
   if(canvas){
    const context=canvas.getContext('webgl2')
-   result.webgl2=!!context&&!context.isContextLost()
+   result.webgl2=!!context&&!context.isContextLost?.()
    if(!existing)context?.getExtension('WEBGL_lose_context')?.loseContext()
   }
  }catch{result.webgl2=false}

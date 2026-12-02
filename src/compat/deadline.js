@@ -2,7 +2,7 @@
 export function withDeadline(task, ms, {onTimeout=()=>{},message='Operation timed out'}={}) {
  let timer
  const timeout=new Promise((_,reject)=>{
-  timer=setTimeout(()=>{try{onTimeout()}finally{reject(new Error(message))}},ms)
+  timer=setTimeout(()=>{try{onTimeout()}catch{}reject(new Error(message))},ms)
  })
  return Promise.race([Promise.resolve().then(task),timeout]).finally(()=>clearTimeout(timer))
 }
