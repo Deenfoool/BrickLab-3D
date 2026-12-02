@@ -107,6 +107,12 @@ export function portsFor(design) {
     })) ?? support[design]?.ports ?? noPorts
     const supported = suspensionPorts[design] ? [...base, ...suspensionPorts[design]] : base
     if (design==='7244') supported.push(nativeBeamAxle())
+    if(design==='32199')for(const port of supported){
+      port.flexible=true
+      if(port.role==='axle')port.flexTipRanges=[[0,20],[200,220]]
+    }
+    if(design==='62821')for(const port of supported)if(port.role==='rod'&&port.gender==='M')port.satelliteSupport=true
+    if(design==='6589')for(const port of supported)if(port.role==='key'&&port.gender==='F')port.satelliteBore=true
     if (linearActuators[design]) {
       const input=supported.find(port=>port.id===linearActuators[design].inputPort)
       if(input)input.actuatorInput=true
