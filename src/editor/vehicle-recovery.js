@@ -1,6 +1,6 @@
 import {createAssembly,connectAligned} from './model.js?v=stage2-differential-1'
 import {connectorEnvelope} from './snap.js?v=catch-51149-1'
-import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
+import {portsForPart} from '../mechanics/catalog.js?v=stage2-differential-1'
 const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const abort=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
@@ -21,7 +21,7 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  entries.sort((a,b)=>a.box.min.getComponent(sweep)-b.box.min.getComponent(sweep)||a.index-b.index)
  const added=[],delayed=[];let tested=0,comparisons=0,lastYield=performance.now()
  const flexCandidate=(male,female)=>male.flexible&&male.flexTipRanges&&['key','bearing'].includes(female.role)
- const flexibleParts=new Set(visible.filter(p=>portsFor(p.design).some(port=>port.flexible&&port.flexTipRanges)).map(p=>p.id))
+ const flexibleParts=new Set(visible.filter(p=>portsForPart(p).some(port=>port.flexible&&port.flexTipRanges)).map(p=>p.id))
  const accept=(shaft,male,socket,female)=>male.shift===undefined&&female.shift===undefined&&!keys.has(key({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
  const connectPair=(a,b,late)=>{
   for(const link of connectAligned(assembly,[a],[b],{accept:(shaft,male,socket,female)=>accept(shaft,male,socket,female)&&Boolean(flexCandidate(male,female))===late})){
@@ -53,5 +53,5 @@ export async function recoverVehicleConnections(parts,links,{belts=[],hidden=new
  if(finalKeys.size!==result.length||result.some(l=>!finalKeys.has(key(l)))||validated.belts.length!==belts.length)throw Error('recovery_validation_failed')
  const connectedIds=new Set(result.flatMap(l=>[l.shaft.part,l.socket.part]))
  const unconnected=visible.filter(p=>!connectedIds.has(p.id))
- return {links:result,added:added.length,tested,comparisons,unsupported:[...new Set(visible.filter(p=>!portsFor(p.design).some(port=>!port.legacy&&port.role!=='gear')).map(p=>p.design))],unconnected:unconnected.length,assembly:validated}
+ return {links:result,added:added.length,tested,comparisons,unsupported:[...new Set(visible.filter(p=>!portsForPart(p).some(port=>!port.legacy&&port.role!=='gear')).map(p=>p.design))],unconnected:unconnected.length,assembly:validated}
 }
