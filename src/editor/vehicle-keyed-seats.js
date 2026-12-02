@@ -8,7 +8,7 @@ const embeddedCarrier=part=>portsFor(part.design).some(p=>p.crown&&p.carrierAxis
 
 // Confirmed source-datum errors on these catalog families. Do not repair
 // arbitrary imported parts, unknown geometry or already connected bodies.
-const supported=new Set(['33299a','33299b','32198a','32198b'])
+const supported=new Set(['33299a','33299b','32198a','32198b','89679'])
 const capture=.6
 const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
 const cancel=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}
@@ -42,7 +42,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
     const delta=m.start.clone().sub(f.start),offset=delta.dot(f.axis)
     delta.addScaledVector(f.axis,-offset)
     const length=delta.length()
-    if(length<=.01||length>(carrier ? .1 : capture))continue
+    if(length<=.01||length>((carrier||part.design==='89679') ? .1 : capture))continue
     const end=offset+Math.sign(alignment)*portLength(male)
     if(Math.min(portLength(female),Math.max(offset,end))-Math.max(0,Math.min(offset,end))<=.01)continue
     const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
