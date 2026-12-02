@@ -42,6 +42,17 @@ for (const [assetPath, registry, revision] of [
   }
 }
 const technicSection = sections.find(section => section.id === 'technic')
+// Add only genuinely missing designs; existing official catalog entries win.
+for (const [design,group,en,ru] of [
+ ['4368','gears','Engine Crank Disk','Эксцентриковый кулачок двигателя'],
+ ['4369','gears','Engine Piston with Stud','Поршень двигателя со штифтом'],
+ ['7101','panels','Panel Curved 5 x 2 x 1','Изогнутая панель 5×2×1'],
+]) {
+ if(parts[design])continue
+ const part={design,group,en,ru,searchableTitle:en,color:group==='gears'?'#d6a652':'#c97456',assetPath:'technic-supplement',pack:'supra',commonPack:'supra',revision:'1',previewFile:design+'.svg',aliases:[]}
+ parts[design]=part
+ technicSection.parts.push(part)
+}
 for (const design of ['4254', '4255', '8845-spring']) {
   if (technicSection.parts.some(part => part.design === design)) continue
   const part = parts[design]
