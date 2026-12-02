@@ -12,8 +12,9 @@ const {compoundHingeCut}=await import('../src/mechanics/compound-hinge.js')
 const {subdivideFlexibleMesh}=await import('../src/editor/flexible-axle-mesh.js')
 const {evaluateInsertion}=await import('../src/mechanics/axial.js')
 const {portsFor}=await import('../src/mechanics/catalog.js')
-const {createAssembly,connectPlaced,hingeMotion,hingePoses,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
+const {createAssembly,connectPlaced,connectAligned,hingeMotion,hingePoses,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
 const {recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
+const {recoverVehicleConnections}=await import('../src/editor/vehicle-recovery.js')
 test('compound hood opens on both coaxial friction bearings, not on an off-axis or rigid joint',()=>{
  const ids=['base-a','base-b','base-c',...Array.from({length:22},(_,i)=>'hood-'+i),...Array.from({length:30},(_,i)=>'frame-'+i)]
  const fixed=(a,b)=>({a,b,motion:'fixed'})
@@ -53,6 +54,44 @@ test('89678 stud-side accepts a real underside plate pin only on the correct fac
  assert.equal(evaluateInsertion(male,female,{offset:0,direction:1,side:'start',roll:0},{seated:true}).ok,false)
  assert.equal(evaluateInsertion(male,{...female,studEnd:undefined},{offset:24,direction:-1,side:'end',roll:0},{seated:true}).ok,false)
 })
+test('plain plate clutch tubes expose real fixed stud seats at the half-grid, without changing original IDs',()=>{
+ const small=portsFor('3832'),large=portsFor('3958')
+ const tubes=ports=>ports.filter(p=>p.id.startsWith('plate-tube-'))
+ assert.equal(tubes(small).length,9)
+ assert.equal(tubes(large).length,25)
+ assert.ok(small.some(p=>p.id==='8845-support-21'))
+ assert.ok(large.some(p=>p.id==='shadow-a00ad7750c85'))
+ assert.equal(tubes(portsFor('78329')).length,0)
+ assert.equal(tubes(portsFor('34103')).length,0)
+ for(const p of [...tubes(small),...tubes(large)]){
+  assert.equal(p.role,'anti-stud');assert.deepEqual(p.axis,[0,-1,0])
+  assert.deepEqual(p.sections,[{shape:'R',radius:6,length:4}])
+ }
+ const male=portsFor('34103').find(p=>p.role==='stud'),female=tubes(small)[0]
+ const good=evaluateInsertion(male,female,{offset:0,direction:1,side:'start',roll:0},{seated:true})
+ assert.ok(good.ok,good.reason);assert.equal(good.motion.rotation,'fixed')
+ assert.equal(evaluateInsertion(male,female,{offset:4,direction:-1,side:'end',roll:0},{seated:true}).ok,false)
+})
+test('native recovery connects half-grid rectangular plate assemblies without moving parts or accepting displaced studs',async()=>{
+ const pose=(id,design,position)=>({id,design,position,rotation:[1,0,0,0]})
+ const front=[pose('plate','3832',[0,8,0]),pose('jumper','34103',[10,0,0])]
+ const rear=[pose('plate','3958',[0,8,0]),pose('strip-a','78329',[0,0,40]),pose('strip-b','78329',[0,0,-40])]
+ for(const [parts,count] of [[front,2],[rear,10]]){
+  const before=JSON.stringify(parts)
+  const result=await recoverVehicleConnections(parts,[],{yieldTask:async()=>{}})
+  assert.equal(result.added,count)
+  assert.ok(result.links.every(l=>l.socket.port.startsWith('plate-tube-')))
+  assert.equal(result.assembly.connections.length,count)
+  assert.equal(JSON.stringify(parts),before)
+  assert.equal((await recoverVehicleConnections(parts,result.links,{yieldTask:async()=>{}})).added,0)
+  const displaced=[parts[0],...parts.slice(1).map(p=>({...p,position:[p.position[0]+1,...p.position.slice(1)]}))]
+  assert.equal((await recoverVehicleConnections(displaced,[],{yieldTask:async()=>{}})).added,0)
+ }
+ const duplicate={...front[1],id:'duplicate'}
+ const assembly=createAssembly([...front,duplicate],[])
+ assert.equal(connectAligned(assembly,[front[1]],[front[0]]).length,2)
+ assert.equal(connectAligned(assembly,[duplicate],[front[0]]).length,0)
+})
 // The private 808-piece reference is not committed to the repository.
 test('complete Supra reference: saved connections, hood motion, open differential and both flexible axles',{skip:!process.env.BRICKLAB_SUPRA_REFERENCE},async()=>{
  globalThis.fetch=async url=>{
@@ -72,9 +111,17 @@ test('complete Supra reference: saved connections, hood motion, open differentia
  assert.equal(parts.length,808)
  const release=await registerStudioProfiles(validateStudioGeometry(doc.studioGeometry),{needed:new Set(parts.map(p=>p.design))})
  try{
-  const assembly=createAssembly(parts,doc.connections,{belts})
-  assert.equal(assembly.connections.length,doc.connections.length,'saved connection validation')
+  const baseline=createAssembly(parts,doc.connections,{belts})
+  assert.equal(baseline.connections.length,doc.connections.length,'saved connection validation')
+  assert.equal(baseline.belts.length,belts.length)
+  const original=JSON.stringify(parts)
+  const restored=await recoverVehicleConnections(parts,doc.connections,{belts,yieldTask:async()=>{}})
+  const assembly=restored.assembly
+  assert.equal(JSON.stringify(parts),original,'recovery must preserve source poses')
+  assert.equal(assembly.connections.length,restored.links.length)
+  assert.ok(assembly.connections.length>=doc.connections.length)
   assert.equal(assembly.belts.length,belts.length)
+  console.log('SUPRA RECOVERED LINKS:',restored.added)
   const flex=parts.filter(p=>p.design.startsWith('studio-flex-32199-'))
   assert.equal(flex.length,2)
   for(const p of flex)assert.equal(assembly.connections.filter(l=>l.shaft.part===p.id||l.socket.part===p.id).length,2,p.design)
