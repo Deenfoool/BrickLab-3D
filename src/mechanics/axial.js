@@ -48,6 +48,9 @@ export function connectionMode(male, female) {
     return mate && { rotation: 'locked', rimSeat: mate }
   }
   const family = `${male.role}:${female.role}`
+  // 89678's stud-side bore also accepts the 4 LDU underside plate pin.
+  // Share the existing bore occupancy; never allow insertion at the axle end.
+  if(family==='stud-pin:rod-bore'&&female.studEnd==='end'&&male.sections.length===1&&male.sections[0].shape==='R'&&male.sections[0].radius===4&&male.sections[0].length===4)return {rotation:'fixed',seat:true,studEnd:'end'}
   if(family==='axle:rod-bore'&&male.flexible&&male.flexTipRanges&&female.sections.every(s=>s.shape==='R'&&s.radius===4))return {rotation:'continuous',translation:true}
   if(family==='rod:key'&&male.satelliteSupport&&female.satelliteBore)return {rotation:'continuous',satelliteSupport:true}
   if (family === 'cam-follower:bearing' && male.follower && female.openings?.length===2 &&
@@ -244,6 +247,7 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
     return { ok: false, reason: 'closed-tip' }
   }
   if (mode.seat) {
+    if(mode.studEnd&&side!==mode.studEnd)return {ok:false,reason:'stud-seat-side'}
     const face = side === 'start' ? 0 : portLength(female)
     const tolerance = seated ? .01 : EPSILON
     if (direction !== (side === 'start' ? 1 : -1) || Math.abs(offset - face) > tolerance) {
