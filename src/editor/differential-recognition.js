@@ -9,7 +9,7 @@ const line=(part,port)=>worldPort(part,port)
 const axisProfile={start:[0,0,0],axis:[0,0,1]}
 // The LDraw 62821 has a longitudinal axle line and a single transverse
 // molded satellite support. Do not treat newer sealed carriers as this part.
-const carrierDesigns=new Set(['62821'])
+const carrierDesigns=new Set(['62821','62821b'])
 const bevelDesigns=new Set(['6589'])
 const internal=(part)=>{
  const port=portsFor(part.design).find(p=>p.role==='gear'&&p.bevelFace)
