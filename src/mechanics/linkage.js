@@ -321,7 +321,94 @@ function coupledLinkageDrive(selected,graph,loops,racks,gears,rotation){
  }
 }
 
+// A rack may be assembled from several locked pieces, while its two
+// steering knuckles are mounted to different pieces of the chassis.
+// Hold the connected stationary support component fixed during steering;
+// never require both kingpins to be on one rigid catalog part.
+function splitFrameRackDrive(selected,graph,racks,gears,rotation,rotateGear){
+ for(const rack of racks){
+  const mesh=rackMesh(rack,gears)
+  if(!mesh)continue
+  const coupler=graph.byPart.get(rack.part)
+  const selectedBody=graph.byPart.get(selected)
+  const spin=rotation?.ok&&rotation.spins?.get(mesh.gear.part)
+  const direct=selectedBody===coupler
+  if(!spin&&!direct)continue
+  const drive=spin?rotation:rotateGear?.(mesh.gear.part)
+  const pinion=drive?.ok&&drive.spins?.get(mesh.gear.part)
+  if(!pinion||drive.cardans?.size||drive.tracks?.length)continue
+  const gain=vector(pinion.axis).dot(vector(mesh.gear.axis))*mesh.direction*mesh.gear.radius
+  if(Math.abs(gain)<1e-6||(!spin&&(pinion.angleAt||!pinion.ratio)))continue
+  const rotary=new Set([...drive.spins.keys()].map(id=>graph.byPart.get(id)))
+  if(rotary.has(coupler))continue
+  const hinges=coupler.edges.filter(e=>e.joint.motion==='continuous'&&
+    Math.abs(e.axis.dot(rack.axis))<1e-4&&Math.abs(e.axis.dot(rack.normal))>.99999)
+  // Two independent wheel arms, not a rack with a single dangling joint.
+  if(hinges.length!==2)continue
+  const [b,c]=hinges,crank=b.other(coupler),rocker=c.other(coupler)
+  if(crank===rocker||rotary.has(crank)||rotary.has(rocker))continue
+  const moving=new Set([coupler,crank,rocker,...rotary])
+  const supports=(body,hinge)=>body.edges.filter(e=>e!==hinge&&
+    e.joint.motion==='continuous'&&!moving.has(e.other(body))&&
+    Math.abs(e.axis.dot(hinge.axis))>.99999&&
+    e.start.clone().sub(hinge.start).cross(hinge.axis).length()>1)
+  const candidates=[]
+  for(const a of supports(crank,b))for(const d of supports(rocker,c)){
+   if(Math.abs(a.axis.dot(d.axis))<.99999)continue
+   const left=a.other(crank),right=d.other(rocker)
+   if(left===right)continue // ordinary four-bar already handles this case
+   const stationary=new Set([left]),queue=[left]
+   for(const body of queue)for(const edge of body.edges){
+    const next=edge.other(body)
+    if(moving.has(next)||stationary.has(next)||!['continuous','ball'].includes(edge.joint.motion))continue
+    stationary.add(next);queue.push(next)
+   }
+   if(!stationary.has(right))continue
+   const gearBody=graph.byPart.get(mesh.gear.part)
+   // The driven gear train needs a bearing on the same stationary frame.
+   if(![...rotary].some(body=>body.edges.some(e=>e.joint.motion==='continuous'&&stationary.has(e.other(body)))))continue
+   if(!gearBody||stationary.has(gearBody))continue
+   const loop=planarLoop(left,crank,coupler,rocker,a,b,c,d)
+   if(!loop)continue
+   if(candidates.some(x=>x.a.start.clone().sub(a.start).cross(a.axis).length()<.02&&
+      x.d.start.clone().sub(d.start).cross(d.axis).length()<.02))continue
+   candidates.push({a,d,loop,stationary})
+  }
+  if(candidates.length!==1)continue
+  const {loop,stationary}=candidates[0],anchors=new Set([...stationary,...rotary])
+  const travel=t=>transformedPoint(rack.start,t.get(rack.part)).sub(rack.start).dot(rack.axis)
+  const rotationAngle=(angle,t)=>spin?angle:travel(t)/(gain*pinion.ratio)
+  const motion={kind:'linkage',rotation:drive,rotationAngle,unit:spin?undefined:'linear',
+   range:spin?[-180,180]:[-rack.length/2,rack.length/2],
+   solve(angle){
+    const target=spin?gain*(pinion.angleAt?pinion.angleAt(angle):pinion.ratio*angle):angle
+    const transforms=solveAt(loop,travel,target)
+    if(!transforms)return null
+    extendMoves(graph,transforms,anchors)
+    const t=transforms.get(rack.part)
+    const displaced={...rack,start:transformedPoint(rack.start,t),axis:rack.axis.clone().applyQuaternion(t.rotation),
+      normal:rack.normal.clone().applyQuaternion(t.rotation)}
+    // Contact must remain on the teeth, including the actual moving rack
+    // orientation and axial overlap with the pinion.
+    if(!rackMesh(displaced,[mesh.gear]))return null
+    const combined=new Map(transforms),input=rotationAngle(angle,transforms)
+    for(const [id,s] of drive.spins){
+     const expected=turnPose(vector(s.start),vector(s.axis),s.angleAt?s.angleAt(input):s.ratio*input)
+     const actual=combined.get(id)
+     if(actual&&(expected.translation.distanceTo(actual.translation)>.02||1-Math.abs(expected.rotation.dot(actual.rotation))>1e-6))return null
+     combined.set(id,expected)
+    }
+    return preservesJoints(graph,combined)?transforms:null
+   }
+  }
+  if(motion.solve(0)&&(motion.solve(spin?.ratio? .025:.25)||motion.solve(spin?.ratio?-.025:-.25)))return motion
+ }
+ return null
+}
+
 export function linkageDrive(selected, graph, racks, gears, rotation, rotateGear) {
+  const split=splitFrameRackDrive(selected,graph,racks,gears,rotation,rotateGear)
+  if(split)return split
   const body = graph.byPart.get(selected),loops=fourBars(graph)
   const coupled=coupledLinkageDrive(selected,graph,loops,racks,gears,rotation)
   if(coupled)return coupled

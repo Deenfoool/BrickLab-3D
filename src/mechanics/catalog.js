@@ -258,4 +258,7 @@ export function gearAt(part, design, center, axis) {
 // Local engagement datum and tooth span of the original Technic rack.
 export const gearRacks = {
   3743: { start: [0, 4, 0], axis: [1, 0, 0], normal: [0, -1, 0], length: 80, width: 20, pitch: 8 },
+  // 87761: central toothed section only; the mounting holes at ±60 are not teeth.
+  // Pitch plane confirmed by the installed 12T pinion (center Y=-20, radius 15).
+  87761: { start: [0, -5, 0], axis: [1, 0, 0], normal: [0, -1, 0], length: 64, width: 20, pitch: 8 },
 }
