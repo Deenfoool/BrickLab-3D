@@ -22,8 +22,8 @@ import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=studio-replay-1'
 import {validateStudioGeometry,studioModelText} from './studio-geometry.js?v=diagnostics-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=stage2-differential-1'
-import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
+import { createScene } from './scene.js?v=power-xray-1'
+import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=power-xray-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=stage2-differential-1'
 import {sharedDelta} from './shared-document.js'
@@ -1664,6 +1664,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     const available=mode==='kinematics'&&transmission?.ok===true
     lastMapUpdate=performance.now()
     const next=available&&mapUI.enabled?transmissionMap(transmission,selected,lastMotionPoses,state.parts.filter(p=>!hidden.has(p.id))):new Map()
+    if(available&&mapUI.enabled&&selectedPart()&&!hidden.has(selected))next.set(selected,'driver')
     for(const id of next.keys())if(hidden.has(id))next.delete(id)
     const changed=next.size!==mappedParts.size||[...next].some(([id,key])=>mappedParts.get(id)!==key)
     mappedParts=next
@@ -1673,7 +1674,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   function updateHighlights() {
     if(mode==='kinematics'&&collisionEnabled&&collisionContact?.ids?.length){scene.highlight(collisionContact.ids,0xff5555,true);return}
     if(mode==='kinematics'&&mapUI.enabled&&transmission?.ok){
-      scene.highlight(mappedParts.keys(),0xff6666,true,new Map([...mappedParts].map(([id,key])=>[id,transmissionCodes[key]])))
+      scene.highlight(mappedParts.keys(),0xff6666,true,new Map([...mappedParts].map(([id,key])=>[id,transmissionCodes[key]])),mapUI.style==='xray'?{categories:mappedParts,opacity:mapUI.opacity}:null)
     }else scene.highlight(activeJoint?.moving ?? additional, 0xffb01b, false)
   }
 
