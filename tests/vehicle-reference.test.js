@@ -516,3 +516,65 @@ test('thin beam restores two independent seats with a tiny axial correction, not
  const large=await alignImportedThinBeamSeats([a,b,first,far],links,{yieldTask:async()=>{}})
  assert.equal(large.repairs.length,0)
 })
+
+test('87761 and the actual Supra pinion have matching pitch, direction and distance',async()=>{
+ const {gearRacks}=await import('../src/mechanics/catalog.js')
+ const {gearPoses}=await import('../src/editor/model.js')
+ const {worldPort}=await import('../src/editor/placement.js')
+ const rackPart={id:'rack',design:'87761',position:[-370,74.00214999631004,-9.998629999879979],rotation:[-.7071067811857522,.000001060655398840785,-.707106781185752,.000001060655398605272]}
+ const profile=gearRacks[rackPart.design]
+ assert.ok(profile)
+ const rack={...profile,...worldPort(rackPart,profile),normal:new Vector3(...profile.normal).applyQuaternion(new Quaternion(...rackPart.rotation))}
+ const pinion={id:'pinion',design:'32270',position:new Vector3(0,-20,0).applyQuaternion(new Quaternion(...rackPart.rotation)).add(new Vector3(...rackPart.position)).toArray(),rotation:rackPart.rotation}
+ const [gear]=gearPoses([pinion]),delta=new Vector3(...gear.center).sub(rack.start)
+ assert.equal(gear.teeth,12)
+ assert.ok(Math.abs(delta.dot(rack.normal)-gear.radius)<.005)
+ assert.ok(Math.abs(new Vector3(...gear.axis).dot(rack.axis))<1e-5)
+ assert.ok(Math.abs(2*Math.PI*gear.radius/gear.teeth-profile.pitch)<.22)
+})
+test('rack steering closes both kingpins on separate connected chassis supports',async()=>{
+ const {gearRacks}=await import('../src/mechanics/catalog.js')
+ const {rotationalDrive}=await import('../src/mechanics/rotation.js')
+ // Steering geometry in rack-local coordinates: pivots 200 LDU apart,
+ // arms 40 LDU long. The right end uses a rigid rack extension.
+ const ids=['baseL','baseR','rack','extension','left','right','wheelL','wheelR','pinion']
+ const joint=(a,b,start,motion='continuous',axis=[0,1,0])=>({a,b,motion,shaftLine:{start,axis},socketLine:{start,axis}})
+ const joints=[
+  joint('baseL','baseR',[40,0,60]),
+  joint('rack','extension',[40,0,0],'locked'),
+  joint('baseL','left',[-60,0,40]),joint('left','rack',[-60,0,0]),
+  joint('extension','right',[140,0,0]),joint('right','baseR',[140,0,40]),
+  joint('left','wheelL',[-90,0,40],'continuous',[1,0,0]),
+  joint('right','wheelR',[170,0,40],'continuous',[1,0,0]),
+  joint('pinion','baseL',[0,-20,0],'continuous',[0,0,1]),
+ ]
+ const profile=gearRacks['87761']
+ const rack={...profile,part:'rack',start:new Vector3(...profile.start),axis:new Vector3(...profile.axis),normal:new Vector3(...profile.normal)}
+ const gear={part:'pinion',center:[0,-20,0],axis:[0,0,1],teeth:12,radius:15,width:20}
+ const drive=rotationalDrive('pinion',ids,joints,[gear],{start:gear.center,axis:gear.axis})
+ assert.ok(drive.ok)
+ const graph=jointBodies(ids,joints)
+ const motion=linkageDrive('pinion',graph,[rack],[gear],drive)
+ assert.ok(motion)
+ const point=(t,id,p)=>{const v=new Vector3(...p),x=t.get(id);return x?v.applyQuaternion(x.rotation).add(x.translation):v}
+ for(const angle of [-.4,-.15,0,.15,.4]){
+  const pose=motion.solve(angle)
+  assert.ok(pose,'angle '+angle)
+  assert.ok(!pose.has('baseL')&&!pose.has('baseR'))
+  for(const id of ['left','right','wheelL','wheelR','rack','extension'])assert.ok(pose.has(id),id)
+  assert.ok(Math.abs(pose.get('rack').translation.x+15*angle)<1e-4)
+  assert.ok(Math.abs(pose.get('left').rotation.y-pose.get('right').rotation.y)<1e-6)
+  for(const j of joints.filter(j=>j.a!=='pinion')){
+   assert.ok(point(pose,j.a,j.socketLine.start).distanceTo(point(pose,j.b,j.socketLine.start))<.02,j.a+' / '+j.b)
+  }
+ }
+ const reverse=linkageDrive('rack',graph,[rack],[gear],null,()=>drive)
+ assert.equal(reverse?.unit,'linear')
+ const pose=reverse.solve(3)
+ assert.ok(pose)
+ assert.ok(Math.abs(reverse.rotationAngle(3,pose)+.2)<1e-5)
+ const displaced={...gear,center:[0,-22,0]}
+ assert.equal(linkageDrive('pinion',graph,[rack],[displaced],drive),null)
+ const disconnected=jointBodies(ids,joints.filter(j=>!(j.a==='baseL'&&j.b==='baseR')))
+ assert.equal(linkageDrive('pinion',disconnected,[rack],[gear],drive),null)
+})
