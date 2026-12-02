@@ -3,6 +3,8 @@ import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {connectionMode,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
 import {worldPort} from './placement.js?v=catch-51149-1'
 import {createAssembly,connectPlaced} from './model.js?v=stage2-differential-1'
+import {recognizeDifferentials} from './differential-recognition.js'
+const embeddedCarrier=part=>portsFor(part.design).some(p=>p.crown&&p.carrierAxis)
 
 // Confirmed source-datum errors on these catalog families. Do not repair
 // arbitrary imported parts, unknown geometry or already connected bodies.
@@ -20,7 +22,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
  if(baselineKeys.size!==links.length||links.some(l=>!baselineKeys.has(key(l)))||baseline.belts.length!==belts.length)throw Error('invalid_baseline')
  const protectedIds=new Set([...hidden,...fixed,...links.flatMap(l=>[l.shaft.part,l.socket.part]),...belts.flatMap(b=>[b.a?.part,b.b?.part])])
  const shafts=parts.flatMap(part=>hidden.has(part.id)?[]:portsFor(part.design).filter(p=>!p.legacy&&p.gender==='M'&&p.role==='axle').map(port=>({part,port,world:worldPort(part,port)})))
- const targets=parts.filter(p=>supported.has(p.design)&&!protectedIds.has(p.id)&&!p.mirrored)
+ const targets=parts.filter(p=>(supported.has(p.design)||embeddedCarrier(p))&&!protectedIds.has(p.id)&&!p.mirrored)
  const updated=new Map(),repairs=[],skipped=[],added=[]
  const limit=128
  const proposals=[],contested=new Set()
@@ -30,8 +32,8 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
   await yieldTask()
   cancel(signal)
   progress({done:index,total:Math.min(targets.length,limit),repairs:repairs.length})
-  const candidates=[]
-  for(const female of portsFor(part.design).filter(p=>p.gender==='F'&&p.role==='key'&&!p.legacy)){
+  const candidates=[],carrier=embeddedCarrier(part)
+  for(const female of portsFor(part.design).filter(p=>p.gender==='F'&&!p.legacy&&(carrier?p.id.startsWith('differential-bearing-'):p.role==='key'))){
    const f=worldPort(part,female)
    for(const {part:shaftPart,port:male,world:m} of shafts){
     if(shaftPart.id===part.id||!connectionMode(male,female))continue
@@ -40,7 +42,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
     const delta=m.start.clone().sub(f.start),offset=delta.dot(f.axis)
     delta.addScaledVector(f.axis,-offset)
     const length=delta.length()
-    if(length<=.01||length>capture)continue
+    if(length<=.01||length>(carrier?.1:capture))continue
     const end=offset+Math.sign(alignment)*portLength(male)
     if(Math.min(portLength(female),Math.max(offset,end))-Math.max(0,Math.min(offset,end))<=.01)continue
     const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
@@ -50,6 +52,9 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
    }
   }
   if(!candidates.length){skipped.push({id:part.id,reason:'no_valid_keyed_seat'});continue}
+  if(carrier&&(candidates.length!==2||new Set(candidates.map(c=>c.shaftPart.id)).size!==2)){
+   skipped.push({id:part.id,reason:'missing_or_ambiguous_carrier_bearings'});continue
+  }
   // Distinct shafts at the same socket are ambiguous, even if they agree
   // on the translation. A second independent keyed socket is allowed.
   if(new Set(candidates.map(c=>c.link.socket.port)).size!==candidates.length||
@@ -101,6 +106,9 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
    }
   }
   if(proposed.length!==candidates.length){skipped.push({id:part.id,reason:failure??'inconsistent_keyed_seats',...(conflicts.length?{conflicts}:{})});continue}
+  if(embeddedCarrier(part)&&!recognizeDifferentials(next,scratch.connections).some(r=>r.carrier===part.id&&r.status==='recognized')){
+   skipped.push({id:part.id,reason:'unvalidated_carrier_geometry'});continue
+  }
   updated.set(part.id,pose);added.push(...proposed)
   repairs.push({id:part.id,design:part.design,delta:delta.toArray(),translationLdu:delta.length(),links:proposed.length})
  }
