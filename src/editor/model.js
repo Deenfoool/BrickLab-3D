@@ -242,6 +242,15 @@ export function gearPoses(parts) {
   })
 }
 
+export function rackPoses(parts) {
+  return parts.flatMap(part => {
+    const profile = gearRacks[part.design]
+    if (!profile) return []
+    return [{ ...profile, ...worldPort(part, profile), part: part.id,
+      normal: new Vector3().fromArray(profile.normal).applyQuaternion(new Quaternion().fromArray(part.rotation)) }]
+  })
+}
+
 const spinRoles = new Set([
   'axle', 'axle-pin', 'friction-axle-pin', 'duplo-axle', 'gear', 'rim-seat', 'tyre-seat', 'selector-spline',
   'torque-clutch-inner', 'torque-clutch-outer',
@@ -412,12 +421,7 @@ export function rotationMotion(selected, parts, assembly, linkage = linkedSelect
     const gear = gears.find(item => item.part === id)
     return rotationalDrive(id, byId.keys(), spinJoints, gears, { start: gear.center, axis: gear.axis }, couplings, assembly.belts)
   }
-  const racks = parts.flatMap(part => {
-    const profile = gearRacks[part.design]
-    if (!profile) return []
-    return [{ ...profile, ...worldPort(part, profile), part: part.id,
-      normal: new Vector3().fromArray(profile.normal).applyQuaternion(new Quaternion().fromArray(part.rotation)) }]
-  })
+  const racks = rackPoses(parts)
   // A geared steering shaft may drive an off-axis crank. Strict rotation
   // correctly rejects that alone. Only use the relaxed candidate via a
   // closed linkage solver; never fall back to unconstrained rotary poses.
