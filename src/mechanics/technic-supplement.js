@@ -15,7 +15,7 @@ export const camPistonPorts=()=>[
 // The embedded Studio panel's origin is 10 LDU below the LDraw origin.
 export function curvedPanelPorts(y=0){
  return [
-  ...[-20,0,20].map(z=>({id:'7101-pin-'+z,role:'bearing',gender:'F',openings:['end'],start:[0,y-8,z],axis:[0,1,0],sections:[round(6,16),round(8,2)]})),
+  ...[-20,0,20].map(z=>({id:'7101-pin-'+z,role:'bearing',gender:'F',openings:ends,start:[0,y-8,z],axis:[0,1,0],sections:[round(6,16),round(8,2)]})),
   ...[-50,32].map(z=>({id:'7101-key-'+z,role:'key',gender:'F',openings:ends,start:[0,y,z],axis:[0,0,1],reference:[0,1,0],sections:keyed(18)}))
  ]
 }
