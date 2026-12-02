@@ -1,3 +1,4 @@
+import {subdivideFlexibleMesh} from './flexible-axle-mesh.js'
 import {repairVerifiedSurface,surfaceSupplementDesigns} from './studio-surface.js'
 import {flexibleAxleShape,flexibleAxleFrames,flexibleAxleFrameAt} from '../mechanics/flexible-axles.js'
 import * as THREE from 'three'
@@ -277,7 +278,7 @@ export function previewFlexibleAxleMesh(group,part){
  const frames=flexibleAxleFrames(shape),items=[],bounds=new THREE.Box3(),cache=new Map()
  for(const mesh of group.children){
   if(!mesh.isMesh)continue
-  const source=mesh.geometry,geometry=source.clone(),pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
+  const source=mesh.geometry,geometry=subdivideFlexibleMesh(source,shape.profile),pos=geometry.getAttribute('position'),normal=geometry.getAttribute('normal')
   for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
    let frame=cache.get(x)
