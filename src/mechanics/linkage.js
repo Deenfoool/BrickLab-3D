@@ -234,7 +234,7 @@ function solveAt(loop, sampler, target) {
   return null
 }
 
-function rackMesh(rack, gears) {
+export function rackMesh(rack, gears) {
   for (const gear of gears) {
     const axis = vector(gear.axis)
     if (Math.abs(axis.dot(rack.axis)) > 1e-4 || Math.abs(axis.dot(rack.normal)) > 1e-4 ||

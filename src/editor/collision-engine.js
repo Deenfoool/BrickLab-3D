@@ -3,10 +3,11 @@
 // node bounds/triangles during a narrow-phase query.
 import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import {worldPort,retainedPlacement} from './placement.js?v=catch-51149-1'
-import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
-import {gearPoses} from './model.js?v=catch-51149-1'
+import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
+import {rackMesh} from '../mechanics/linkage.js?v=rack-contact-1'
+import {gearPoses,rackPoses} from './model.js?v=rack-contact-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
-import {actuatorOffset,actuatorPhase} from '../mechanics/actuators.js'
+import {actuatorOffset,actuatorPhase,commitActuatorPose} from '../mechanics/actuators.js'
 import {connectionMode,evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-2'
 
 const EPS=1e-7,contactMargin=.15,surfaceTolerance=.001
@@ -58,7 +59,7 @@ function sectionMatrix(p,section){
 function roughBounds(p,model){
   if(!model?.bounds)return null
   const box=model.bounds.clone().applyMatrix4(matrix(p))
-  if(p.previewActuatorRod||p.actuatorExtension){
+  if(p.previewActuatorRod||actuatorOffset(p)){
     box.union(model.bounds.clone().applyMatrix4(sectionMatrix(p,'rod')))
   }
   if(p.previewActuatorInput||p.actuatorInputPhase){
@@ -89,7 +90,7 @@ function crossing(a,b,ignored){
   if(Math.abs(na.dot(nb))>1-EPS)return null
   for(const [edges,face,n] of [[a,b,nb],[b,a,na]])for(let i=0;i<3;i++){
     const p=edgeCross(edges[i],edges[(i+1)%3],face,n)
-    if(p&&!ignored(p))return {point:p,normal:n}
+    if(p&&!ignored(p))return {point:p,normal:n,otherNormal:n===na?nb:na}
   }
   return null
 }
@@ -159,7 +160,7 @@ function intersectNodes(a,b,relative,toWorld,allow,budget){
         if(--budget.left<0)return {limited:true}
         if(!ta.box.intersectsBox(boxB(tb)))continue
         const hit=crossing(ta.vertices,transformed(tb),ignore)
-        if(hit)return {point:hit.point.applyMatrix4(toWorld),normal:hit.normal.transformDirection(toWorld)}
+        if(hit)return {point:hit.point.applyMatrix4(toWorld),normal:hit.normal.transformDirection(toWorld),otherNormal:hit.otherNormal.transformDirection(toWorld)}
       }
     }else if(!x.triangles&&(y.triangles||x.box.getSize(new Vector3()).lengthSq()>=y.box.getSize(new Vector3()).lengthSq())){
       pending.push([x.left,y],[x.right,y])
@@ -207,7 +208,7 @@ function regionForLink(link,a,b){
   if(!male||!female)return null
   // Only ignore the actual occupied connector region, not the two entire
   // parts. Thus a mounted lever can still strike the surrounding beam.
-  const socket=worldPort(b,female),shaft=worldPort(a,male)
+  const socket=worldPort(b.previewActuatorRod?commitActuatorPose(b):b,female),shaft=worldPort(a.previewActuatorRod?commitActuatorPose(a):a,male)
   const length=female.sections.reduce((n,s)=>n+s.length,0)
   const radius=Math.max(...female.sections.map(s=>s.radius),...male.sections.map(s=>s.radius))+contactMargin
   const anchor=link.fit?.motion?.rotation
@@ -257,8 +258,9 @@ function poseChanged(a,b){
   return !sameMatrix(matrix(a),matrix(b))||
     !near(a.previewActuatorRod??0,b.previewActuatorRod??0)||!near(a.previewActuatorInput??0,b.previewActuatorInput??0)
 }
-export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=new Set(),workBudget=160000}={}){
+export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=new Set(),modelFor=p=>models.get(p.design),workBudget=160000}={}){
   const visible=parts.filter(p=>!hidden.has(p.id)),original=new Map(visible.map(p=>[p.id,p]))
+  const geometry=new Map(visible.map(p=>[p.id,modelFor(p)]))
   const joined=new Map()
   for(const l of links){const k=key(l.shaft.part,l.socket.part);if(!joined.has(k))joined.set(k,[]);joined.get(k).push(l)}
   const gears=new Map(gearPoses(visible).map(g=>[g.part,g])),meshes=new Set()
@@ -266,7 +268,12 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
   for(let i=0;i<gearList.length;i++)for(let j=i+1;j<gearList.length;j++){
     const a=gearList[i],b=gearList[j];if(evaluateGearMesh(a,b).ok)meshes.add(key(a.part,b.part))
   }
-  const staticBoxes=new Map(visible.map(p=>[p.id,roughBounds(p,models.get(p.design))]))
+  const racks=new Map(rackPoses(visible).map(r=>[r.part,r]))
+  const rackPairs=new Set()
+  for(const rack of racks.values())for(const gear of gearList){
+    if(rackMesh(rack,[gear]))rackPairs.add(key(rack.part,gear.part))
+  }
+  const staticBoxes=new Map(visible.map(p=>[p.id,roughBounds(p,geometry.get(p.id))]))
   const missing=visible.filter(p=>!staticBoxes.get(p.id)).map(p=>p.id)
   function check(poses){
     const changes=new Map(poses.filter(p=>original.has(p.id)).map(p=>[p.id,p]))
@@ -275,7 +282,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
     if(missing.length)return {kind:'missing-geometry',ids:missing.slice(0,2)}
     for(const id of moving)if(fixed.has(id))return {kind:'locked',ids:[id]}
     const get=id=>changes.get(id)??original.get(id)
-    const entries=visible.map(p=>({p:get(p.id),box:moving.has(p.id)?roughBounds(get(p.id),models.get(p.design)):staticBoxes.get(p.id)}))
+    const entries=visible.map(p=>({p:get(p.id),box:moving.has(p.id)?roughBounds(get(p.id),geometry.get(p.id)):staticBoxes.get(p.id)}))
       .filter(e=>e.box).sort((a,b)=>a.box.min.x-b.box.min.x)
     const budget={left:workBudget},currentGears=new Map(gearPoses([...changes.values()]).map(g=>[g.part,g]))
     for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
@@ -285,16 +292,34 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
       if(--budget.left<0)return {kind:'budget',ids:[]}
       const pa=a.p,pb=b.p,ids=[pa.id,pb.id],pair=key(...ids)
       const oa=original.get(pa.id),ob=original.get(pb.id)
-      const sa=shapeFor(models.get(pa.design)),sb=shapeFor(models.get(pb.design))
+      const sa=shapeFor(geometry.get(pa.id)),sb=shapeFor(geometry.get(pb.id))
       if(!sa?.length||!sb?.length)return {kind:'missing-geometry',ids}
-      const regions=(joined.get(pair)??[]).map(l=>regionForLink(l,get(l.shaft.part),get(l.socket.part))).filter(Boolean)
+      const connections=joined.get(pair)??[]
+      // A seated actuator bracket is designed to clear the spinning input.
+      // Its catalog port denotes the mounting datum, not the bearing radius.
+      const actuatorMount=connections.find(l=>l.shaft.port==='actuator-housing-seat'&&l.socket.port==='actuator-bracket-seat')
+      const seated=actuatorMount && sameMatrix(matrix(pa).invert().multiply(matrix(pb)),matrix(oa).invert().multiply(matrix(ob)))
+      const regions=connections.map(l=>regionForLink(l,get(l.shaft.part),get(l.socket.part))).filter(Boolean)
       if(meshes.has(pair)){
         const ga=currentGears.get(pa.id)??gears.get(pa.id),gb=currentGears.get(pb.id)??gears.get(pb.id)
         if(ga&&gb&&evaluateGearMesh(ga,gb).ok)regions.push(p=>toothBand(ga,p)&&toothBand(gb,p))
       }
+      if(rackPairs.has(pair)){
+        const rackPart=racks.has(pa.id)?pa:pb
+        const gearId=rackPart===pa?pb.id:pa.id
+        const rack=moving.has(rackPart.id)?rackPoses([rackPart])[0]:racks.get(rackPart.id)
+        const gear=currentGears.get(gearId)??gears.get(gearId)
+        if(rackMesh(rack,[gear]))regions.push(point=>{
+          const offset=point.clone().sub(rack.start)
+          return Math.abs(offset.dot(rack.axis))<=rack.length/2+contactMargin &&
+            Math.abs(offset.dot(rack.normal))<=3.2*gear.radius/gear.teeth+contactMargin &&
+            Math.abs(offset.dot(vec(gear.axis)))<=rack.width/2+contactMargin && toothBand(gear,point)
+        })
+      }
       regions.push(...clutchRegions(pa,pb))
       const allow=p=>regions.some(fn=>fn(p))
       for(const x of sa)for(const y of sb){
+        if(seated && (actuatorMount.shaft.part===pa.id?x:y).section==='input')continue
         const ma=sectionMatrix(pa,x.section),mb=sectionMatrix(pb,y.section)
         const relative=ma.clone().invert().multiply(mb)
         const old=sectionMatrix(oa,x.section).invert().multiply(sectionMatrix(ob,y.section))
@@ -302,7 +327,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
         if(!overlaps(x.node.box.clone().applyMatrix4(ma),y.node.box.clone().applyMatrix4(mb)))continue
         const hit=intersectNodes(x.node,y.node,relative,ma,allow,budget)
         if(hit?.limited)return {kind:'budget',ids}
-        if(hit?.point)return {kind:'contact',ids,point:hit.point.toArray(),normal:hit.normal?.toArray()}
+        if(hit?.point)return {kind:'contact',ids,sections:[x.section,y.section],point:hit.point.toArray(),normal:hit.normal?.toArray(),otherNormal:hit.otherNormal?.toArray()}
       }
     }
     return null
@@ -314,7 +339,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
     for(const end of b){
       const start=byId.get(end.id)??original.get(end.id)
       if(!start)continue
-      const bounds=models.get(end.design)?.bounds
+      const bounds=geometry.get(end.id)?.bounds
       const radius=bounds?Math.max(bounds.min.length(),bounds.max.length(),bounds.getSize(new Vector3()).length()):0
       const d=vec(start.position).distanceTo(vec(end.position))+radius*quat(start.rotation).angleTo(quat(end.rotation))+
         Math.abs((end.previewActuatorRod??0)-(start.previewActuatorRod??0))+
@@ -327,14 +352,18 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
   function contactTravel(contact,a,b){
     if(!contact?.point||!contact.ids?.length)return null
     const before=new Map(a.map(p=>[p.id,p])),after=new Map(b.map(p=>[p.id,p]))
-    const shifts=contact.ids.map(id=>{
+    const shifts=contact.ids.map((id,index)=>{
       const start=before.get(id)??original.get(id),end=after.get(id)??original.get(id)
       if(!start||!end)return new Vector3()
-      const local=vec(contact.point).applyMatrix4(matrix(end).invert())
-      return vec(contact.point).sub(local.applyMatrix4(matrix(start)))
+      const section=contact.sections?.[index]
+      const local=vec(contact.point).applyMatrix4(sectionMatrix(end,section).invert())
+      return vec(contact.point).sub(local.applyMatrix4(sectionMatrix(start,section)))
     })
     const d=shifts[0].sub(shifts[1]??new Vector3())
-    return contact.normal?Math.abs(d.dot(vec(contact.normal))):d.length()
+    if (!contact.normal) return d.length()
+    // Crossing edges can report a tangent side face at a flat end stop.
+    return Math.max(Math.abs(d.dot(vec(contact.normal))),
+      contact.otherNormal ? Math.abs(d.dot(vec(contact.otherNormal))) : 0)
   }
   return {check,travel,missing,contactTravel}
 }
@@ -349,7 +378,7 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSampl
   let value=from,poses=start,samples=0,contact=null,step=maxStep
   const started=typeof performance!=='undefined'?performance.now():null
   const sample=x=>{
-    if(samples>=maxSamples||(samples>0&&started!==null&&performance.now()-started>timeBudgetMs))return {kind:'budget',ids:[]}
+    if(samples>=maxSamples||(samples>0&&started!==null&&performance.now()-started>timeBudgetMs))return {kind:'budget',ids:[],resumable:true}
     samples++
     const p=solve(x)
     return p?{poses:p}:{kind:'solver',ids:[]}
@@ -359,14 +388,16 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSampl
   if(!direction)return {value,poses,blocked:false,contact:null,samples}
   while(Math.abs(to-value)>1e-8){
     let next=value+direction*Math.min(step,Math.abs(to-value)),s=sample(next)
-    while(s.poses&&scene.travel(poses,s.poses)>maxTravel&&Math.abs(next-value)>1e-6){
-      next=(value+next)/2;s=sample(next)
+    let distance=s.poses?scene.travel(poses,s.poses):0
+    while(s.poses&&distance>maxTravel&&Math.abs(next-value)>1e-6){
+      next=value+(next-value)*Math.min(.5,.99*maxTravel/distance);s=sample(next)
+      distance=s.poses?scene.travel(poses,s.poses):0
     }
     if(!s.poses){contact=s;break}
-    if(scene.travel(poses,s.poses)>maxTravel){contact={kind:'budget',ids:[]};break}
+    if(distance>maxTravel){contact={kind:'budget',ids:[]};break}
     const hit=scene.check(s.poses)
     if(!hit){
-      const distance=scene.travel(poses,s.poses),delta=Math.abs(next-value)
+      const delta=Math.abs(next-value)
       step=Math.min(maxStep,delta*Math.max(1,Math.min(2,maxTravel/Math.max(distance,1e-8))))
       value=next;poses=s.poses;continue
     }
@@ -388,7 +419,7 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSampl
     }
     break
   }
-  return {value,poses,blocked:!!contact,contact,samples}
+  return {value,poses,blocked:!!contact,contact,samples,resumable:contact?.resumable===true}
 }
 
 // Virtual work estimate, not a material stress solver. Input torque is

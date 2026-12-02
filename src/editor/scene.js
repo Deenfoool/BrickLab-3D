@@ -597,7 +597,12 @@ export function createScene(host, models) {
   }
   setEnvironment(environment)
   resetView()
-  return {setEnvironment,get environment(){return environment},capturePublication, selectionCenter(ids) {
+  function collisionModel(part) {
+    const object = objects.get(part.id)
+    if (!object?.userData.flexBounds) return models.get(part.design)
+    return {bounds: object.userData.flexBounds, meshes: object.children.filter(child => child.isMesh).map(child => child.geometry)}
+  }
+  return {collisionModel,setEnvironment,get environment(){return environment},capturePublication, selectionCenter(ids) {
     const bounds = new THREE.Box3()
     for (const id of ids) if (objects.has(id)) bounds.expandByObject(objects.get(id), true)
     return bounds.getCenter(new THREE.Vector3()).toArray()
