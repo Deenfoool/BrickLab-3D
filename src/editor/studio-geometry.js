@@ -1,3 +1,5 @@
+import {verifiedStudioSurfaceDesign} from '../mechanics/studio-profiles.js'
+import {repairVerifiedSurface} from './studio-surface.js'
 // Local, closed LDraw geometry packs from Studio. No arbitrary external refs,
 // texture/data commands, global part-catalog overrides or unbounded expansion.
 const filename=/^(?:[a-z0-9_-]+\/)*[a-z0-9_-]+\.dat$/
@@ -61,13 +63,20 @@ export function validateStudioGeometry(pack){
  }
  return {parts,files,graph}
 }
-export function studioModelText(pack,id){
+export function studioModelText(pack,id){return buildStudioText(pack,id,false)}
+function buildStudioText(pack,id,repair){
  const part=pack.parts[id];if(!part)throw Error('unknown_studio_design')
  const pending=[part.file],seen=new Set(),sections=[]
  while(pending.length){
   const name=pending.pop();if(seen.has(name))continue;seen.add(name)
-  sections.push('0 FILE '+name+'\n0 !LDRAW_ORG '+(name===part.file?'Part':'Subpart')+'\n'+pack.files[name]+'\n')
+  sections.push('0 FILE '+name+'\n0 !LDRAW_ORG '+(name===part.file?'Part':'Subpart')+'\n'+ (repair?repairVerifiedSurface(pack.files[name]):pack.files[name])+'\n')
   pending.push(...pack.graph.get(name).refs)
  }
  return '0 FILE bricklab-studio-root.ldr\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 '+part.file+'\n'+sections.join('')
+}
+
+// Render-only view: leave the original validated pack and digest intact.
+export async function studioRenderAsset(pack,id){
+ const design=await verifiedStudioSurfaceDesign(pack,id)
+ return {text:buildStudioText(pack,id,Boolean(design)),design}
 }
