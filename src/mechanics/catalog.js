@@ -79,11 +79,15 @@ const suspensionPorts = Object.fromEntries(shockFamilies.flatMap(({ group, rod, 
 ]))
 
 export function hasConnectors(design) {
+  // LDraw 62821.dat is the BrickLink/Rebrickable 62821b design.
+  if (design === '62821b') return hasConnectors('62821')
   return Object.hasOwn(technic, design) || Object.hasOwn(turntables, design) ||
     Boolean(catalogFor(design) || support[design]?.ports?.length || suspensionPorts[design])
 }
 
 export function portsFor(design) {
+  // Keep the imported design ID; use the canonical geometry and stable port IDs.
+  if (design === '62821b') return portsFor('62821')
   if (Object.hasOwn(technic, design)) return technic[design]
   if (!imported.has(design)) {
     // BrickLab's 88738 body uses the same hole datums and pitch circle as 18938.
