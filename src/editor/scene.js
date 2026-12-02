@@ -6,7 +6,7 @@ import { createBeltScene } from './belt-scene.js?v=linear-actuator-2'
 import { createMotorCables } from './motor-cables.js?v=service-1'
 import { createPartOutlines } from './part-outlines.js?v=transmission-map-1'
 import { isRodPort } from '../mechanics/actuators.js'
-import { portsFor } from '../mechanics/catalog.js?v=linear-actuator-2'
+import { portsFor, portsForPart } from '../mechanics/catalog.js?v=linear-actuator-2'
 import { snapGrid } from './model.js?v=linear-actuator-2'
 import { readPreference } from '../menu/preferences.js?v=gallery-1'
 import {createWorkbench} from './workbench-environment.js?v=table-1'
@@ -164,7 +164,7 @@ export function createScene(host, models) {
       if (!active || renderer.getContext().isContextLost()) return
       const remoteMoving=animateRemote(Math.min(50,now-(remoteFrameTime||now-16)));remoteFrameTime=now
       if (presenting) {
-        const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
+        const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,flexPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
         const visibility=helpers.map(object=>object.visible)
         try { for(const object of helpers)object.visible=false;renderer.render(world,camera) }
         finally { helpers.forEach((object,index)=>object.visible=visibility[index]) }
@@ -236,7 +236,19 @@ export function createScene(host, models) {
   const connectorPoints=new THREE.Group();world.add(connectorPoints)
   const wireMaterial=new THREE.MeshBasicMaterial({color:0xb6c4d6,wireframe:true});
   const pointGeometry=new THREE.SphereGeometry(1.7,8,6),pointMale=new THREE.MeshBasicMaterial({color:0x55c4ff,depthTest:true}),pointFemale=new THREE.MeshBasicMaterial({color:0xffbe55,depthTest:true});let pointsVisible=false,wireframe=false
-  function refreshConnectorPoints(){for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();if(!pointsVisible)return;const groups=[[],[]];let count=0;outer:for(const o of objects.values()){if(!o.visible)continue;for(const p of portsFor(o.userData.design)){if(p.legacy||p.role==='gear'||!Array.isArray(p.start))continue;if(++count>1500)break outer;groups[p.gender==='M'?0:1].push(new THREE.Vector3(...p.start).add(new THREE.Vector3(0,0,isRodPort(o.userData.design,p)?o.userData.actuatorRodOffset??0:0)).applyMatrix4(o.matrixWorld))}}for(const [i,points] of groups.entries()){if(!points.length)continue;const mesh=new THREE.InstancedMesh(pointGeometry,i===0?pointMale:pointFemale,points.length);points.forEach((v,n)=>mesh.setMatrixAt(n,new THREE.Matrix4().makeTranslation(v.x,v.y,v.z)));mesh.instanceMatrix.needsUpdate=true;connectorPoints.add(mesh)}}
+  function refreshConnectorPoints(){for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();if(!pointsVisible)return;const groups=[[],[]];let count=0;outer:for(const o of objects.values()){if(!o.visible)continue;for(const p of portsForPart(renderedRecords.get(o.userData.id)??{design:o.userData.design})){if(p.legacy||p.role==='gear'||!Array.isArray(p.start))continue;if(++count>1500)break outer;groups[p.gender==='M'?0:1].push(new THREE.Vector3(...p.start).add(new THREE.Vector3(0,0,isRodPort(o.userData.design,p)?o.userData.actuatorRodOffset??0:0)).applyMatrix4(o.matrixWorld))}}for(const [i,points] of groups.entries()){if(!points.length)continue;const mesh=new THREE.InstancedMesh(pointGeometry,i===0?pointMale:pointFemale,points.length);points.forEach((v,n)=>mesh.setMatrixAt(n,new THREE.Matrix4().makeTranslation(v.x,v.y,v.z)));mesh.instanceMatrix.needsUpdate=true;connectorPoints.add(mesh)}}
+  const flexPoints=new THREE.Group(),flexPointMaterial=new THREE.MeshBasicMaterial({color:0x50e39d,depthTest:true})
+  world.add(flexPoints)
+  function setFlexPoints(points=[]){
+    for(const mesh of flexPoints.children)mesh.dispose?.()
+    flexPoints.clear()
+    if(points.length){
+      const visible=points.slice(0,2000),mesh=new THREE.InstancedMesh(pointGeometry,flexPointMaterial,visible.length)
+      visible.forEach((p,i)=>mesh.setMatrixAt(i,new THREE.Matrix4().makeTranslation(...p)))
+      mesh.instanceMatrix.needsUpdate=true;flexPoints.add(mesh)
+    }
+    invalidate()
+  }
   function setConnectorPoints(value){pointsVisible=!!value;refreshConnectorPoints();invalidate()}
   function setWireframe(value){wireframe=!!value;for(const o of objects.values())o.traverse(child=>{if(child.isMesh){if(wireframe){if(!child.userData.solidMaterial)child.userData.solidMaterial=child.material;child.material=wireMaterial}else if(child.userData.solidMaterial){child.material=child.userData.solidMaterial;delete child.userData.solidMaterial}}});invalidate()}
   const remoteMeshes=new Map()
@@ -475,7 +487,7 @@ export function createScene(host, models) {
       // Test the part's local bounds so rotated beams keep a tight selection volume.
       localClip.multiplyMatrices(view, object.matrixWorld)
       frustum.setFromProjectionMatrix(localClip, camera.coordinateSystem)
-      if (frustum.intersectsBox(models.get(object.userData.design).bounds)) ids.push(id)
+      if (frustum.intersectsBox(object.userData.flexBounds??models.get(object.userData.design).bounds)) ids.push(id)
     }
     return ids
   }
@@ -559,6 +571,7 @@ export function createScene(host, models) {
     if(!active)return
     active=false
     remotePreview([])
+    setFlexPoints([]);flexPointMaterial.dispose()
     for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();wireMaterial.dispose();pointGeometry.dispose();pointMale.dispose();pointFemale.dispose()
     canvas.removeEventListener('webglcontextrestored', invalidate)
     if (frame !== null) cancelAnimationFrame(frame)
@@ -612,5 +625,5 @@ export function createScene(host, models) {
     showGrid = grid; showAxes = axis
     floor.visible = !driveMap && showGrid && environment==='studio'; axes.visible = !driveMap && showAxes
     invalidate()
-  }, setWiresVisible(value) { motorCables.visible(value); invalidate() }, canvas, get camera(){return camera},get cameraMode(){return camera===orthographicCamera?'orthographic':'perspective'},setCameraMode,setConnectorPoints,setWireframe,gizmo, belts, snapProjector, project, focus, highlight, remotePreview, watchView(callback) { onViewChange = callback }, gizmoPose, previewParts, driveArrow, setDriveMap, driveTransform, clearDriveTransform, cancelGizmo, setTool, pointer, pixelDistance, setParts, setHidden, select, selectInRect, enableBoxSelect, setGhost, setGroupGhost, setMoving, resetView, dispose }
+  }, setWiresVisible(value) { motorCables.visible(value); invalidate() }, canvas, get camera(){return camera},get cameraMode(){return camera===orthographicCamera?'orthographic':'perspective'},setCameraMode,setConnectorPoints,setFlexPoints,setWireframe,gizmo, belts, snapProjector, project, focus, highlight, remotePreview, watchView(callback) { onViewChange = callback }, gizmoPose, previewParts, driveArrow, setDriveMap, driveTransform, clearDriveTransform, cancelGizmo, setTool, pointer, pixelDistance, setParts, setHidden, select, selectInRect, enableBoxSelect, setGhost, setGroupGhost, setMoving, resetView, dispose }
 }
