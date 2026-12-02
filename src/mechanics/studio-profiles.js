@@ -9,6 +9,14 @@ const PISTON_HASH = '28da70dfbb2b0ea5d226f28e0e3dc25e55fc6e5a41537237a482056bcf7
 const DIFFERENTIAL_HASH = '476fdeabb9a3335ed4f3a0b227ed00d588cfcd8b37255dac7ff9783be67e3720'
 const TIP_HASH = 'bf77dae17546af9464d5f9991f753c4fb9000be68cae40a3631d9fb921ec9107'
 const tipFile = 'softaxleendtip.dat'
+const surfaceHashes=Object.freeze({'4368':CAM_HASH,'4369':PISTON_HASH,'7101':PANEL_HASH})
+// Only exact, transitive geometry already checked for mechanics may use
+// restored winding metadata. A claimed Studio source ID is not sufficient.
+export async function verifiedStudioSurfaceDesign(pack,id){
+ const spec=pack.parts[id]
+ if(!spec||!Object.hasOwn(surfaceHashes,spec.sourceDesign))return null
+ return await studioGeometryDigest(pack,spec.file)===surfaceHashes[spec.sourceDesign]?spec.sourceDesign:null
+}
 const dot = (a,b) => a.reduce((sum,v,i) => sum+v*b[i],0)
 const norm = v => Math.hypot(...v)
 const unit = v => v.map(x=>x/norm(v))
