@@ -42,7 +42,7 @@ export async function alignImportedKeyedParts(parts,links,{belts=[],hidden=new S
     const delta=m.start.clone().sub(f.start),offset=delta.dot(f.axis)
     delta.addScaledVector(f.axis,-offset)
     const length=delta.length()
-    if(length<=.01||length>(carrier?.1:capture))continue
+    if(length<=.01||length>(carrier ? .1 : capture))continue
     const end=offset+Math.sign(alignment)*portLength(male)
     if(Math.min(portLength(female),Math.max(offset,end))-Math.max(0,Math.min(offset,end))<=.01)continue
     const pose={...part,position:new Vector3().fromArray(part.position).add(delta).toArray()}
