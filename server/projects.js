@@ -1,3 +1,4 @@
+import {flexibleAxleShape} from '../src/mechanics/flexible-axles.js'
 import {validActuatorExtension,validActuatorPhase} from '../src/mechanics/actuators.js'
 import { createHash } from 'node:crypto'
 import {createCollaborationHandler} from './collaboration.js'
@@ -13,6 +14,7 @@ export function validateDocument(doc) {
       doc.parts.length > 50000 || doc.connections.length > 150000)
     throw new ProjectError(400, 'invalid_document')
   for(const p of doc.parts)if(p&&((p.actuatorExtension!==undefined&&!validActuatorExtension(p.design,p.actuatorExtension))||(p.actuatorInputPhase!==undefined&&!validActuatorPhase(p.design,p.actuatorInputPhase))))throw new ProjectError(400,'invalid_document')
+  for(const p of doc.parts)if(p?.flexibleAxle!==undefined&&!flexibleAxleShape(p.design,p.flexibleAxle))throw new ProjectError(400,'invalid_document')
   const encoded=JSON.stringify(doc)
   if (Buffer.byteLength(encoded)>maxBody-1024) throw new ProjectError(413,'body_too_large')
   // PostgreSQL jsonb rejects NUL and unpaired surrogates, even in nested strings/keys.
