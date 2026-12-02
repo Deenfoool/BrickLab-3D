@@ -48,6 +48,7 @@ export function connectionMode(male, female) {
     return mate && { rotation: 'locked', rimSeat: mate }
   }
   const family = `${male.role}:${female.role}`
+  if(family==='axle:rod-bore'&&male.flexible&&male.flexTipRanges&&female.sections.every(s=>s.shape==='R'&&s.radius===4))return {rotation:'continuous',translation:true}
   if(family==='rod:key'&&male.satelliteSupport&&female.satelliteBore)return {rotation:'continuous',satelliteSupport:true}
   if (family === 'cam-follower:bearing' && male.follower && female.openings?.length===2 &&
       female.sections.length===3 && female.sections.every((s,i)=>s.shape==='R'&&s.radius===[8,6,8][i]&&s.length===[2,16,2][i])) {
