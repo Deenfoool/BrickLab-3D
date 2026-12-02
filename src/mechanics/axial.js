@@ -300,7 +300,8 @@ export function evaluateInsertion(male, female, { offset, direction = 1, side = 
       return n+cores.reduce((m,s)=>m+Math.max(0,overlap(interval,s.interval)),0)
     },0)
     if(engagement>=(mode.satelliteSupport?4:8)-EPSILON){
-      const shaft=fit.interval.map(p=>(p-offset)*direction).sort((a,b)=>a-b)
+      // Canonicalize signed zero without rounding any nonzero coordinate.
+      const shaft=fit.interval.map(p=>{const x=(p-offset)*direction;return x===0?0:x}).sort((a,b)=>a-b)
       return {ok:true,occupancy:{shaft,socket:fit.interval},motion:{rotation:mode.satelliteSupport?'continuous':'flexible',friction:false,detents:[],travel:[0,0]},placement:{offset,direction,side,roll,keyStep:null}}
     }
   }
