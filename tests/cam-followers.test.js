@@ -61,3 +61,38 @@ test('private Supra acceptance: recover guides and move six pistons through one 
   }
  }finally{release()}
 })
+
+test('private Supra differential: repair the embedded carrier datum only after both shafts seat',
+ {skip:!process.env.BRICKLAB_SUPRA_REFERENCE},async()=>{
+ const {validateStudioGeometry}=await import('../src/editor/studio-geometry.js')
+ const {registerStudioProfiles}=await import('../src/mechanics/studio-profiles.js')
+ const {differentialAxisFor,recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
+ const {createAssembly,connectAligned}=await import('../src/editor/model.js')
+ const {alignImportedKeyedParts}=await import('../src/editor/vehicle-keyed-seats.js')
+ const {worldPort}=await import('../src/editor/placement.js')
+ const {Vector3}=await import('three')
+ const doc=JSON.parse(await readFile(process.env.BRICKLAB_SUPRA_REFERENCE,'utf8'))
+ const release=await registerStudioProfiles(validateStudioGeometry(doc.studioGeometry))
+ try{
+  const carrier=doc.parts.find(p=>p.design==='studio-62821b')
+  const {start:origin,axis}=worldPort(carrier,differentialAxisFor(carrier.design))
+  const nearby=(part,r)=>new Vector3(...part.position).distanceTo(origin)<r
+  const gears=doc.parts.filter(p=>p.design==='6589'&&nearby(p,24))
+  const shafts=doc.parts.filter(p=>p.design==='4519'&&nearby(p,45)&&new Vector3(...p.position).sub(origin).cross(axis).length()<.1)
+  assert.equal(gears.length,3);assert.equal(shafts.length,2)
+  const parts=[carrier,...gears,...shafts],before=JSON.stringify(parts)
+  const assembly=createAssembly(parts,[])
+  const links=connectAligned(assembly,shafts,gears)
+  assert.equal(links.length,2)
+  assert.equal(recognizeDifferentials(parts,assembly.connections)[0].status,'incomplete')
+  const result=await alignImportedKeyedParts(parts,links,{yieldTask:async()=>{}})
+  assert.equal(result.repairs.length,1,JSON.stringify(result.skipped))
+  assert.ok(Math.abs(result.repairs[0].translationLdu-.05)<.001)
+  assert.equal(result.links.length,4)
+  const units=recognizeDifferentials(result.parts,createAssembly(result.parts,result.links).connections)
+  assert.equal(units[0].status,'recognized',JSON.stringify(units[0]))
+  assert.equal(JSON.stringify(parts),before)
+  const fixed=await alignImportedKeyedParts(parts,links,{fixed:new Set([carrier.id]),yieldTask:async()=>{}})
+  assert.equal(fixed.repairs.length,0)
+ }finally{release()}
+})
