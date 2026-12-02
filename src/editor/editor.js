@@ -869,7 +869,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   function showMotion(audible = false, wrappedAngle = 0) {
     const previous = lastPreview
     if (hinge?.ok) {
-      const requested=nearestDetent(hinge.detents,angle*Math.PI/180)*180/Math.PI
+      const requested=hinge.continuous?angle:nearestDetent(hinge.detents,angle*Math.PI/180)*180/Math.PI
       const limited=limitedHinge(previous,requested)
       angle=limited.value
       lastPreview=angle
@@ -1314,7 +1314,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (!gizmoPart) {
       const joints = jointTool ? rotationJoints(selected) : []
       const joint = joints.includes(chosenJoint) ? chosenJoint : joints.at(-1)
-      activeJoint = joint && hingeMotion(selected, state.parts, links, joint)
+      activeJoint = jointTool && hingeMotion(selected, state.parts, links, joint)
       if (!activeJoint?.ok) activeJoint = null
       scene.gizmo.setRotationSnap(jointTool ? null : steppedRotation ? rotationStep : null)
       if (!resize) updateHighlights()
@@ -1329,7 +1329,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       engagedBelts ? t.beltCount(engagedBelts) : '', engagedTracks ? t.trackCount(engagedTracks) : ''].filter(Boolean).join(' · ')
     el('links').hidden = addingBelt
     el('links').textContent = mode === 'kinematics'
-      ? hinge ? (hinge.ok ? t.detented : t.closedHinge)
+      ? hinge ? (hinge.ok ? hinge.continuous?tr('Соосные шарниры: '+hinge.supports,'Coaxial hinges: '+hinge.supports):t.detented : t.closedHinge)
         : transmission ? (transmission.ok ? (t.mechanisms[transmission.kind] ?? drives) : transmission.reason?.startsWith('actuator-')?tr('Актуатор: механизм заблокирован или контур не поддерживается.','Actuator: constrained or unsupported linkage.'):t.transmissionError)
           : t.driver
       : part ? (portsFor(part.design).length ? `${t.joints}: ${selectedLinks.length}` : t.geometryOnly) : ''
@@ -1349,8 +1349,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
     el('applyActuator').hidden=!transmission?.ok||!transmission.actuators?.length
     el('applyActuator').disabled=!!runningMotor||Math.abs(angle)<1e-8
     const range = el('angle')
-    range.min = hinge?.ok ? hinge.detents[0] * 180 / Math.PI : transmission?.range?.[0] ?? -1080
-    range.max = hinge?.ok ? hinge.detents.at(-1) * 180 / Math.PI : transmission?.range?.[1] ?? 1080
+    range.min = hinge?.ok ? hinge.continuous?-180:hinge.detents[0] * 180 / Math.PI : transmission?.range?.[0] ?? -1080
+    range.max = hinge?.ok ? hinge.continuous?180:hinge.detents.at(-1) * 180 / Math.PI : transmission?.range?.[1] ?? 1080
     range.step = hinge?.ok || transmission?.solve ? 'any' : '1'
     range.value = angle
     el('play').textContent = frame ? t.stop : t.play
@@ -2174,7 +2174,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   })
   on(el('applyHinge'), 'click', () => {
     if (!hinge?.ok) return
-    const target = nearestDetent(hinge.detents, angle * Math.PI / 180)
+    const target = hinge.continuous?angle*Math.PI/180:nearestDetent(hinge.detents, angle * Math.PI / 180)
     if (Math.abs(target - hinge.roll) < 1e-8) return
     if(collisionEnabled&&Math.abs(target*180/Math.PI-angle)>1e-5)return
     if(collisionEnabled){
