@@ -452,6 +452,23 @@ def handle(update, owner, call, kurilka=None):
             # cause the same Telegram update to be replayed.
             print("Kurilka interaction failed: "+type(exc).__name__,flush=True)
             return
+    # Deep links are attribution only, never login or operator authorization.
+    match = re.fullmatch(r"/start blw_([a-f0-9]{32})",command) if isinstance(command,str) else None
+    if match and os.environ.get("BRICKLAB_HUB_ENABLED")=="1" and chat.get("type")=="private" and type(sender.get("id")) is int and sender["id"]>0 and chat.get("id")==sender["id"]:
+        try:
+            import runpy
+            directory=pathlib.Path(os.environ.get("CREDENTIALS_DIRECTORY","/nonexistent"))
+            key=bytes.fromhex((directory/"hub.key").read_text().strip())
+            if len(key)==32:
+                bridge=runpy.run_path(str(pathlib.Path(__file__).with_name("bricklab-control-miniapp.py")))
+                bridge["hub_request"](key,sender["id"],"welcome-start",json.dumps({"token":match.group(1)}).encode())
+        except (OSError,ValueError,RuntimeError):
+            print("Telegram attribution unavailable",flush=True)
+        try:
+            call("sendMessage",{"chat_id":sender["id"],"text":"BrickLab Hub · Твоя мастерская в Telegram","reply_markup":{"inline_keyboard":[[{"text":"Открыть BrickLab Hub","web_app":{"url":ORIGIN+"/control/hub/"}}]]}})
+        except ApiError as exc:
+            if exc.code not in ("400","403"): raise
+        return
     if not authorized(msg, msg.get("from", {}), owner):
         chat=msg.get("chat",{})
         sender=msg.get("from",{})
