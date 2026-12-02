@@ -36,7 +36,7 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
   try{
    const d=await controlRequest('presence',{area:getArea()});readyCookie=true
    if(counter){counter.hidden=false;counter.textContent=d.online+' '+tr('онлайн','online')}
-   if(live){live.replaceChildren(...[['users',tr('Онлайн','Online'),d.online],['box',tr('В редакторе','In editor'),d.editor],['news',tr('По инструкции','Instructions'),d.sets]].map(([icon,label,value])=>{const x=controlEl('div','cc-live-metric');x.append(controlIcon(icon),controlEl('strong',null,String(value)),controlEl('span',null,label));return x}));live.hidden=false}
+   if(live&&getArea()==='home'){live.replaceChildren(...[['users',tr('Онлайн','Online'),d.online],['box',tr('В редакторе','In editor'),d.editor],['news',tr('По инструкции','Instructions'),d.sets],['zap',tr('Кинематика','Kinematics'),d.kinematics]].map(([icon,label,value])=>{const x=controlEl('div','cc-live-metric');x.append(controlIcon(icon),controlEl('strong',null,String(value)),controlEl('span',null,label));return x}));live.hidden=false}else if(live)live.hidden=true
    await refresh()
   }catch{if(counter)counter.hidden=true;if(live)live.hidden=true}
  }
@@ -92,5 +92,5 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
  let beating=false;const tick=async()=>{if(beating)return;beating=true;try{await beat()}finally{beating=false}}
  setInterval(tick,30000);setInterval(()=>{if(panel)void refresh()},5000)
  window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);window.addEventListener('hashchange',tick)
- return {start:tick,open,notice,reset(){updateOwner();void tick()}}
+ return {start:tick,open,notice,reset(){const changed=owner!==accountKey();updateOwner();if(changed)void tick()}}
 }

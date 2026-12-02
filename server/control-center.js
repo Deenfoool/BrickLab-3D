@@ -66,7 +66,7 @@ export function createControlCenterHandler({store,origin,presence=createPresence
      result=await store.controlAnnouncement(uid,a,d)
     }else if(['admin_list','admin_stats','admin_status','admin_articles','admin_article','admin_message','admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(a)){
      if(a==='admin_status'&&typeof d.accepting!=='boolean'||a==='admin_article'&&(!text(d.question,160)||!text(d.answer,2000)||typeof d.keywords!=='string'||d.keywords.length>250||!['ru','en'].includes(d.language)||d.id&&!uuid.test(d.id))||a==='admin_message'&&(!uuid.test(d.userId||'')||!text(d.body,2000))||['admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(a)&&!uuid.test(d.id||'')||a==='admin_reply'&&!text(d.body,2000)){reply(res,400,{error:'invalid_input'});return true}
-     result=await store.supportControl(uid,guestHash,a,d)
+     const {requestId,...safe}=d;result=await store.supportControl(uid,guestHash,a,safe)
     }else{reply(res,400,{error:'invalid_action'});return true}
    }
    reply(res,result?200:409,result??{error:'not_available'},setCookie);return true

@@ -58,7 +58,7 @@ export function createTelegramHubHandler({store,origin,keyFile='',ownerId='',log
     if(id!==ownerId){reply(res,403,{error:'admin_required'});return true}
     const input=JSON.parse(raw.toString('utf8')),uid=await store.telegramIdentity(id)
     if(!uid||!await store.telegramAdmin(uid)){reply(res,403,{error:'admin_required'});return true}
-    if(!['admin_list','admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(input?.action)||input.action!=='admin_list'&&!/^[a-f0-9-]{36}$/.test(input.id||'')||input.action==='admin_reply'&&(typeof input.body!=='string'||!input.body.trim()||input.body.length>2000)){reply(res,400,{error:'invalid_input'});return true}
+    if(!['admin_list','admin_thread','admin_reply','admin_resolve','admin_reopen'].includes(input?.action)||input.action!=='admin_list'&&!/^[a-f0-9-]{36}$/.test(input.id||'')||input.action==='admin_reply'&&(typeof input.body!=='string'||!input.body.trim()||input.body.length>2000||!/^[0-9]{1,18}$/.test(input.requestId||''))){reply(res,400,{error:'invalid_input'});return true}
     const data=await store.supportControl(uid,'',input.action,input);reply(res,data?200:409,data??{error:'not_available'});return true
    }
    if(path==='/api/telegram/welcome-group-join'){

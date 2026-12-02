@@ -14,7 +14,7 @@ export function renderControlAdmin({lang,signal,fetcher,mode}){
   try{
    if(mode==='presence'){
     const d=await call({action:'presence'});if(signal.aborted||version!==serial)return
-    const grid=el('div','admin-metrics');for(const [label,value,icon] of [[t('Сейчас онлайн','Online now'),d.online,'users'],[t('Авторизованные','Signed in'),d.registered,'user'],[t('Гости','Guests'),d.guests,'eye'],[t('В редакторе','Editor'),d.editor,'box'],[t('По инструкции','Instructions'),d.sets,'news']])grid.append(metric(label,value,icon))
+    const grid=el('div','admin-metrics');for(const [label,value,icon] of [[t('Сейчас онлайн','Online now'),d.online,'users'],[t('Авторизованные','Signed in'),d.registered,'user'],[t('Гости','Guests'),d.guests,'eye'],[t('В редакторе','Editor'),d.editor,'box'],[t('По инструкции','Instructions'),d.sets,'news'],[t('Кинематика','Kinematics'),d.kinematics,'zap']])grid.append(metric(label,value,icon))
     const graph=el('div','account-card'),bars=el('div','cc-history');graph.append(el('strong',null,t('Пиковый онлайн за 24 часа (с запуска сервера)','Peak online over 24h (since server start)')))
     const max=Math.max(1,...d.history.map(x=>x.online));for(const p of d.history){const b=el('span');b.style.height=(100*p.online/max)+'%';b.title=new Date(p.at).toLocaleTimeString(lang)+' · '+p.online;bars.append(b)}
     graph.append(bars,el('small','account-muted',t('5-минутные интервалы; после перезапуска история начинается заново.','5-minute buckets; history resets on restart.')));content.replaceChildren(grid,graph);return

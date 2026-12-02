@@ -22,9 +22,11 @@ CREATE TABLE bricklab.support_messages (
  case_id uuid NOT NULL REFERENCES bricklab.support_cases(id) ON DELETE CASCADE,
  sender text NOT NULL CHECK(sender IN ('visitor','operator','bot')),
  body text NOT NULL CHECK(length(btrim(body)) BETWEEN 1 AND 2000),
+ client_key text CHECK(client_key ~ '^[0-9]{1,18}$'),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX support_messages_case ON bricklab.support_messages(case_id,id);
+CREATE UNIQUE INDEX support_message_idempotency ON bricklab.support_messages(case_id,client_key) WHERE client_key IS NOT NULL;
 CREATE TABLE bricklab.support_articles (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  question text NOT NULL CHECK(length(btrim(question)) BETWEEN 1 AND 160),
@@ -100,6 +102,7 @@ BEGIN
    CASE WHEN adm AND p_action='admin_list' THEN coalesce(u.display_name,'Guest') END AS name,
    CASE WHEN adm AND p_action='admin_list' THEN s.user_id END AS "userId",
    (SELECT left(m.body,160) FROM bricklab.support_messages m WHERE m.case_id=s.id ORDER BY m.id DESC LIMIT 1) AS preview,
+   CASE WHEN p_action='admin_list' THEN (SELECT m.id::text FROM bricklab.support_messages m WHERE m.case_id=s.id AND m.sender='visitor' ORDER BY m.id DESC LIMIT 1) END AS "visitorMessageId",
    EXISTS(SELECT 1 FROM bricklab.support_messages m WHERE m.case_id=s.id AND m.sender<>'visitor' AND m.created_at>coalesce(s.visitor_read_at,'-infinity')) AS unread
    FROM bricklab.support_cases s LEFT JOIN bricklab.users u ON u.id=s.user_id
    WHERE (p_action='admin_list' AND adm) OR (p_action='list' AND ((uid IS NOT NULL AND s.user_id=uid) OR (uid IS NULL AND s.guest_hash=p_guest)))
@@ -117,7 +120,7 @@ BEGIN
  IF p_action='admin_article' THEN
   IF p_data->>'id' IS NULL THEN
    IF (SELECT count(*) FROM bricklab.support_articles)>=200 THEN RETURN NULL; END IF;
-   INSERT INTO bricklab.support_articles(question,answer,keywords,language) VALUES(p_data->>'question',p_data->>'answer',coalesce(p_data->>'keywords',''),p_data->>'language');
+   INSERT INTO bricklab.support_articles(question,answer,keywords,language,enabled) VALUES(p_data->>'question',p_data->>'answer',coalesce(p_data->>'keywords',''),p_data->>'language',coalesce((p_data->>'enabled')::boolean,true));
   ELSE
    UPDATE bricklab.support_articles SET question=p_data->>'question',answer=p_data->>'answer',keywords=coalesce(p_data->>'keywords',''),language=p_data->>'language',enabled=coalesce((p_data->>'enabled')::boolean,true) WHERE id=(p_data->>'id')::uuid;
    IF NOT FOUND THEN RETURN NULL; END IF;
@@ -165,7 +168,9 @@ BEGIN
   txt:=btrim(p_data->>'body');
   IF txt IS NULL OR length(txt) NOT BETWEEN 1 AND 2000 OR c.status='resolved' THEN RETURN NULL; END IF;
   IF (SELECT count(*) FROM bricklab.support_messages WHERE case_id=cid AND created_at>now()-interval '1 minute')>=12 OR (SELECT count(*) FROM bricklab.support_messages WHERE case_id=cid)>=1000 THEN RETURN NULL; END IF;
-  INSERT INTO bricklab.support_messages(case_id,sender,body) VALUES(cid,CASE WHEN p_action='admin_reply' THEN 'operator' ELSE 'visitor' END,txt);
+  INSERT INTO bricklab.support_messages(case_id,sender,body,client_key) VALUES(cid,CASE WHEN p_action='admin_reply' THEN 'operator' ELSE 'visitor' END,txt,CASE WHEN p_action='admin_reply' THEN p_data->>'requestId' END)
+  ON CONFLICT(case_id,client_key) WHERE client_key IS NOT NULL DO NOTHING;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok',true); END IF;
   UPDATE bricklab.support_cases SET status=CASE WHEN p_action='admin_reply' THEN 'working' ELSE status END,updated_at=now(),first_reply_at=CASE WHEN p_action='admin_reply' THEN coalesce(first_reply_at,now()) ELSE first_reply_at END WHERE id=cid;
  END IF;
  RETURN jsonb_build_object('ok',true);

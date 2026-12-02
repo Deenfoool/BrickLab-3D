@@ -964,7 +964,7 @@ void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 let telegramReady=false
 const telegramWelcome=mountTelegramWelcome({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,isReady:()=>telegramReady&&startupRoot.hidden&&!shell.hidden&&!shell.inert&&currentPage()!=='project'})
-const controlCenter=mountControlCenter({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?'editor':p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
+const controlCenter=mountControlCenter({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
 function readyTelegram(){telegramReady=true;telegramWelcome.check();void controlCenter.start()}
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
  if(currentPage()!=='home'||!['','#home','#'].includes(location.hash)){readyTelegram();return}
