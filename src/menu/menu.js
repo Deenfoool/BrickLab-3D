@@ -18,7 +18,7 @@ import { readPreference, writePreference, resetPreferences } from './preferences
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=season-welcome-1'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
-import {mountTelegramWelcome} from './telegram-welcome.js?v=2'
+import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
 import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 

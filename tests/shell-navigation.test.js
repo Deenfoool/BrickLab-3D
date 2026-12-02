@@ -16,3 +16,11 @@ test('brand menu consolidates legal documents and the season is pinned in the na
  assert.doesNotMatch(read('src/menu/home-hub.js'),/tips\.tips/)
  assert.match(html,/href="#store"/)
 })
+
+test('Telegram shortcut is in the brand disclosure, not the primary navigation grid',()=>{
+ const html=read('index.html'),brand=html.match(/<details class="shell-disclosure brand-disclosure"[\s\S]*?<\/details>/)[0],nav=html.match(/<nav class="navigation"[\s\S]*?<\/nav>/)[0]
+ assert.match(brand,/<button type="button" data-telegram-community>/)
+ assert.doesNotMatch(nav,/data-telegram-community|tg-permanent-nav/)
+ assert.equal((html.match(/data-telegram-community/g)||[]).length,1)
+ assert.doesNotMatch(read('src/menu/telegram-welcome.css'),/\.tg-permanent-nav/)
+})

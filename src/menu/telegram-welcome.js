@@ -97,6 +97,13 @@ export function mountTelegramWelcome({getAccount,getLanguage,isReady,doc=documen
  win.addEventListener('focus',check)
  win.addEventListener('hashchange',()=>queueMicrotask(check))
  const nav=doc.querySelector('[data-telegram-community]')
- if(nav)nav.addEventListener('click',()=>{if(doc.querySelector('dialog[open]'))return;const dialog=buildDialog(doc,getLanguage());doc.body.append(dialog);dialog.showModal()})
+ if(nav)nav.addEventListener('click',()=>{
+  if(doc.querySelector('dialog[open]'))return
+  const disclosure=nav.closest('details'),restore=disclosure?.querySelector('summary')??nav
+  if(disclosure)disclosure.open=false
+  const dialog=buildDialog(doc,getLanguage());doc.body.append(dialog)
+  dialog.addEventListener('close',()=>restore.focus(),{once:true})
+  try{dialog.showModal()}catch{dialog.remove();restore.focus()}
+ })
  return {check}
 }
