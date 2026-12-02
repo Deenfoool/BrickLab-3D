@@ -1,4 +1,5 @@
-import themes from '../../catalog/sets/themes.json' with { type: 'json' }
+import {loadCatalogJson} from '../catalog/load-json.js?v=1'
+
 import { mountSetFilters } from './filter-panel.js?v=technic-only-1'
 import { instructionSets, matchesInstructionTheme } from './instruction-theme.js'
 import { filterSetItems } from './filters.js'
@@ -16,6 +17,10 @@ import {
 import {mountSandboxPack} from './sandbox-pack.js'
 import {instructionEvent} from './instruction-events.js'
 import { mountInstructionOffer } from './instruction-offer.js?v=welcome-1'
+const [themes] = await Promise.all([
+  loadCatalogJson(new URL("../../catalog/sets/themes.json", import.meta.url)),
+])
+
 const storageKey = 'bricklab.sets.v1'
 export const setStrings = (language) =>
   language === 'ru'

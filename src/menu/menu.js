@@ -722,7 +722,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   }) : null
   let phase = 'loadEditorError'
   try {
-    const { mountEditor } = await import('../editor/editor.js?v=kinematic-contacts-2')
+    const { mountEditor } = await import('../editor/editor.js?v=browser-compat-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
@@ -775,7 +775,9 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
       closeEditor()
       openEditor(project)
     })
-    panel.append(message, retry, back)
+    const report = button(null, language === 'ru' ? 'Отправить отчёт об ошибке' : 'Report loading error')
+    report.addEventListener('click', () => bugReport.open())
+    panel.append(message, retry, report, back)
     editorRoot.replaceChildren(panel)
     await transition?.finish(true)
     controller.abort()

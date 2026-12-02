@@ -1,4 +1,9 @@
-import sequences from '../../catalog/sets/instruction-sequences.json?v=browser-recognition' with { type: 'json' }
+import {loadCatalogJson} from '../catalog/load-json.js?v=1'
+const [sequences] = await Promise.all([
+  loadCatalogJson(new URL("../../catalog/sets/instruction-sequences.json?v=browser-recognition", import.meta.url)),
+])
+
+
 import { knownBooks, normalizeBooks, safeBook } from './data.js?v=ducati-instructions-1'
 
 const brickDbUrl = 'https://bricks.party/brickdb.json'

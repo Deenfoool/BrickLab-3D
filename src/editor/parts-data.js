@@ -1,8 +1,14 @@
+import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import {flexibleAxleProfiles} from '../mechanics/flexible-axles.js'
-import library from '../../catalog/parts-library.json?v=system-complete' with { type: 'json' }
+
 import { sectionsFor } from './library-data.js?v=system-tiles'
-import buggyParts from '../../catalog/dune-buggy-parts.json?v=8845' with { type: 'json' }
-import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'json' }
+
+
+const [library, buggyParts, engineParts] = await Promise.all([
+  loadCatalogJson(new URL("../../catalog/parts-library.json?v=system-complete", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/dune-buggy-parts.json?v=8845", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/inline-engine-parts.json", import.meta.url)),
+])
 
 export const curated = {
   32316: { ru: 'Балка 5L', en: 'Beam 5L', color: '#8094ac' },
@@ -30,7 +36,7 @@ export const curated = {
 }
 export const partOrder = ['3700', '3705', '3706', '3707', '3737', '3673', '2780', '3713', '6538', '10928', '3648', '41679', '41680', '30374', '32316', '32278', '43093', '6558', '11214']
 export const sections = sectionsFor(library, curated, partOrder)
-export const parts = Object.assign(Object.create(null), ...sections.toReversed().map(section =>
+export const parts = Object.assign(Object.create(null), ...sections.slice().reverse().map(section =>
   Object.fromEntries(section.parts.map(part => [part.design, part]))))
 // Supplementary designs needed to edit the complete downloadable examples.
 for (const [assetPath, registry, revision] of [

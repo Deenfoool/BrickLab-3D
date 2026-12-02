@@ -1,18 +1,29 @@
+import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import {flexibleAxleProfiles,flexibleAxleEndPorts} from './flexible-axles.js'
-import technic from '../../catalog/technic.json?v=connector-coverage' with { type: 'json' }
-import profiles from '../../catalog/snap-profiles.json?v=technic-seats' with { type: 'json' }
-import designs from '../../catalog/snap-parts.json?v=half-pin-seats' with { type: 'json' }
-import plates from '../../catalog/system-plate-connectors.json' with { type: 'json' }
-import slopes from '../../catalog/system-slope-connectors.json' with { type: 'json' }
-import remainingSystem from '../../catalog/system-remaining-connectors.json' with { type: 'json' }
-import tiles from '../../catalog/system-tile-connectors.json' with { type: 'json' }
 
-import buggyParts from '../../catalog/dune-buggy-parts.json?v=rotation' with { type: 'json' }
-import engineParts from '../../catalog/inline-engine-parts.json' with { type: 'json' }
+
+
+
+
+
+
+
 
 import { linearActuators, actuatorMounts } from './actuators.js'
 import { studioPorts } from './studio-profiles.js'
 import { supplementalPorts,nativeBeamAxle } from './technic-supplement.js'
+
+const [technic, profiles, designs, plates, slopes, remainingSystem, tiles, buggyParts, engineParts] = await Promise.all([
+  loadCatalogJson(new URL("../../catalog/technic.json?v=connector-coverage", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/snap-profiles.json?v=technic-seats", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/snap-parts.json?v=half-pin-seats", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/system-plate-connectors.json", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/system-slope-connectors.json", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/system-remaining-connectors.json", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/system-tile-connectors.json", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/dune-buggy-parts.json?v=rotation", import.meta.url)),
+  loadCatalogJson(new URL("../../catalog/inline-engine-parts.json", import.meta.url)),
+])
 
 export { technic }
 
