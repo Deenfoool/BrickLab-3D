@@ -1,3 +1,4 @@
+import {compoundHingeCut} from '../mechanics/compound-hinge.js'
 import {flexibleAxleShape,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
 import { sprockets, trackDrives, trackLine, trackPoses } from '../mechanics/treads.js?v=track-builder'
 import { Quaternion, Vector3 } from 'three'
@@ -489,10 +490,25 @@ export function rotationPoses(parts, motion, angle, axis, split=0) {
   return motion.actuators ? actuatorPreview(parts, motion, poses, angle) : poses
 }
 
+function compoundHingeMotion(selected,parts,links,chosen){
+ const byId=new Map(parts.map(p=>[p.id,p]))
+ const edges=links.flatMap(link=>{
+  const {shaft,socket,fit}=link,a=byId.get(shaft.part),b=byId.get(socket.part)
+  if(!a||!b)return []
+  const male=portsForPart(a).find(p=>p.id===shaft.port)
+  const port=portsForPart(b).find(p=>p.id===socket.port)
+  if(!port||!male)return []
+  const motion=male.flexible?'flexible':fit.motion.rotation
+  const w=worldPort(b,port)
+  return [{a:a.id,b:b.id,motion,friction:Boolean(fit.motion.friction),start:w.start.toArray(),axis:w.axis.toArray(),link}]
+ })
+ const result=compoundHingeCut(selected,byId.keys(),edges,{chosen,auto:!chosen})
+ return result?{ok:true,continuous:true,moving:result.moving,axis:new Vector3(...result.axis),start:new Vector3(...result.start),sign:1,roll:0,detents:[],supports:result.boundary.length}:null
+}
 export function hingeMotion(selected, parts, links, chosen) {
   const joint = chosen ?? links.find(({ shaft, socket, fit }) =>
     fit.motion.detents.length && (shaft.part === selected || socket.part === selected))
-  if (!joint) return undefined
+  if (!joint) return compoundHingeMotion(selected,parts,links,chosen)??undefined
   const movingShaft = joint.shaft.part === selected
   const other = movingShaft ? joint.socket.part : joint.shaft.part
   const neighbors = new Map()
@@ -512,7 +528,7 @@ export function hingeMotion(selected, parts, links, chosen) {
       pending.push(id)
     }
   }
-  if (moving.has(other)) return { ok: false }
+  if (moving.has(other)) return compoundHingeMotion(selected,parts,links,joint)??{ ok: false }
   const socket = parts.find(part => part.id === joint.socket.part)
   const port = portsForPart(socket).find(port => port.id === joint.socket.port)
   const { start, axis } = worldPort(socket, port)
