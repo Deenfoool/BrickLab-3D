@@ -13,7 +13,7 @@ export function flexibleAxleSeats(profile,index,parts,assembly){
  const existing=new Map()
  for(const link of assembly.connections){
   const port=assembly.port(link.socket.part,link.socket.port)
-  const key=JSON.stringify([link.socket.part,port?.slot??link.socket.port])
+  const key=JSON.stringify([link.socket.part,port?.slot?['slot',port.slot]:['port',link.socket.port]])
   if(!existing.has(key))existing.set(key,[])
   existing.get(key).push(link.fit.occupancy.socket)
  }
@@ -21,14 +21,14 @@ export function flexibleAxleSeats(profile,index,parts,assembly){
  for(const part of parts)for(const port of portsForPart(part)){
   if(port.legacy||port.gender!=='F'||!connectionMode(terminal,port))continue
   const w=worldPort(part,port),span=portLength(port),length=portLength(terminal)
-  const occupied=existing.get(JSON.stringify([part.id,port.slot??port.id]))??[]
+  const occupied=existing.get(JSON.stringify([part.id,port.slot?['slot',port.slot]:['port',port.id]]))??[]
   const localAxis=new Vector3(...port.axis).normalize()
   const ref=new Vector3(...(port.reference??(Math.abs(localAxis.x)>.5?[0,1,0]:[1,0,0])))
   ref.addScaledVector(localAxis,-ref.dot(localAxis)).normalize()
   if(ref.lengthSq()<.9)continue
   if(part.mirrored)ref.x*=-1
   ref.applyQuaternion(new Quaternion(...part.rotation).normalize()).normalize()
-  for(const side of port.openings){
+  for(const side of port.openings??[]){
    const direction=side==='start'?-1:1
    const opening=w.start.clone().addScaledVector(w.axis,side==='start'?0:span)
    // Prefer a fully inserted tip. Shorter exact seats may be needed for
