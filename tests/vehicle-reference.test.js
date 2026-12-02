@@ -331,11 +331,14 @@ test('conflicting wheel repairs are skipped without losing tyre links or moving 
  assert.equal(result.skipped.filter(r=>r.reason==='competing_wheel_seat').length,2)
 })
 
-test('62821 differential requires real side gears, two supported shafts and one satellite',async()=>{
+for (const design of ['62821','62821b']) test(`${design} differential requires real side gears, two supported shafts and one satellite`,async()=>{
  const {recognizeDifferentials}=await import('../src/editor/differential-recognition.js')
  const {createAssembly,connectAligned,rotationMotion,rotationPoses}=await import('../src/editor/model.js')
  const part=(id,design,position,rotation=[0,0,0,1])=>({id,design,position,rotation})
- const housing=part('housing','62821',[0,0,0])
+ const {portsFor,hasConnectors}=await import('../src/mechanics/catalog.js')
+ assert.ok(hasConnectors(design))
+ assert.deepEqual(portsFor(design),portsFor('62821'))
+ const housing=part('housing',design,[0,0,0])
  const sideA=part('side-a','6589',[0,0,-17])
  const sideB=part('side-b','6589',[0,0,17],[0,1,0,0])
  const planet=part('satellite','6589',[0,-17,0],[-Math.SQRT1_2,0,0,Math.SQRT1_2])
@@ -347,6 +350,7 @@ test('62821 differential requires real side gears, two supported shafts and one 
  const units=recognizeDifferentials(parts,assembly.connections)
  assert.equal(units.length,1)
  assert.equal(units[0].status,'recognized',JSON.stringify(units[0]))
+ assert.equal(units[0].design,design)
  assert.equal(units[0].left.shaft,a.id)
  assert.equal(units[0].right.shaft,b.id)
  const plan=rotationMotion(housing.id,parts,assembly)
