@@ -1,8 +1,8 @@
 import {instructionPdf,renderInstructionPage,renderInstructionExtraPage} from './instruction-export.js?v=reader-1'
 import {createProjectPreviewRenderer} from './project-preview.js?v=installation-1'
-import {generateInstructionSteps,initialInstructionSteps} from './instruction-steps.js?v=context-pages-1'
-import {planInstallation} from './instruction-trajectories.js'
-import {openInstructionEditor} from './instruction-step-editor.js?v=reader-1'
+import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=smart-order-1'
+import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
+import {openInstructionEditor} from './instruction-step-editor.js?v=smart-order-1'
 import {createPageCache,detailSizes,instructionInventory,instructionBook} from './instruction-page-cache.js'
 export {normalizeSteps} from './instruction-steps.js'
 
@@ -13,7 +13,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
  const ru=language==='ru',tr=(a,b)=>ru?a:b,el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}
  const dialog=el('dialog','instruction-reader'),header=el('header','studio-header'),rail=el('aside','instruction-reader-rail'),main=el('main','instruction-reader-main'),settings=el('aside','instruction-reader-settings'),stage=el('div','instruction-reader-sheet'),image=el('img'),status=el('p','instruction-reader-status'),nav=el('div','instruction-reader-nav'),label=el('span'),count=el('span','instruction-reader-count')
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');stage.append(image,status)
- let steps=initialInstructionSteps(build),originalSteps=structuredClone(steps),book=[],page=0,revision,renderer,queue=Promise.resolve(),closed=false,downloading=false,editing=false,viewToken=0,url=null
+ let steps=[],originalSteps=[],plannedTracks=null,originalTracks=null,book=[],initializing=true,page=0,revision,renderer,queue=Promise.resolve(),closed=false,downloading=false,editing=false,viewToken=0,url=null
  const lifetime=new AbortController(),byId=new Map(build.parts.map(p=>[p.id,p])),thumbs=[],pageUrls=new Map()
  const options={detail:'current',paper:'A4',orientation:'portrait',style:'classic',arrows:true,ids:true,cover:true,partsList:true}
  const btn=(txt,fn,cls='workspace-action')=>{const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b}
@@ -28,9 +28,9 @@ export function openInstructionStudio({document:build,selection,language,signal,
   const l=el('label'),s=el('select');for(const [v,t] of choices){const o=el('option',null,t);o.value=v;s.append(o)}s.value=options[key];l.append(el('span',null,title),s);settings.append(l)
   s.onchange=()=>{
    if(key==='detail'){
-    if(s.value==='current'){steps=structuredClone(originalSteps);options.detail=s.value;page=0;reset();return}
+    if(s.value==='current'){steps=structuredClone(originalSteps);plannedTracks=originalTracks;options.detail=s.value;page=0;reset();return}
     if(options.detail==='current'&&steps.some(x=>x.note||x.angle!=='iso')&&!window.confirm(tr('Пересоздать этапы? Ручные комментарии и ракурсы будут сброшены в предпросмотре.','Regenerate steps? Manual notes and angles will be reset in the preview.'))){s.value=options.detail;return}
-    steps=generateInstructionSteps(build,detailSizes[s.value]);page=0
+    const result=generateSmartInstructions(build,models,detailSizes[s.value]);steps=result.steps;plannedTracks=result.tracks;page=0
    }
    options[key]=s.value;reset()
   };return s
@@ -50,7 +50,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
  function clearImage(){url=null;image.removeAttribute('src');image.hidden=true}
  function clearUrls(){for(const href of pageUrls.values())URL.revokeObjectURL(href);pageUrls.clear();clearImage()}
  function pageUrl(i,result){if(!pageUrls.has(i)){const href=URL.createObjectURL(new Blob([result.jpeg],{type:'image/jpeg'}));pageUrls.set(i,href);const thumb=thumbs[i]?.querySelector('img');if(thumb)thumb.src=href}return pageUrls.get(i)}
- function syncControls(){for(const b of [download,advanced,toggle])b.disabled=downloading||editing;for(const c of settings.querySelectorAll('input,select'))c.disabled=downloading||editing}
+ function syncControls(){for(const b of [download,advanced,toggle])b.disabled=downloading||editing||initializing;for(const c of settings.querySelectorAll('input,select'))c.disabled=downloading||editing||initializing}
  function shot(doc,angle,highlightIds,installationTracks,renderSignal){
   const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks})})
   queue=job.catch(()=>{});return job
@@ -60,7 +60,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
   revision?.dispose();viewToken++;clearUrls()
   const snapshot=structuredClone(steps),config={...options}
   book=instructionBook(snapshot,instructionInventory(build.parts,partsCatalog,language,config.ids),config);page=Math.max(0,Math.min(page,book.length-1))
-  const descriptors=book;let plans
+  const descriptors=book;let plans=plannedTracks
   revision=createPageCache(book.length,async(i,renderSignal)=>{
    // The first browser paint precedes planning; the renderer is shared across pages.
    await new Promise(resolve=>requestAnimationFrame(resolve));renderSignal.throwIfAborted()
@@ -71,7 +71,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
     renderSignal.throwIfAborted();if(!blob)throw Error('preview')
     return renderInstructionExtraPage({...common,kind:'cover',blob,partCount:build.parts.length,stepCount:snapshot.length})
    }
-   plans??=planInstallation(build,snapshot,models)
+   plans??=planInstallation(build,snapshot,models,{preserveOrder:true})
    const step=entry.step,s=snapshot[step],ids=new Set(snapshot.slice(0,step+1).flatMap(v=>v.ids)),doc={...build,parts:build.parts.filter(p=>ids.has(p.id)),connections:(build.connections??[]).filter(l=>ids.has(l.shaft.part)&&ids.has(l.socket.part)),belts:(build.belts??[]).filter(b=>ids.has(b.a.part)&&ids.has(b.b.part)),sceneLayers:{groups:[],hiddenPartIds:[]}}
    const tracks=plans[step],blob=await shot(doc,s.angle,s.ids,config.arrows?tracks:[],renderSignal)
    renderSignal.throwIfAborted();if(!blob)throw Error('preview')
@@ -97,7 +97,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
   }catch{if(!closed&&cache===revision&&token===viewToken){status.textContent=tr('Не удалось подготовить страницу.','Could not prepare page.');retry.hidden=false}}
  }
  async function exportPdf(){
-  if(closed||downloading||editing)return
+  if(closed||downloading||editing||initializing)return
   downloading=true;syncControls();const cache=revision,config={...options},pages=[]
   try{
    for(let i=0;i<book.length;i++){lifetime.signal.throwIfAborted();download.textContent=tr('Подготовка ','Preparing ')+(i+1)+' / '+book.length;const result=await cache.get(i);if(closed||cache!==revision)return;pageUrl(i,result);pages.push(result)}
@@ -109,18 +109,19 @@ export function openInstructionStudio({document:build,selection,language,signal,
   finally{downloading=false;if(!closed){download.textContent=tr('Скачать PDF','Download PDF');syncControls()}}
  }
  async function edit(){
-  if(closed||downloading||editing)return
+  if(closed||downloading||editing||initializing)return
   editing=true;syncControls();viewToken++;revision?.dispose()
   await queue
   if(closed)return
   renderer?.dispose();renderer=null
   try{openInstructionEditor({document:build,selection,language,signal:lifetime.signal,save,partsCatalog,models,initialSteps:steps,onDone:updated=>{
    if(closed)return
-   steps=updated;originalSteps=structuredClone(updated);options.detail='current';detail.value='current';editing=false;syncControls();reset()
+   steps=updated;originalSteps=structuredClone(updated);plannedTracks=originalTracks=null;options.detail='current';detail.value='current';editing=false;syncControls();reset()
   }})}catch{editing=false;syncControls();reset();status.textContent=tr('Не удалось открыть редактор этапов.','Could not open step editor.')}
  }
  function dispose(){if(closed)return;closed=true;viewToken++;revision?.dispose();lifetime.abort();clearUrls();signal.removeEventListener('abort',dispose);void queue.finally(()=>renderer?.dispose());dialog.remove()}
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  dialog.addEventListener('keydown',e=>{if(editing||e.target.matches('input,select,textarea'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();void show(page+(e.key==='ArrowRight'?1:-1))}})
- document.body.append(dialog);dialog.showModal();reset()
+ document.body.append(dialog);dialog.showModal();syncControls();status.textContent=tr('Расчёт последовательности сборки…','Planning assembly order…')
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed)return;try{const result=initialSmartInstructions(build,models);steps=result.steps;plannedTracks=result.tracks;originalSteps=structuredClone(steps);originalTracks=plannedTracks;initializing=false;syncControls();reset()}catch{status.textContent=tr('Не удалось рассчитать инструкцию.','Could not plan instructions.')}}))
 }
