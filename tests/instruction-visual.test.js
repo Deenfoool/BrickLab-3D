@@ -17,3 +17,7 @@ test('new camera directions survive instruction normalization',()=>{
 test('graphic inventory has room for every cell within its allotted panel',()=>{
  for(const n of [1,4,8,20,50,100]){const l=instructionPartsLayout(n,940,400);assert.ok(l.cols*l.rows>=n);assert.ok(l.height<=400+1e-8);assert.ok(l.cellWidth>0&&l.cellHeight>0)}
 })
+
+test('a target entirely absent from the reference pass is penalized',()=>{
+ assert.ok(instructionVisibilityScore([0,5,0],[0,5,0])<instructionVisibilityScore([0,5,5],[0,5,5]))
+})

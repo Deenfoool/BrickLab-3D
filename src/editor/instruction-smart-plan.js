@@ -32,9 +32,16 @@ export function localAssemblyOrder(order,locality){
 }
 
 const manualCount=tracks=>tracks.flat().filter(t=>t.kind==='manual').length
-function group(order,size){
- const steps=[]
- for(let i=0;i<order.length;i+=size)steps.push({ids:order.slice(i,i+size),note:'',angle:'iso'})
+function group(order,size,locality){
+ const steps=[];let ids=[]
+ for(let i=0;i<order.length;i++){
+  const id=order[i],last=ids.at(-1),jump=last&&locality&&locality.distance(last,id)>locality.scale*4&&!locality.neighbor(last).has(id)
+  if(ids.length&&(ids.length>=size||jump&&steps.length+1+Math.ceil((order.length-i)/size)<=MAX_INSTRUCTION_STEPS)){
+   steps.push({ids,note:'',angle:'iso'});ids=[]
+  }
+  ids.push(id)
+ }
+ if(ids.length)steps.push({ids,note:'',angle:'iso'})
  if(steps.length===1&&order.length>1)steps.unshift({ids:[steps[0].ids.shift()],note:'',angle:'iso'})
  return steps
 }
@@ -57,7 +64,7 @@ export function generateSmartInstructions(build,models,requested=4,{maxChecks=25
   const unresolved=manualCount(tracks),current=manualCount(best.tracks)
   if(unresolved<current||unresolved===current&&locality.cost(steps.flatMap(s=>s.ids))+1e-8<locality.cost(best.steps.flatMap(s=>s.ids)))best={steps,tracks,strategy}
  }
- consider(group(localAssemblyOrder(order,locality),size),'local')
+ consider(group(localAssemblyOrder(order,locality),size,locality),'local')
  function search(reverse){
   const planner=createInstallationPlanner(build,models,{maxChecks:searchBudget,externalApproach:true}),remaining=new Set(order),result=[]
   if(reverse)for(const id of order)planner.add(id)
@@ -66,10 +73,10 @@ export function generateSmartInstructions(build,models,requested=4,{maxChecks=25
   while(remaining.size){
    // Try connected candidates before detached components during assembly.
    const ranked=baseOrder.filter(id=>remaining.has(id))
-   const attached=reverse?ranked:ranked.filter(id=>planner.neighbors(id).some(n=>planner.has(n)))
-   const detached=reverse?[]:ranked.filter(id=>!planner.neighbors(id).some(n=>planner.has(n)))
+   const attached=reverse?ranked:ranked.filter(id=>planner.neighbors(id).some(n=>planner.has(n))),attachedSet=new Set(attached)
+   const detached=reverse?[]:ranked.filter(id=>!attachedSet.has(id))
    const eligible=reverse?ranked:[...attached,...detached]
-   const priority=id=>(reverse||attached.includes(id)?0:1.6)+(last?Math.log1p(locality.distance(last,id)/locality.scale)-(locality.neighbor(last).has(id)?.8:0):0)
+   const priority=id=>(reverse||attachedSet.has(id)?0:1.6)+(last?Math.log1p(locality.distance(last,id)/locality.scale)-(locality.neighbor(last).has(id)?.8:0):0)
    const candidates=eligible.map((id,i)=>({id,i,priority:priority(id)})).sort((a,b)=>a.priority-b.priority||a.i-b.i).slice(0,limit).map(x=>x.id)
    let choice=candidates[0],bestScore=-Infinity
    for(const id of candidates){
@@ -91,8 +98,11 @@ export function generateSmartInstructions(build,models,requested=4,{maxChecks=25
  }
  for(const reverse of [false,true]){
   if(!manualCount(best.tracks))break
-  consider(group(search(reverse),size),reverse?'reverse':'forward')
+  consider(group(search(reverse),size,locality),reverse?'reverse':'forward')
  }
+ // Respect the validated sequence while separating distant work zones into pages.
+ const regrouped=group(best.steps.flatMap(s=>s.ids),size,locality)
+ if(regrouped.length<=MAX_INSTRUCTION_STEPS){const flat=best.tracks.flat();let cursor=0;best={...best,steps:regrouped,tracks:regrouped.map(s=>{const result=flat.slice(cursor,cursor+s.ids.length);cursor+=s.ids.length;return result})}}
  const boxes=new Map(build.parts.map(p=>[p.id,installationBounds(p,models.get(p.design))]))
  const visible=[],cameraBudget={remaining:2000000};let previous='iso'
  for(const [i,step] of best.steps.entries()){

@@ -8,6 +8,6 @@ export function countInstructionPixels(pixels,count){
 }
 export function instructionVisibilityScore(visible,isolated){
  let sum=0,worst=1,n=0,area=0
- for(let i=1;i<isolated.length;i++){if(!isolated[i])continue;const ratio=Math.min(1,visible[i]/isolated[i]);sum+=ratio;worst=Math.min(worst,ratio);area+=visible[i];n++}
+ for(let i=1;i<isolated.length;i++){const ratio=isolated[i]?Math.min(1,visible[i]/isolated[i]):0;sum+=ratio;worst=Math.min(worst,ratio);area+=visible[i];n++}
  return n?4*worst+3*sum/n+.12*Math.log1p(area/n):-Infinity
 }
