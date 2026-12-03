@@ -1,9 +1,10 @@
+import {instructionViews} from './instruction-camera.js?v=local-1'
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {partMesh} from './parts.js?v=system-complete'
 import {createBeltScene} from './belt-scene.js?v=belt-drive'
 import {sampleInstallation,installationBounds} from './instruction-trajectories.js'
-const dirs={iso:[1.35,.92,1.6],front:[0,.3,1],side:[1,.25,0],left:[-1,.25,0],rear:[-1.35,.92,-1.6],top:[.01,1,.01]}
+const dirs=instructionViews
 export function createInstructionPlayback(host,{build,models,catalog}){
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false})
  renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));renderer.setClearColor(0xe8edf2);renderer.outputColorSpace=THREE.SRGBColorSpace

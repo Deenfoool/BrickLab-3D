@@ -1,6 +1,7 @@
-import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=smart-order-1'
+import {instructionViews} from './instruction-camera.js?v=local-1'
+import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=local-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
-import {createInstructionPlayback} from './instruction-playback.js'
+import {createInstructionPlayback} from './instruction-playback.js?v=local-1'
 export {normalizeSteps} from './instruction-steps.js'
 
 export function openInstructionEditor({document:build,selection,language,signal,save,partsCatalog,models,initialSteps,onDone}){
@@ -23,6 +24,7 @@ export function openInstructionEditor({document:build,selection,language,signal,
  const regenerate=btn(tr('Пересчитать траектории','Recalculate paths'),()=>{if(busy)return;stop();planKey='';refresh();notice.textContent=tr('Траектории пересчитаны по текущему порядку этапов.','Paths recalculated for the current step order.')})
  side.append(el('h3',null,tr('Этапы сборки','Assembly steps')),autoControls,stepList,btn('↑',()=>move(-1)),btn('↓',()=>move(1)),play,regenerate,el('h3',null,tr('Детали нового этапа','Parts for new step')),split,partList,add)
  for(const [v,t] of [['iso','3/4'],['front',tr('Спереди','Front')],['side',tr('Справа','Right')],['left',tr('Слева','Left')],['rear',tr('Сзади','Rear')],['top',tr('Сверху','Top')]]){const o=el('option',null,t);o.value=v;angle.append(o)}
+ for(const v of Object.keys(instructionViews)){if([...angle.options].some(o=>o.value===v))continue;const o=el('option',null,({'iso-left':tr('3/4 слева','3/4 left'),'iso-back-right':tr('3/4 сзади справа','3/4 rear right'),back:tr('Сзади прямо','Back'),'high-front':tr('Спереди сверху','High front'),'high-back':tr('Сзади сверху','High back'),'high-right':tr('Справа сверху','High right'),'high-left':tr('Слева сверху','High left'),'low-front':tr('Спереди снизу','Low front'),'low-back':tr('Сзади снизу','Low back'),'low-right':tr('Справа снизу','Low right'),'low-left':tr('Слева снизу','Low left'),bottom:tr('Снизу','Bottom')})[v]??v);o.value=v;angle.append(o)}
  angle.setAttribute('aria-label',tr('Ракурс','Camera angle'))
  note.maxLength=400;note.placeholder=tr('Комментарий к шагу','Step note');note.oninput=()=>steps[index].note=note.value;angle.onchange=()=>{stop();steps[index].angle=angle.value;configure(progress)}
  const playStep=btn(tr('▶ Этап','▶ Step'),()=>{if(busy)return;if(playing){stop();return}if(progress>=current().length)seek(0);start(false)})

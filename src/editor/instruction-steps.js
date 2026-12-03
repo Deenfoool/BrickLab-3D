@@ -1,7 +1,8 @@
+import {instructionViews} from './instruction-camera.js?v=local-1'
 export const MAX_INSTRUCTION_STEPS=100
 export function normalizeSteps(value,parts){
  const valid=new Set(parts.map(p=>p.id)),seen=new Set(),steps=[]
- for(const raw of Array.isArray(value)?value.slice(0,MAX_INSTRUCTION_STEPS):[]){const ids=(Array.isArray(raw?.ids)?raw.ids:[]).filter(id=>valid.has(id)&&!seen.has(id)&&(seen.add(id),true));if(ids.length)steps.push({ids,note:String(raw.note??'').slice(0,400),angle:['iso','front','rear','left','side','top'].includes(raw.angle)?raw.angle:'iso'})}
+ for(const raw of Array.isArray(value)?value.slice(0,MAX_INSTRUCTION_STEPS):[]){const ids=(Array.isArray(raw?.ids)?raw.ids:[]).filter(id=>valid.has(id)&&!seen.has(id)&&(seen.add(id),true));if(ids.length)steps.push({ids,note:String(raw.note??'').slice(0,400),angle:Object.hasOwn(instructionViews,raw.angle)?raw.angle:'iso'})}
  const rest=parts.filter(p=>!seen.has(p.id)).map(p=>p.id);if(rest.length){if(steps.length>=MAX_INSTRUCTION_STEPS)steps.at(-1).ids.push(...rest);else steps.push({ids:rest,note:'',angle:'iso'})}
  return steps
 }
