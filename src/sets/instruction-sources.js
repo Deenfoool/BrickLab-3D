@@ -1,3 +1,4 @@
+import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import { knownBooks, normalizeBooks, safeBook } from './data.js?v=ducati-instructions-1'
 const sequences = await loadCatalogJson(new URL("../../catalog/sets/instruction-sequences.json?v=browser-recognition", import.meta.url))
@@ -73,7 +74,7 @@ function loadArchive() {
   archiveRequest ??= (async () => {
     const response = await fetch(brickDbUrl, {
       credentials: 'omit',
-      signal: AbortSignal.timeout(8000),
+      signal: timeoutSignal(8000),
     })
     if (!response.ok) throw Error('instruction-index-unavailable')
     const archive = await response.json()
@@ -90,7 +91,7 @@ async function findDesignerBook(number, signal) {
   const response = await fetch(url, {
     credentials: 'omit',
     headers: { Range: 'bytes=0-1023' },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    signal: combineSignals([signal, timeoutSignal(5000)]),
   })
   if (response.status === 403 || response.status === 404) return []
   if (!response.ok) throw Error('designer-book-unavailable')
@@ -153,7 +154,7 @@ export async function discoverBooks(setNumber, signal) {
   // The official set page covers new releases that are not in BrickDB yet.
   try {
     const response = await fetch(`/api/instructions/books?set=${encodeURIComponent(setNumber)}`, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), credentials: 'same-origin',
+      signal: combineSignals([signal, timeoutSignal(30_000)]), credentials: 'same-origin',
     })
     if (response.ok) {
       const books = normalizeBooks((await response.json()).books)
