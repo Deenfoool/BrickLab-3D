@@ -1,3 +1,4 @@
+import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
 import { performanceInspector, observeEditorLongTasks } from '../feedback/performance-inspector.js?v=1'
 import {graphicsProfile,observeSize} from '../compat/browser.js?v=1'
 import * as THREE from 'three'
@@ -30,7 +31,7 @@ export function createScene(host, models, {language='ru'}={}) {
   const perspectiveHalf=distance=>Math.tan(THREE.MathUtils.degToRad(21))*distance
   function updateProjection(){perspectiveCamera.aspect=aspect;perspectiveCamera.updateProjectionMatrix();orthographicCamera.aspect=aspect;orthographicCamera.left=-orthoHalf*aspect;orthographicCamera.right=orthoHalf*aspect;orthographicCamera.top=orthoHalf;orthographicCamera.bottom=-orthoHalf;orthographicCamera.updateProjectionMatrix()}
   function fitOrthographic(){if(camera===orthographicCamera){orthoHalf=perspectiveHalf(camera.position.distanceTo(controls.target));camera.zoom=1;updateProjection()}}
-  const profile=graphicsProfile(readPreference('quality'),window)
+  const profile=graphicsProfile(crashRecovery.safeMode?'low':readPreference('quality'),window)
   let renderer
   try {
     try {renderer=new THREE.WebGLRenderer({antialias:profile.antialias})}
@@ -170,12 +171,14 @@ export function createScene(host, models, {language='ru'}={}) {
   function contextLost(event){
     event.preventDefault()
     performanceInspector.pause()
+    crashRecovery.lost()
     if(frame!==null){cancelAnimationFrame(frame);frame=null}
     contextNotice.hidden=false
     host.dataset.webglLost='true'
     console.warn('Editor WebGL context lost')
   }
   function contextRestored(){
+    crashRecovery.restored()
     contextNotice.hidden=true
     delete host.dataset.webglLost
     remoteFrameTime=0
@@ -184,13 +187,14 @@ export function createScene(host, models, {language='ru'}={}) {
   canvas.addEventListener('webglcontextlost',contextLost)
   canvas.addEventListener('webglcontextrestored',contextRestored)
   const performanceScene=performanceInspector.begin(),stopLongTasks=observeEditorLongTasks(window)
-  const pausePerformance=()=>performanceInspector.pause()
+  let visibilityEpoch=0
+  const pausePerformance=()=>{visibilityEpoch++;performanceInspector.pause()}
   canvas.ownerDocument.addEventListener('visibilitychange',pausePerformance)
   let remoteFrameTime=0
   function invalidate() {
     if (!active || frame !== null || renderer.getContext().isContextLost()) return
     const requestedAt=performance.now()
-    const visibleAtRequest=!canvas.ownerDocument.hidden
+    const visibleAtRequest=!canvas.ownerDocument.hidden,requestEpoch=visibilityEpoch
     frame = requestAnimationFrame(now => {
       frame = null
       if (!active || renderer.getContext().isContextLost()) return
@@ -208,7 +212,7 @@ export function createScene(host, models, {language='ru'}={}) {
         captureStats()
         outlines.render(camera, selectedId, highlights)
       }
-      if(!canvas.ownerDocument.hidden)performanceInspector.frame(now,performance.now()-renderStart,mainInfo,performanceScene,visibleAtRequest?Math.max(0,renderStart-requestedAt):undefined)
+      if(!canvas.ownerDocument.hidden){const wait=visibleAtRequest&&requestEpoch===visibilityEpoch?Math.max(0,renderStart-requestedAt):undefined;performanceInspector.frame(now,performance.now()-renderStart,mainInfo,performanceScene,wait);if(wait!==undefined)crashRecovery.stall(wait)}
       else performanceInspector.pause()
       onViewChange?.()
       if(remoteMoving)invalidate()

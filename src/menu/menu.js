@@ -1,3 +1,4 @@
+import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
 import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=4'
 import {createRouteNavigation} from './route-navigation.js?v=1'
 import {loadExampleDocument} from '../projects/example-loader.js?v=1'
@@ -710,6 +711,7 @@ async function openLibrary() {
 function closeEditor() {
   if (!editorSession) return
   editorSession.controller.abort()
+  crashRecovery.leave()
   editorSession = null
   editorRoot.replaceChildren()
 }
@@ -726,6 +728,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   const transition = showLoading ? showEditorLoading(loadingTemplate.cloneNode(true), editorRoot, {
     language, set: guidedSet, signal: controller.signal,
   }) : null
+  crashRecovery.loading()
   recordDiagnostic('editor.mount','start',{set:guidedSet?.number})
   let phase = 'loadEditorError',timedOut=false
   try {
@@ -762,10 +765,11 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
     })
     },(project.document.parts?.length??0)>500?300000:120000,{onTimeout:()=>{timedOut=true;controller.abort()},message:'Editor initialization timed out'})
     collaborationJoins.delete(project.id)
-    if(!controller.signal.aborted)recordDiagnostic('editor.mount','ok',{set:guidedSet?.number})
+    if(!controller.signal.aborted){crashRecovery.ready();recordDiagnostic('editor.mount','ok',{set:guidedSet?.number})}
     if (!controller.signal.aborted){await transition?.finish();if(!controller.signal.aborted)void recordFunnel('editor')}
   } catch (error) {
     if (editorSession!==session||(controller.signal.aborted&&!timedOut))return
+    crashRecovery.fail(timedOut)
     recordDiagnostic('editor.mount','error',{set:guidedSet?.number,error});console.error(error)
     const panel = element('div', 'editor-loading')
     const back = element('a', null, t.home)

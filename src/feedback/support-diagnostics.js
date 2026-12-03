@@ -1,3 +1,4 @@
+import { crashRecovery, normalizeRecovery } from './crash-recovery.js?v=1'
 import { performanceInspector, normalizePerformance } from './performance-inspector.js?v=1'
 // Support reports are opt-in, bounded and contain only a fixed diagnostic schema.
 export const diagnosticFilename = 'bricklab-diagnostics.json'
@@ -48,7 +49,7 @@ export function normalizeSupportReport(value) {
  if(!value||value.format!=='bricklab-support-diagnostics'||value.version!==1||!Array.isArray(value.events))return null
  const capturedAt=int(value.capturedAt,0,9e15)
  if(capturedAt===null)return null
- return {format:'bricklab-support-diagnostics',version:1,capturedAt,appVersion:safeVersion(value.appVersion),area:areas.has(value.area)?value.area:'other',environment:safeEnvironment(value.environment??{}),context:safeContext(value.context??{}),events:value.events.slice(-80).map(safeEvent).filter(e=>e&&e.at<=capturedAt&&capturedAt-e.at<=1800000),...(normalizePerformance(value.performance)?{performance:normalizePerformance(value.performance)}:{})}
+ return {format:'bricklab-support-diagnostics',version:1,capturedAt,appVersion:safeVersion(value.appVersion),area:areas.has(value.area)?value.area:'other',environment:safeEnvironment(value.environment??{}),context:safeContext(value.context??{}),events:value.events.slice(-80).map(safeEvent).filter(e=>e&&e.at<=capturedAt&&capturedAt-e.at<=1800000),...(normalizePerformance(value.performance)?{performance:normalizePerformance(value.performance)}:{}),...(normalizeRecovery(value.recovery,capturedAt)?{recovery:normalizeRecovery(value.recovery,capturedAt)}:{})}
 }
 export function validSupportReport(value) {
  try { const clean=normalizeSupportReport(value);return !!clean&&JSON.stringify(clean)===JSON.stringify(value) } catch { return false }
@@ -81,8 +82,8 @@ export function createSupportCollector({clock=Date.now,limit=80}={}) {
 }
 const collector=createSupportCollector()
 export const recordDiagnostic=(stage,state,data)=>collector.record(stage,state,data)
-export const clearSupportDiagnostics=()=>{collector.clear();performanceInspector.clear()}
-export const supportReport=(win,version,area,context)=>{const report=collector.snapshot(win,version,area,context),performance=performanceInspector.snapshot();return normalizeSupportReport({...report,...(performance?{performance}:{})})}
+export const clearSupportDiagnostics=()=>{collector.clear();performanceInspector.clear();crashRecovery.clear()}
+export const supportReport=(win,version,area,context)=>{const report=collector.snapshot(win,version,area,context),performance=performanceInspector.snapshot(),recovery=crashRecovery.snapshot();return normalizeSupportReport({...report,...(performance?{performance}:{}),...(recovery?{recovery}:{})})}
 export async function diagnosticFetch(stage,input,options,meta={},fetcher=globalThis.fetch) {
  const start=Date.now();recordDiagnostic(stage,'start',meta)
  try {const response=await fetcher(input,options);let requestId;try{requestId=response.headers?.get?.('X-BrickLab-Request-Id')}catch{}recordDiagnostic(stage,response.ok?'ok':'error',{...meta,http:response.status,ms:Date.now()-start,requestId});return response}
