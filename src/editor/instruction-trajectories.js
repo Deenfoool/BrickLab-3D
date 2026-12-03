@@ -52,14 +52,15 @@ function projection(box,dir){
  return [min,max]
 }
 function fallback(part,reason){return {id:part.id,kind:'manual',reason,from:[...part.position],to:[...part.position]}}
-export function planInstallation(build,steps,models,{maxChecks=2500000}={}){
- const byId=new Map(build.parts.map(p=>[p.id,p])),boxes=new Map(),edges=new Map(),installed=new Set(),results=[]
+export function createInstallationPlanner(build,models,{maxChecks=2500000,externalApproach=false}={}){
+ const byId=new Map(build.parts.map(p=>[p.id,p])),boxes=new Map(),edges=new Map(),installed=new Set()
  for(const p of build.parts){boxes.set(p.id,installationBounds(p,models.get(p.design)));edges.set(p.id,[])}
  for(const l of build.connections??[]){const a=l.shaft?.part,b=l.socket?.part;if(a!==b&&edges.has(a)&&edges.has(b)){edges.get(a).push({other:b,link:l});edges.get(b).push({other:a,link:l})}}
- let checks=0,exhausted=false,unknownInstalled=false
+ let checks=0,exhausted=false,unknownInstalled=0
  function planPart(p){
+  if(!p)throw Error('unknown_part')
   const box=boxes.get(p.id)
-  if(!box||unknownInstalled)return fallback(p,'missing_geometry')
+  if(!box||unknownInstalled>0)return fallback(p,'missing_geometry')
   if(exhausted)return fallback(p,'budget')
   const mates=edges.get(p.id).filter(e=>installed.has(e.other)),mateIds=new Set(mates.map(e=>e.other))
   const options=mates.map(e=>axialDirections(e.link,p,byId))
@@ -71,7 +72,12 @@ export function planInstallation(build,steps,models,{maxChecks=2500000}={}){
   for(const dir of dirs){
    const [low,high]=projection(box,dir)
    let distance=Math.max(28,Math.min(90,(high-low)*.65+18))
-   for(const id of mateIds){const b=boxes.get(id);if(b)distance=Math.max(distance,projection(b,dir)[1]-low+8)}
+   // For automatic assembly, begin beyond the installed model's projected envelope.
+   // This avoids accepting a short movement that starts inside an enclosed cavity.
+   for(const id of (externalApproach?installed:mateIds)){
+    if(externalApproach&&++checks>maxChecks){exhausted=true;return best??fallback(p,'budget')}
+    const b=boxes.get(id);if(b)distance=Math.max(distance,projection(b,dir)[1]-low+8)
+   }
    if(distance>1500)continue
    let blocked=false
    for(const id of installed){
@@ -85,16 +91,18 @@ export function planInstallation(build,steps,models,{maxChecks=2500000}={}){
   }
   return best??fallback(p,'blocked')
  }
+ function add(id){if(!installed.has(id)&&byId.has(id)){installed.add(id);if(!boxes.get(id))unknownInstalled++}}
+ function remove(id){if(installed.delete(id)&&!boxes.get(id))unknownInstalled--}
+ return {add,remove,track:id=>planPart(byId.get(id)),neighbors:id=>(edges.get(id)??[]).map(e=>e.other),has:id=>installed.has(id),get exhausted(){return exhausted},get checks(){return checks}}
+}
+export function planInstallation(build,steps,models,{maxChecks=2500000,preserveOrder=false,externalApproach=false}={}){
+ const planner=createInstallationPlanner(build,models,{maxChecks,externalApproach}),valid=new Set(build.parts.map(p=>p.id)),results=[]
  for(const step of steps){
-  const pending=new Set(step.ids.filter(id=>byId.has(id)&&!installed.has(id))),tracks=[]
-  // Preserve user step boundaries. Prefer a part attached to the installed model
-  // inside the step; stable order breaks ties. No invented links.
+  const pending=new Set(step.ids.filter(id=>valid.has(id)&&!planner.has(id))),tracks=[]
   while(pending.size){
    let id=pending.values().next().value
-   for(const candidate of pending){if(edges.get(candidate).some(e=>installed.has(e.other))){id=candidate;break}}
-   pending.delete(id);const p=byId.get(id)
-   tracks.push(planPart(p));installed.add(id)
-   if(!boxes.get(id))unknownInstalled=true
+   if(!preserveOrder)for(const candidate of pending){if(planner.neighbors(candidate).some(n=>planner.has(n))){id=candidate;break}}
+   pending.delete(id);tracks.push(planner.track(id));planner.add(id)
   }
   results.push(tracks)
  }
