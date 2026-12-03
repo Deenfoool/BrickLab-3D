@@ -40,9 +40,9 @@ export function renderCrm({lang,signal,fetcher,initialQuery='',definitions=[],mo
    const plan=cell(cols[2]);plan.append(badge(r.plusUntil?'Plus':'Free',r.plusUntil?'cc-gold':''))
    const activity=cell(cols[3]);activity.append(badge(r.online?t('Онлайн','Online'):t('Офлайн','Offline'),r.online?'cc-green':''),el('small','account-muted',r.online?t('Сейчас','Now'):r.lastSeen?new Date(r.lastSeen).toLocaleString(lang):t('Нет данных','No data')))
    cell(cols[4]).append(el('strong',null,String(r.projects)));cell(cols[5]).append(el('strong',null,String(r.openCases)))
-   const actions=cell(cols[6]);actions.className='cc-crm-cell-actions';actions.append(btn(t('Подробнее','Details'),()=>showUser(r,'overview'),'menu'),btn(t('Сообщение','Message'),()=>showUser(r,'message'),'chat'))
-   if(!r.admin)actions.append(btn(r.deletionAfter?t('Удаление','Deletion'):t('Удалить','Delete'),()=>showUser(r,'manage'),'trash','workspace-action cc-danger'))
-   if(r.publicId){const a=el('a','cc-crm-profile',t('Профиль','Profile'));a.href=profileHref(r.username,r.publicId);actions.append(a)}
+   const actions=cell(cols[6]);actions.className='cc-crm-cell-actions';const actionList=el('div','cc-crm-action-list');actions.append(actionList);actionList.append(btn(t('Подробнее','Details'),()=>showUser(r,'overview'),'menu'),btn(t('Сообщение','Message'),()=>showUser(r,'message'),'chat'))
+   if(!r.admin)actionList.append(btn(r.deletionAfter?t('Удаление','Deletion'):t('Удалить','Delete'),()=>showUser(r,'manage'),'trash','workspace-action cc-danger'))
+   if(r.publicId){const a=el('a','cc-crm-profile',t('Профиль','Profile'));a.href=profileHref(r.username,r.publicId);actionList.append(a)}
    tbody.append(tr)
   }
   table.append(tbody);tableWrap.replaceChildren(table);if(!items.length)tableWrap.append(el('p','account-muted',t('По этим фильтрам ничего не найдено.','No accounts match these filters.')))
