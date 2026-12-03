@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPageCache,detailSizes} from '../src/editor/instruction-page-cache.js'
+import {createPageCache,detailSizes,instructionInventory,instructionBook} from '../src/editor/instruction-page-cache.js'
 import {instructionPdf,instructionPaper} from '../src/editor/instruction-export.js'
 test('preview and export share page renders, including concurrent requests',async()=>{
  const calls=[];const cache=createPageCache(3,async i=>{calls.push(i);return {i}})
@@ -20,4 +20,15 @@ test('paper sizes and landscape orientation use correct MediaBox and fit without
  const pdf=await instructionPdf([page],{paper:'A3',orientation:'landscape'}).text()
  assert.match(pdf,/\/MediaBox \[0 0 1190.55 841.89\]/);assert.match(pdf,/\/Count 1/)
  assert.throws(()=>instructionPaper({paper:'B4'}),/invalid_paper/)
+})
+
+test('optional cover and complete inventory preserve every quantity, even for 2000 unique parts',()=>{
+ const parts=Array.from({length:2000},(_,i)=>({id:String(i),design:'part-'+i,color:'red'}))
+ const rows=instructionInventory(parts,{},'en'),steps=Array.from({length:100},(_,i)=>({ids:parts.slice(i*20,i*20+20).map(p=>p.id)}))
+ const book=instructionBook(steps,rows,{orientation:'landscape'})
+ assert.equal(book[0].kind,'cover');assert.equal(book.filter(p=>p.kind==='step').length,100)
+ assert.deepEqual(book.filter(p=>p.kind==='inventory').flatMap(p=>p.rows),rows);assert.ok(book.length<=200)
+ assert.equal(instructionBook(steps,rows,{cover:false,partsList:false}).length,100)
+ const grouped=instructionInventory([{design:'a',color:'red'},{design:'a',color:'red'},{design:'a',color:'blue'}],{a:{en:'Beam'}},'en',false)
+ assert.deepEqual(grouped.map(x=>[x.count,x.label]),[[2,'Beam · red'],[1,'Beam · blue']])
 })
