@@ -194,7 +194,7 @@ export function startStartup(root, language, background, renderDestination, onRe
   // The animation is decorative and has its own hard close, independent of
   // asynchronous animation setup and any promise returned by renderDestination.
   skip.addEventListener('click',()=>{restoreFocus=true;screen.close()},{signal})
-  globalThis.addEventListener?.('hashchange',screen.close,{once:true,signal})
+  globalThis.addEventListener?.('hashchange',screen.close,{once:true,capture:true,signal})
   introTimer=setTimeout(()=>{if(!signal.aborted){display('ready',text.ready,1);void screen.finish(true).catch(()=>screen.close())}},3500)
   watchdog=setTimeout(screen.close,4500)
   try {
