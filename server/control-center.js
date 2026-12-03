@@ -1,3 +1,4 @@
+import { buildDiagnosticRegistry, registryPeriods } from './diagnostic-registry.js'
 import { diagnosticFilename, diagnosticLimit, validSupportReport } from '../src/feedback/support-diagnostics.js'
 import {createHash,randomBytes} from 'node:crypto'
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
@@ -78,6 +79,11 @@ export function createControlCenterHandler({store,origin,presence=createPresence
     if(user?.admin!==true){reply(res,user?403:401,{error:'admin_required'});return true}
     const a=d.action
     if(a==='presence'){result={...presence.snapshot(),history:presence.history()}}
+    else if(a==='diagnostic_registry'){
+     if(!registryPeriods.includes(d.days)){reply(res,400,{error:'invalid_input'},setCookie);return true}
+     if(!rate('diagnostic-registry:'+key,6,60000)){reply(res,429,{error:'rate_limit'},setCookie);return true}
+     result=buildDiagnosticRegistry(await store.controlDiagnosticReports(uid,d.days),d.days)
+    }
     else if(a==='crm_list'){const filters=crmFilters(d);if(!filters){reply(res,400,{error:'invalid_input'});return true}result=await store.controlCrmList(uid,filters,presence.onlineIds())}
     else if(a==='crm_detail'){if(!uuid.test(d.userId||'')){reply(res,400,{error:'invalid_input'});return true}const data=await store.controlCrmDetail(uid,d.userId);result=data?{...data,online:!data.blockedAt&&presence.users([d.userId]).length===1}:null}
     else if(a==='presence_users'){if(!Array.isArray(d.ids)||d.ids.length>100||d.ids.some(x=>!uuid.test(x))){reply(res,400,{error:'invalid_input'});return true}result={ids:presence.users(d.ids)}}

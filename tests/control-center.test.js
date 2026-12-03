@@ -12,8 +12,8 @@ test('presence deduplicates tabs and accounts, expires inactive visitors, and co
 })
 test('control API enforces same-origin, admin and bounded validation',async()=>{
  const origin='https://bricklab-3d.ru',token='a'.repeat(64),uid='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
- let calls=0,admin=false
- const handler=createControlCenterHandler({origin,store:{getSession:async()=>({id:uid,admin}),supportControl:async()=>{calls++;return {items:[]}},controlCrmList:async(actor,filters,online)=>({actor,filters,online,items:[]})}})
+ let calls=0,registryCalls=0,admin=false
+ const handler=createControlCenterHandler({origin,store:{getSession:async()=>({id:uid,admin}),supportControl:async()=>{calls++;return {items:[]}},controlDiagnosticReports:async()=>{registryCalls++;return []},controlCrmList:async(actor,filters,online)=>({actor,filters,online,items:[]})}})
  async function request(route,data,headers={}){
   const req=Readable.from([Buffer.from(JSON.stringify(data))]);req.url='/api/control/'+route;req.method='POST';req.headers={origin,'content-type':'application/json','user-agent':'Mozilla/5.0',...headers}
   let status,result,head;await handler(req,{writeHead(s,h){status=s;head=h},end(d){result=JSON.parse(d)}},req.url)
@@ -27,7 +27,13 @@ test('control API enforces same-origin, admin and bounded validation',async()=>{
  assert.equal(calls,0)
  const r=await request('support',{action:'list'});assert.equal(r.status,200);assert.match(r.head['Set-Cookie'],/HttpOnly/);assert.equal(calls,1)
  assert.equal((await request('admin',{action:'crm_list'},cookie)).status,403)
+ assert.equal((await request('admin',{action:'diagnostic_registry',days:30},cookie)).status,403)
+ assert.equal((await request('support',{action:'diagnostic_registry',days:30},cookie)).status,400)
+ assert.equal(registryCalls,0)
  admin=true;assert.equal((await request('admin',{action:'admin_list'},cookie)).status,200)
+ assert.equal((await request('admin',{action:'diagnostic_registry',days:999},cookie)).status,400)
+ assert.equal((await request('admin',{action:'diagnostic_registry',days:30},cookie)).result.groupCount,0)
+ assert.equal(registryCalls,1)
  assert.equal((await request('support',{action:'send',id:'invalid',body:'hi'},cookie)).status,400)
  assert.equal((await request('admin',{action:'crm_list',sort:'bad'},cookie)).status,400)
  const crm=await request('admin',{action:'crm_list',status:'blocked',offset:30},cookie);assert.equal(crm.status,200);assert.equal(crm.result.filters.status,'blocked');assert.equal(crm.result.filters.offset,30);assert.equal(crm.result.actor,uid)

@@ -65,3 +65,5 @@
 .cc-diagnostic-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px;margin:10px 0}.cc-diagnostic-dialog details{margin:8px 0}.cc-diagnostic-dialog summary{cursor:pointer}.cc-diagnostic-events{display:grid;gap:6px;max-height:42vh;overflow:auto;margin-top:8px}.cc-diagnostic-events pre{margin:0;max-height:120px}.cc-diagnostic-dialog .cc-detail-record{min-width:0}
 
 .cc-request-id{font-size:11px;overflow-wrap:anywhere;user-select:text;display:block;color:inherit}
+
+.cc-registry{min-width:0}.cc-registry-list,.cc-registry-details{display:grid;gap:8px;min-width:0}.cc-registry-group{min-width:0;overflow-wrap:anywhere}.cc-registry-group summary{cursor:pointer;display:list-item;padding:4px}.cc-registry-group summary small{display:block;margin:4px 0}.cc-registry-details{padding:10px 0}.cc-registry-details p{margin:0;overflow-wrap:anywhere}.cc-registry .community-actions{flex-wrap:wrap}.cc-registry input,.cc-registry select{max-width:100%;min-width:0}
