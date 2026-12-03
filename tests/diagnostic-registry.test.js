@@ -18,8 +18,8 @@ test('registry groups across cases and versions, deduplicates overlapping snapsh
  assert.equal(result.reports,3)
  assert.equal(result.occurrences,2)
  const g=result.items[0]
- assert.equal(g.caseCount,2);assert.equal(g.count,2);assert.equal(g.kind,'missing-browser-api')
- assert.equal(g.versions.length,2);assert.equal(g.examples.length,2)
+ assert.equal(g.caseCount,2);assert.equal(g.reportCount,3);assert.equal(g.count,2);assert.equal(g.kind,'missing-browser-api')
+ assert.equal(g.versions.length,2);assert.equal(g.examples.length,2);assert.equal(g.browsers[0].count,3)
  assert.equal(g.frame,'src/sets/instructions.js')
  assert.equal(JSON.stringify(result).includes('"data"'),false)
  assert.equal(g.firstAt,2000);assert.equal(g.lastAt,4000)

@@ -26,10 +26,10 @@ export function buildDiagnosticRegistry(rows,days){
  for(const row of input.slice(0,registryReportLimit)){
   const report=decode(row)
   if(!report){invalid++;continue}
+  const reportAt=new Date(row.createdAt).getTime()
+  if(!Number.isFinite(reportAt)){invalid++;continue}
   reports++;cases.add(row.caseId)
   let hasError=false
-  const reportAt=Date.parse(row.createdAt)
-  if(!Number.isFinite(reportAt)){invalid++;reports--;continue}
   for(const event of report.events){
    const f=analyzeSupportReport({events:[event]})[0]
    if(!f)continue
@@ -37,19 +37,18 @@ export function buildDiagnosticRegistry(rows,days){
    // Exact repeated snapshots within one case should not inflate occurrence counts.
    // Counts are observations, not unique people or verified incidents.
    const eventId=fingerprint([row.caseId,event])
-   if(seen.has(eventId))continue
-   seen.add(eventId);occurrences++;errorCases.add(row.caseId)
+   const duplicate=seen.has(eventId)
    const id=fingerprint([f.kind,f.stage,f.code,f.http,event.error,f.frame])
    let g=groups.get(id)
    if(!g){g={id,kind:f.kind,confidence:f.confidence,stage:f.stage,code:f.code,http:f.http,error:event.error,frame:f.frame,count:0,firstAt:reportAt,lastAt:reportAt,cases:new Set(),reports:new Set(),browsers:new Map(),versions:new Map(),sets:new Map(),examples:[]};groups.set(id,g)}
-   g.count++;g.firstAt=Math.min(g.firstAt,reportAt);g.lastAt=Math.max(g.lastAt,reportAt)
+   if(!duplicate){seen.add(eventId);occurrences++;errorCases.add(row.caseId);g.count++;increment(g.sets,event.set)}
+   g.firstAt=Math.min(g.firstAt,reportAt);g.lastAt=Math.max(g.lastAt,reportAt)
    g.cases.add(row.caseId)
    if(!g.reports.has(row.attachmentId)){
     g.reports.add(row.attachmentId)
     increment(g.browsers,report.environment.browser);increment(g.versions,report.appVersion)
-    if(g.examples.length<8)g.examples.push({caseId:row.caseId,caseNumber:row.caseNumber,attachmentId:row.attachmentId,createdAt:row.createdAt,requestId:event.requestId??null})
+    if(g.examples.length<8&&!g.examples.some(x=>x.caseId===row.caseId))g.examples.push({caseId:row.caseId,caseNumber:row.caseNumber,attachmentId:row.attachmentId,createdAt:row.createdAt,requestId:event.requestId??null})
    }
-   increment(g.sets,event.set)
   }
   if(hasError)reportErrors++
  }

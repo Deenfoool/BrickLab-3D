@@ -32,8 +32,8 @@ export function renderDiagnosticRegistry({lang,signal,fetcher}){
    summary.append(title,el('small','account-muted',g.stage+' · '+g.caseCount+' '+t('обр.','cases')+' · '+g.count+' '+t('событ.','events')));card.append(summary)
    const body=el('div','cc-registry-details')
    body.append(el('p',null,[g.code,g.error,g.http===null?null:'HTTP '+g.http,g.frame].filter(Boolean).join(' · ')||'—'),el('small','account-muted',t('Первый / последний отчёт: ','First / last report: ')+date(g.firstAt)+' / '+date(g.lastAt)),el('small','account-muted',t('Отчётов с этой ошибкой: ','Reports with this error: ')+g.reportCount))
-   for(const [label,values] of [[t('Браузеры','Browsers'),g.browsers],[t('Версии','Releases'),g.versions],[t('Наборы','Sets'),g.sets]])if(values.length)body.append(el('p',null,label+': '+values.map(x=>x.name+' ('+x.count+')').join(' · ')))
-   body.append(el('small','account-muted',t('Примеры исходных отчётов','Example source reports')))
+   for(const [label,values] of [[t('Браузеры (отчёты)','Browsers (reports)'),g.browsers],[t('Версии (отчёты)','Releases (reports)'),g.versions],[t('Наборы (события)','Sets (events)'),g.sets]])if(values.length)body.append(el('p',null,label+': '+values.map(x=>x.name+' ('+x.count+')').join(' · ')))
+   body.append(el('small','account-muted',t('Последний исходный отчёт по каждому из выбранных обращений (до 8)','Latest source report per selected case (up to 8)')))
    for(const x of g.examples){
     const row=el('div','cc-detail-record');row.append(el('strong',null,'#'+x.caseNumber+' · '+date(x.createdAt)))
     if(x.requestId)row.append(el('code','cc-request-id',x.requestId))
