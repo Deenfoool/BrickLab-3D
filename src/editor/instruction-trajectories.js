@@ -52,7 +52,7 @@ function projection(box,dir){
  return [min,max]
 }
 function fallback(part,reason){return {id:part.id,kind:'manual',reason,from:[...part.position],to:[...part.position]}}
-export function createInstallationPlanner(build,models,{maxChecks=2500000}={}){
+export function createInstallationPlanner(build,models,{maxChecks=2500000,externalApproach=false}={}){
  const byId=new Map(build.parts.map(p=>[p.id,p])),boxes=new Map(),edges=new Map(),installed=new Set()
  for(const p of build.parts){boxes.set(p.id,installationBounds(p,models.get(p.design)));edges.set(p.id,[])}
  for(const l of build.connections??[]){const a=l.shaft?.part,b=l.socket?.part;if(a!==b&&edges.has(a)&&edges.has(b)){edges.get(a).push({other:b,link:l});edges.get(b).push({other:a,link:l})}}
@@ -72,7 +72,12 @@ export function createInstallationPlanner(build,models,{maxChecks=2500000}={}){
   for(const dir of dirs){
    const [low,high]=projection(box,dir)
    let distance=Math.max(28,Math.min(90,(high-low)*.65+18))
-   for(const id of mateIds){const b=boxes.get(id);if(b)distance=Math.max(distance,projection(b,dir)[1]-low+8)}
+   // For automatic assembly, begin beyond the installed model's projected envelope.
+   // This avoids accepting a short movement that starts inside an enclosed cavity.
+   for(const id of (externalApproach?installed:mateIds)){
+    if(externalApproach&&++checks>maxChecks){exhausted=true;return best??fallback(p,'budget')}
+    const b=boxes.get(id);if(b)distance=Math.max(distance,projection(b,dir)[1]-low+8)
+   }
    if(distance>1500)continue
    let blocked=false
    for(const id of installed){
@@ -90,8 +95,8 @@ export function createInstallationPlanner(build,models,{maxChecks=2500000}={}){
  function remove(id){if(installed.delete(id)&&!boxes.get(id))unknownInstalled--}
  return {add,remove,track:id=>planPart(byId.get(id)),neighbors:id=>(edges.get(id)??[]).map(e=>e.other),has:id=>installed.has(id),get exhausted(){return exhausted},get checks(){return checks}}
 }
-export function planInstallation(build,steps,models,{maxChecks=2500000,preserveOrder=false}={}){
- const planner=createInstallationPlanner(build,models,{maxChecks}),valid=new Set(build.parts.map(p=>p.id)),results=[]
+export function planInstallation(build,steps,models,{maxChecks=2500000,preserveOrder=false,externalApproach=false}={}){
+ const planner=createInstallationPlanner(build,models,{maxChecks,externalApproach}),valid=new Set(build.parts.map(p=>p.id)),results=[]
  for(const step of steps){
   const pending=new Set(step.ids.filter(id=>valid.has(id)&&!planner.has(id))),tracks=[]
   while(pending.size){

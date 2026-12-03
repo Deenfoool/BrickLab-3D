@@ -17,11 +17,13 @@ export function generateSmartInstructions(build,models,requested=4,{maxChecks=25
  if(!order.length)return {steps:[],tracks:[],unresolved:0,strategy:'empty'}
  const size=Math.max(Math.ceil(order.length/MAX_INSTRUCTION_STEPS),Math.min(20,Math.max(1,Math.floor(Number(requested)||4))))
  const limit=Math.max(1,Math.min(32,Math.floor(candidateLimit)||16)),budget=Math.max(0,Math.floor(maxChecks)||0)
- const validationBudget=Math.floor(budget*.4),searchBudget=Math.floor(budget*.2)
- let best={steps:seed,tracks:planInstallation(build,seed,models,{maxChecks:validationBudget,preserveOrder:true}),strategy:'spatial'}
+ // Each complete validation has its own bounded collision budget. Searches
+ // are additionally capped; the original order is always a valid candidate.
+ const validationBudget=budget,searchBudget=Math.floor(budget*.5)
+ let best={steps:seed,tracks:planInstallation(build,seed,models,{maxChecks:validationBudget,preserveOrder:true,externalApproach:true}),strategy:'spatial'}
  const rank=new Map(order.map((id,i)=>[id,i]))
  function search(reverse){
-  const planner=createInstallationPlanner(build,models,{maxChecks:searchBudget}),remaining=new Set(order),result=[]
+  const planner=createInstallationPlanner(build,models,{maxChecks:searchBudget,externalApproach:true}),remaining=new Set(order),result=[]
   if(reverse)for(const id of order)planner.add(id)
   const baseOrder=reverse?[...order].reverse():order
   while(remaining.size){
@@ -49,9 +51,10 @@ export function generateSmartInstructions(build,models,requested=4,{maxChecks=25
   return reverse?result.reverse():result
  }
  for(const reverse of [false,true]){
+  if(!manualCount(best.tracks))break
   const steps=group(search(reverse),size)
   if(steps.every((s,i)=>s.ids.join('|')===best.steps[i]?.ids.join('|'))&&steps.length===best.steps.length)continue
-  const tracks=planInstallation(build,steps,models,{maxChecks:validationBudget,preserveOrder:true})
+  const tracks=planInstallation(build,steps,models,{maxChecks:validationBudget,preserveOrder:true,externalApproach:true})
   if(manualCount(tracks)<manualCount(best.tracks))best={steps,tracks,strategy:reverse?'reverse':'forward'}
   if(!manualCount(best.tracks))break
  }
@@ -68,7 +71,7 @@ export function hasSavedInstructionSteps(build){
 }
 export function initialSmartInstructions(build,models){
  if(hasSavedInstructionSteps(build)){
-  const steps=initialInstructionSteps(build);return {steps,tracks:planInstallation(build,steps,models,{preserveOrder:true}),strategy:'saved'}
+  const steps=initialInstructionSteps(build);return {steps,tracks:planInstallation(build,steps,models,{preserveOrder:true,externalApproach:true}),strategy:'saved'}
  }
  return generateSmartInstructions(build,models)
 }

@@ -229,3 +229,5 @@
 
 .instruction-reader-thumb{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;padding:8px;gap:6px}.instruction-reader-thumb img{display:block;width:42px;aspect-ratio:0.707;object-fit:contain;background:#3d4857;border-radius:3px}.instruction-reader-thumb img:not([src]){visibility:hidden}.instruction-reader-thumb div{display:grid;gap:4px}.instruction-reader-thumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:800px){.instruction-reader-thumb{min-width:100px}}
+
+.instruction-reader-count[data-warning]{color:#ffcb86}

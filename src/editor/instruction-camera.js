@@ -21,7 +21,7 @@ export function chooseInstructionView(boxes,visibleIds,newIds,tracks=[],previous
  let best=previous,score=-Infinity
  // Fixed ordering gives reproducible results. On budget exhaustion keep the
  // previous complete comparison rather than favoring partially scored views.
- if(budget.remaining<ids.length*newIds.length*Object.keys(instructionViews).length*9)return previous
+ if(budget.remaining<ids.length*newIds.length*Object.keys(instructionViews).length*10)return previous
  for(const [angle,direction] of Object.entries(instructionViews)){
   const view=unit(direction),projected=ids.map(id=>({id,...rect(boxes.get(id),view)}))
   let sum=0,worst=1,count=0,area=0

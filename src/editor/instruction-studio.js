@@ -71,7 +71,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
     renderSignal.throwIfAborted();if(!blob)throw Error('preview')
     return renderInstructionExtraPage({...common,kind:'cover',blob,partCount:build.parts.length,stepCount:snapshot.length})
    }
-   plans??=planInstallation(build,snapshot,models,{preserveOrder:true})
+   plans??=planInstallation(build,snapshot,models,{preserveOrder:true,externalApproach:true})
    const step=entry.step,s=snapshot[step],ids=new Set(snapshot.slice(0,step+1).flatMap(v=>v.ids)),doc={...build,parts:build.parts.filter(p=>ids.has(p.id)),connections:(build.connections??[]).filter(l=>ids.has(l.shaft.part)&&ids.has(l.socket.part)),belts:(build.belts??[]).filter(b=>ids.has(b.a.part)&&ids.has(b.b.part)),sceneLayers:{groups:[],hiddenPartIds:[]}}
    const tracks=plans[step],blob=await shot(doc,s.angle,s.ids,config.arrows?tracks:[],renderSignal)
    renderSignal.throwIfAborted();if(!blob)throw Error('preview')
@@ -79,7 +79,9 @@ export function openInstructionStudio({document:build,selection,language,signal,
   })
   rail.replaceChildren();thumbs.length=0
   for(const [i,entry] of book.entries()){const b=btn('',()=>void show(i),'instruction-reader-thumb'),mini=el('img');mini.alt='';mini.loading='lazy';const meta=el('div');meta.append(el('strong',null,String(i+1)),el('span',null,entry.kind==='cover'?tr('Обложка','Cover'):entry.kind==='inventory'?tr('Детали','Parts'):tr('Шаг ','Step ')+(entry.step+1)));b.append(mini,meta);b.setAttribute('aria-label',tr('Страница ','Page ')+(i+1));rail.append(b);thumbs.push(b)}
-  count.textContent=build.parts.length+' '+tr('дет.','parts')+' · '+book.length+' '+tr('стр.','pages')
+  const unresolved=plannedTracks?.flat().filter(t=>t.kind==='manual').length??0
+  count.textContent=build.parts.length+' '+tr('дет.','parts')+' · '+book.length+' '+tr('стр.','pages')+(unresolved?' · '+tr('Проверить: ','Review: ')+unresolved:'')
+  count.toggleAttribute('data-warning',unresolved>0);count.title=unresolved?tr('Не для всех деталей найден безопасный прямолинейный путь. Проверьте отмеченные шаги.','Not all parts have a verified straight-line approach. Review the marked steps.') : ''
   void show(page)
  }
  async function show(i){
@@ -116,7 +118,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
   renderer?.dispose();renderer=null
   try{openInstructionEditor({document:build,selection,language,signal:lifetime.signal,save,partsCatalog,models,initialSteps:steps,onDone:updated=>{
    if(closed)return
-   steps=updated;originalSteps=structuredClone(updated);plannedTracks=originalTracks=null;options.detail='current';detail.value='current';editing=false;syncControls();reset()
+   steps=updated;originalSteps=structuredClone(updated);plannedTracks=planInstallation(build,steps,models,{preserveOrder:true,externalApproach:true});originalTracks=plannedTracks;options.detail='current';detail.value='current';editing=false;syncControls();reset()
   }})}catch{editing=false;syncControls();reset();status.textContent=tr('Не удалось открыть редактор этапов.','Could not open step editor.')}
  }
  function dispose(){if(closed)return;closed=true;viewToken++;revision?.dispose();lifetime.abort();clearUrls();signal.removeEventListener('abort',dispose);void queue.finally(()=>renderer?.dispose());dialog.remove()}
