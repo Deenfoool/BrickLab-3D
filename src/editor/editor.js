@@ -1,3 +1,4 @@
+import {blackBox} from '../feedback/black-box.js?v=1'
 import { performanceInspector, measureEditorOperation } from '../feedback/performance-inspector.js?v=1'
 import { combineSignals } from '../sets/abort-signals.js?v=1'
 import {flexibleAxleProfiles,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
@@ -609,6 +610,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   function persist(showMessage = false) {
     const successful = save(currentDocument())
+    blackBox.record('save',{mode,parts:state.parts.length,connections:state.links.length})
     if(successful&&showMessage&&state.parts.length)reportFunnel('save')
     workspaceUI.setSaved(successful)
     setMessage(successful ? (showMessage ? t.ready : '') : t.storage, !successful)
@@ -817,14 +819,14 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
   function limitedRotation(motion,from,to,axis){
     const solve=x=>measureEditorOperation('kinematics',()=>rotationPoses(state.parts,motion,motion.unit==='linear'?x:x*Math.PI/180,axis))
-    if(!collisionEnabled)return {value:to,poses:solve(to),blocked:false,contact:null}
+    if(!collisionEnabled){const poses=solve(to);blackBox.record('motion',{mode,blocked:false,design:state.parts.find(p=>p.id===selected)?.design});if(motion.kind!=='motor')blackBox.capture({parts:state.parts,links:state.links,belts:state.belts,selected,kind:'rotation',target:motion.unit==='linear'?to:to*Math.PI/180,axis,poses,collision:false});return {value:to,poses,blocked:false,contact:null}}
     const ratios=[...(motion.spins?.values()??[])].map(s=>Math.abs(s.ratio??1)).filter(Number.isFinite)
     const maxStep=motion.unit==='linear'?.5:2/Math.max(1,...ratios)
-    return measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to,{maxStep}))
+    const result=measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to,{maxStep}));blackBox.record('motion',{mode,blocked:result.blocked,contact:result.contact?.kind});return result
   }
   function limitedHinge(from,to){
     const solve=x=>measureEditorOperation('kinematics',()=>hingePoses(state.parts,hinge,x*Math.PI/180).filter(p=>hinge.moving.has(p.id)))
-    return collisionEnabled?measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to)):{value:to,poses:solve(to),blocked:false,contact:null}
+    const result=collisionEnabled?measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to)):{value:to,poses:solve(to),blocked:false,contact:null};blackBox.record('motion',{mode,blocked:result.blocked,contact:result.contact?.kind});if(!collisionEnabled)blackBox.capture({parts:state.parts,links:state.links,belts:state.belts,selected,kind:'hinge',target:to*Math.PI/180,axis:0,poses:result.poses,collision:false});return result
   }
   function motorTick(time) {
     const motor = runningMotor
@@ -1087,6 +1089,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     scene.setParts(state.parts)
     scene.belts.travel(new Map())
     selected = id
+    blackBox.record('selection',{mode,design:state.parts.find(p=>p.id===id)?.design,parts:state.parts.length,connections:state.links.length})
     if (mode === 'build') {
       const selectedIds = new Set([id, ...additional])
       for (const link of assembly.connections) {
@@ -1118,6 +1121,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       }))
     const mechanicalChange = geometryChanged || state.links !== next.links || state.belts !== next.belts
     state = next
+    blackBox.record('state',{mode,parts:state.parts.length,connections:state.links.length})
     setPalette?.update([...state.parts, ...hiddenParts])
     instructionUI?.refreshInventory()
     if (mechanicalChange) {
@@ -1960,6 +1964,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     releaseMotor()
     mode = next
     performanceInspector.mode(mode)
+    blackBox.record('mode',{mode,parts:state.parts.length,connections:state.links.length})
     if(mode!=='kinematics')mapUI.clear()
     additional.clear()
     setSelection(selected)

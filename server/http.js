@@ -1,3 +1,4 @@
+import {createReleaseManifest} from './release-manifest.js'
 import { attachDiagnosticRequest } from './diagnostic-requests.js'
 import { createServer } from 'node:http'
 import { createReadStream, realpathSync, existsSync } from 'node:fs'
@@ -52,6 +53,7 @@ function rangeOf(header, size) {
 
 export function createBrickLabServer({ root, logger = console, auth, projects, profile, activity, community, bureau, security, rebrickable, cspReport, payments, hub, controlCenter, approvedLegal=null, discovery=null, seasonPages=createSeasonPages(), seasonRehearsal, timelapse, engineering, funnel, referrals, searchConfig={}, instructions = createInstructionsHandler() } = {}) {
   const base = realpathSync(root)
+  const releaseManifest=createReleaseManifest(base)
   const banner = existsSync(resolve(base,'assets/seo/og.jpg'))
   const seoBody=(response,path)=>response.type.startsWith('text/html')?decorateSeo(response.body,path,searchConfig,banner):response.body
   const server = createServer(async (req, res) => {
@@ -104,6 +106,7 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       if (pathname === '/store') {
         res.writeHead(302,{'Location':'/#store','Cache-Control':'no-store'});return res.end()
       }
+      if(pathname==='/api/diagnostics/version')return send(req,res,releaseManifest?200:503,JSON.stringify(releaseManifest??{error:'version_unavailable'}),'application/json; charset=utf-8')
       if (pathname === '/api/health') {
         return send(req, res, 200, JSON.stringify({ status: 'ok', service: 'bricklab-3d' }), 'application/json; charset=utf-8')
       }

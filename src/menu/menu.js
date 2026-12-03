@@ -1,3 +1,4 @@
+import {blackBox} from '../feedback/black-box.js?v=1'
 import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
 import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=5'
 import {createRouteNavigation} from './route-navigation.js?v=1'
@@ -728,6 +729,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   const transition = showLoading ? showEditorLoading(loadingTemplate.cloneNode(true), editorRoot, {
     language, set: guidedSet, signal: controller.signal,
   }) : null
+  blackBox.begin()
   crashRecovery.loading()
   recordDiagnostic('editor.mount','start',{set:guidedSet?.number})
   let phase = 'loadEditorError',timedOut=false

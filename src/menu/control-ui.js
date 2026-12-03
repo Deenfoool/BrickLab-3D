@@ -1,3 +1,5 @@
+import {blackBox} from '../feedback/black-box.js?v=1'
+import {inspectVersions} from '../feedback/version-inspector.js?v=1'
 import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
 import {openSystemCheck} from './system-check-ui.js?v=3'
 import { analyzeSupportReport } from '../feedback/diagnostic-analysis.js?v=2'
@@ -25,8 +27,10 @@ function diagnosticsChoice(lang,getArea,version,getContext){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=controlEl('div','cc-diagnostics-choice'),consent=controlEl('input'),label=controlEl('label','cc-muted'),details=controlEl('details','cc-diagnostics'),preview=controlEl('pre'),summary=controlEl('summary',null,t('Посмотреть технический отчёт','Preview technical report'))
  consent.type='checkbox';label.append(consent,document.createTextNode(t(' Приложить технический отчёт к обращению (необязательно)',' Attach technical report to this case (optional)')))
  details.append(summary,preview);details.hidden=true;root.append(label,controlEl('small','cc-muted',t('Технические события за последние 30 минут. Отчёт передаётся только с твоего согласия и хранится до 30 дней.','Technical events from the last 30 minutes. Sent only with your consent and retained for up to 30 days.')),details)
+ const fixture=controlEl('input'),fixtureLabel=controlEl('label','cc-muted');fixture.type='checkbox';fixtureLabel.hidden=!blackBox.hasFixture;fixtureLabel.append(fixture,document.createTextNode(t(' Включить записанный механический пример (расположение деталей и соединения)',' Include recorded mechanical fixture (part poses and connections)')));root.append(fixtureLabel)
  let report=null
- consent.onchange=()=>{try{report=consent.checked?supportReport(window,version,getArea(),getContext?.()):null;preview.textContent=report?JSON.stringify(report,null,2):'';details.hidden=!report}catch{report=null;consent.checked=false;details.hidden=false;preview.textContent=t('Не удалось подготовить отчёт. Сообщение можно отправить без него.','Could not prepare the report. You can send your message without it.')}}
+ fixture.onchange=()=>{if(consent.checked)consent.onchange()}
+ consent.onchange=()=>{try{report=consent.checked?supportReport(window,version,getArea(),getContext?.(),fixture.checked):null;preview.textContent=report?JSON.stringify(report,null,2):'';details.hidden=!report}catch{report=null;consent.checked=false;details.hidden=false;preview.textContent=t('Не удалось подготовить отчёт. Сообщение можно отправить без него.','Could not prepare the report. You can send your message without it.')}}
  return {root,consent,getReport:()=>report}
 }
 async function attachDiagnostics(request,id,report,language){
@@ -59,7 +63,12 @@ function showDiagnostics(data,bytes){
  const rec=report.recovery
  if(!rec)recovery.append(controlEl('p','account-muted',t('Нет сохранённых контрольных точек.','No saved checkpoints.')))
  else{recovery.append(controlEl('p','account-muted',t('Незавершённая сессия не доказывает аварию. Состояние относится только к этой вкладке.','An unfinished session does not prove a crash. State is limited to this tab.')),controlEl('p',null,t('Пониженная графика: ','Reduced graphics: ')+(rec.safeMode?t('включена','on'):t('выключена','off'))));for(const [label,c] of [[t('Предыдущая сессия','Previous session'),rec.previous],[t('Текущая сессия','Current session'),rec.current]])if(c){const item=controlEl('div','cc-detail-record');item.append(controlEl('strong',null,label),controlEl('small',null,[new Date(c.at).toLocaleString(),c.phase,c.issue,c.ms===null?null:c.ms+' ms',c.clean?t('обычное завершение','normal exit'):t('нет отметки завершения','no exit marker')].filter(Boolean).join(' · ')));recovery.append(item)}}
- const raw=controlEl('details','cc-diagnostics');raw.append(controlEl('summary',null,t('Полный JSON','Full JSON')),pre);dialog.append(title,metrics,findings,capabilities,performance,recovery,timeline,raw,save,close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal()
+ const versions=controlEl('details','cc-diagnostics');versions.append(controlEl('summary',null,t('Версии и кэш','Versions and cache')))
+ const vc=report.versionCheck;if(vc){versions.append(controlEl('p',null,vc.client+' / '+vc.server+' · '+vc.status),controlEl('code','cc-request-id',vc.build));for(const m of vc.modules)versions.append(controlEl('small',null,m.path+' · '+(m.loaded.join(', ')||'—')+' / '+m.expected+' · '+m.status),controlEl('div'))}else versions.append(controlEl('p','account-muted',t('Проверка не запускалась.','Check not run.')))
+ const history=controlEl('details','cc-diagnostics');history.append(controlEl('summary',null,t('Журнал операций','Operation history')))
+ for(const e of report.blackBox?.events??[])history.append(controlEl('p',null,[new Date(e.at).toLocaleTimeString(),e.kind,e.mode,e.design,e.parts,e.connections,e.contact].filter(x=>x!==null).join(' · ')))
+ if(report.blackBox?.fixture){const output=controlEl('pre'),run=controlButton(t('Повторить расчёт механики','Replay mechanics computation'),async()=>{run.disabled=true;try{const {replayMechanics}=await import('../feedback/mechanics-replay.js?v=1');output.textContent=JSON.stringify(await replayMechanics(report.blackBox.fixture),null,2)}catch{output.textContent=t('Не удалось воспроизвести пример.','Unable to replay fixture.')}finally{run.disabled=false}},'box');history.append(controlEl('p','account-muted',t('Сравнение результата расчёта без изменения сборок и без коллизий.','Compare solver result without changing builds or replaying collisions.')),run,output)}
+ const raw=controlEl('details','cc-diagnostics');raw.append(controlEl('summary',null,t('Полный JSON','Full JSON')),pre);dialog.append(title,metrics,findings,capabilities,performance,recovery,versions,history,timeline,raw,save,close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal()
 }
 function saveSupportBytes(name,bytes){
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=controlEl('a')
@@ -122,12 +131,20 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
   root.append(mode,controlEl('small','cc-muted',tr('Действует в этой вкладке до перезагрузки. Сборки и постоянные настройки не меняются.','Applies in this tab until reload. Builds and permanent settings stay unchanged.')))
   return root
  }
+ function advancedDiagnostics(){
+  const root=controlEl('div','cc-recovery'),status=controlEl('p','cc-muted'),toggle=controlEl('input'),label=controlEl('label','cc-muted')
+  toggle.type='checkbox';toggle.checked=blackBox.armed;toggle.onchange=()=>blackBox.arm(toggle.checked)
+  label.append(toggle,document.createTextNode(tr(' Записать следующий поддерживаемый механический расчёт',' Record next supported mechanics calculation')))
+  const check=controlButton(tr('Проверить версии приложения','Check app versions'),async()=>{check.disabled=true;const version=serial;try{const result=await inspectVersions(window,appVersion);if(version!==serial)return;status.textContent=result.client+' / '+result.server+' · '+(result.status==='mismatch'?tr('Обнаружено различие версий. Сохрани сборку перед обновлением страницы.','Version mismatch. Save your build before reloading.'):tr('Различий в наблюдаемых версиях не найдено.','No mismatch in observed versions.'))}catch{status.textContent=tr('Не удалось проверить версии.','Version check unavailable.')}finally{check.disabled=false}},'shield')
+  root.append(check,status,label,controlEl('small','cc-muted',tr('До 48 обычных деталей, без коллизий, электрики и ремней. Запись остаётся локальной, её можно отдельно включить в отчёт.','Up to 48 ordinary parts, no collisions, electrical parts or belts. Recording stays local; inclusion in a report is separately optional.')))
+  return root
+ }
  function renderList(){
   if(!body)return;activeId=null;body.dataset.view='list'
   body.replaceChildren(controlEl('h3',null,tr('Чем помочь?','How can we help?')))
   const topics=controlEl('div','cc-topics')
   for(const [id,label,icon] of [['editor',tr('Редактор и сборки','Editor and builds'),'box'],['account',tr('Аккаунт','Account'),'user'],['payment',tr('Оплата и Plus','Payments and Plus'),'shield'],['other',tr('Другой вопрос','Other question'),'chat']])topics.append(controlButton(label,()=>renderFaq(id,label),icon))
-  body.append(topics,systemCheckButton(),recoveryControls())
+  body.append(topics,systemCheckButton(),recoveryControls(),advancedDiagnostics())
   if(latest.length){body.append(controlEl('h3',null,tr('Мои обращения','My conversations')));for(const x of latest){const btn=controlButton('#'+x.number+' · '+(x.preview||'').slice(0,90),()=>thread(x.id),'chat','cc-case');if(x.unread)btn.classList.add('cc-new');body.append(btn)}}
   if(announcements.length){body.append(controlEl('h3',null,tr('Объявления','Announcements')));for(const a of announcements){const card=controlEl('article','cc-announcement');card.append(controlEl('p',null,a.body));if(!a.read)card.append(controlButton(tr('Прочитано','Mark read'),async()=>{try{await controlRequest('announcements',{action:'read',id:a.id});a.read=true;updateNotices();renderList()}catch{error()}},'check'));body.append(card)}}
   body.append(controlEl('small','cc-muted',tr('Не отправляй пароли, коды доступа или платёжные данные. Гостевой чат доступен в этом браузере.','Do not send passwords, access codes or payment data. Guest chat is available in this browser.')))
