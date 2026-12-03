@@ -1,5 +1,5 @@
 // Real surface visibility: ID-color render passes, without lighting or antialias.
-// Compare visible pixels to the same part rendered alone from the same camera.
+// Compare visible pixels to a target-only reference pass from the same camera.
 // Black occluders still write depth. Each target has a distinct 24-bit ID.
 export function countInstructionPixels(pixels,count){
  const hits=new Uint32Array(count+1)
