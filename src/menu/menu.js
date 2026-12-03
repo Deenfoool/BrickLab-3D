@@ -1,3 +1,4 @@
+import {createRouteNavigation} from './route-navigation.js?v=1'
 import {loadExampleDocument} from '../projects/example-loader.js?v=1'
 import {withDeadline} from '../compat/deadline.js?v=1'
 import {createSiteMotion} from './site-motion.js?v=showcase-motion-2'
@@ -8,7 +9,7 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-4'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-5'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -58,6 +59,7 @@ const libraryControls = libraryRoot.querySelector('[data-library-controls]')
 const libraryScroll = libraryRoot.querySelector('[data-library-scroll]')
 const librarySearch = libraryControls.querySelector('input')
 let renderedPage=null
+const routeNavigation=createRouteNavigation({readHash:()=>location.hash,writeHash:hash=>{location.hash=hash},applyRoute:applyNavigation})
 let communitySession
 let setSession
 let editorSession
@@ -130,9 +132,7 @@ function updateProjects(next) {
 
 function openProject(id) {
   try{localStorage.setItem('bricklab.lastOpenedProject',id)}catch{}
-  const hash = `#project/${id}`
-  if (location.hash === hash) render()
-  else location.hash = hash
+  routeNavigation.open(`#project/${id}`)
 }
 
 const collaborationJoins=new Map()
@@ -508,6 +508,7 @@ function currentPage() {
 
 async function refreshStudioLink(){const link=byId('timelapse-studio-link');if(!link)return;const token=++studioRequest;link.hidden=true;if(!cloudAccount.projectState().signedIn)return;try{const response=await fetch('/api/timelapse/access',{credentials:'same-origin',cache:'no-store'});if(token===studioRequest)link.hidden=!response.ok}catch{}}
 function render(initial = false) {
+  const routeHash=location.hash
   void refreshStudioLink()
   closeMenu()
   const t = strings()
@@ -589,7 +590,8 @@ function render(initial = false) {
   else closeLibrary()
   setStatus(requestedId && !activeProject ? 'missing' : storageWarning ? 'storageError' : null)
   if (returning && startupRoot.hidden) revealMenu(shell)
-  siteMotion.setRoute(activeProject?null:page+':'+location.hash)
+  siteMotion.setRoute(activeProject?null:page+':'+routeHash)
+  routeNavigation.markRendered(routeHash)
   return editorReady
 }
 
@@ -965,13 +967,16 @@ document.addEventListener('click', event => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') closeMenu(true)
 })
-window.addEventListener('hashchange', event => {
+function applyNavigation(previousHash) {
   notificationPopover.close()
   query.value = ''
-  if (['library','account'].includes(currentPage()) || ['#library','#account'].includes(new URL(event.oldURL).hash)) window.scrollTo(0, 0)
+  if (['library','account'].includes(currentPage()) || ['#library','#account'].includes(previousHash)) window.scrollTo(0, 0)
   render()
   if(currentPage()==='projects')void cloudAccount.refreshProjects()
-})
+}
+window.addEventListener('hashchange',()=>routeNavigation.sync())
+window.addEventListener('popstate',()=>routeNavigation.sync())
+window.addEventListener('pageshow',()=>routeNavigation.sync())
 window.addEventListener('focus',()=>{if(!document.hidden&&currentPage()!=='project'&&currentPage()!=='account')void cloudAccount.refreshNotifications()})
 window.addEventListener('storage', event => {
   if (event.key === 'bricklab.projects.v1' || event.key === null) {

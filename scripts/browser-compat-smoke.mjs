@@ -66,7 +66,7 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
    readTask=page.evaluate(()=>{
     const editor=document.querySelector('#editor'),shell=document.querySelector('.shell'),button=document.querySelector('#buggy-open'),status=document.querySelector('#status')
     const canvas=editor?.querySelector('[data-el="viewport"] canvas')
-    return {visibility:document.visibilityState,readyState:document.readyState,shellHidden:shell?.hidden,shellInert:shell?.inert,editorHidden:editor?.hidden,editorInert:editor?.inert,editorChildren:editor?.childElementCount,canvas:canvas?{width:canvas.width,height:canvas.height}:null,alert:editor?.querySelector('.editor-loading [role="alert"]')?.textContent?.slice(0,200),statusKey:status?.dataset.key,exampleDisabled:button?.disabled,exampleState:button?.dataset.exampleState,loaders:[...document.querySelectorAll('.startup:not([hidden])')].map(e=>({main:e.id==='startup',phase:e.dataset.phase,status:e.querySelector('[data-startup="status"]')?.textContent?.slice(0,120)})),events:window.__bricklabAuditEvents||[]}
+    return {visibility:document.visibilityState,readyState:document.readyState,shellHidden:shell?.hidden,shellInert:shell?.inert,editorHidden:editor?.hidden,editorInert:editor?.inert,editorChildren:editor?.childElementCount,canvas:canvas?{width:canvas.width,height:canvas.height}:null,alert:editor?.querySelector('.editor-loading [role="alert"]')?.textContent?.slice(0,200),statusKey:status?.dataset.key,exampleDisabled:button?.disabled,exampleState:button?.dataset.exampleState,renderedProject:!editor?.hidden&&!!canvas,loaders:[...document.querySelectorAll('.startup:not([hidden])')].map(e=>({main:e.id==='startup',phase:e.dataset.phase,status:e.querySelector('[data-startup="status"]')?.textContent?.slice(0,120)})),events:window.__bricklabAuditEvents||[]}
    }).then(value=>value,()=>null).finally(()=>{reading=false})
    let limit
    try{record.dom=await Promise.race([readTask,new Promise(resolve=>{limit=setTimeout(()=>resolve('evaluation timeout'),3000)})])}finally{clearTimeout(limit)}
@@ -77,6 +77,10 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
  try {
   context=await browser.newContext({...settings,...(engine==='firefox'?{}:{isMobile:profile!=='desktop'}),locale:'ru-RU',reducedMotion:process.env.BRICKLAB_MOTION==='normal'?'no-preference':'reduce'})
   page=await context.newPage()
+  if(process.env.BRICKLAB_SUPPRESS_PROJECT_HASHCHANGE==='1')await page.addInitScript(()=>{
+   window.addEventListener('hashchange',event=>{if(location.hash.startsWith('#project/'))event.stopImmediatePropagation()},true)
+   window.addEventListener('popstate',event=>{if(location.hash.startsWith('#project/'))event.stopImmediatePropagation()},true)
+  })
   if(diagnostic){
    await page.addInitScript(()=>{
     const events=window.__bricklabAuditEvents=[]
