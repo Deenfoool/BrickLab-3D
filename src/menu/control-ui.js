@@ -1,7 +1,7 @@
 import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
-import {openSystemCheck} from './system-check-ui.js?v=2'
+import {openSystemCheck} from './system-check-ui.js?v=3'
 import { analyzeSupportReport } from '../feedback/diagnostic-analysis.js?v=2'
-import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport, clearSupportDiagnostics } from '../feedback/support-diagnostics.js?v=4'
+import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport, clearSupportDiagnostics } from '../feedback/support-diagnostics.js?v=5'
 import {telegramIcon} from './telegram-icons.js'
 import {supportFaq,supportGreeting} from './support-faq.js?v=1'
 export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -73,7 +73,7 @@ export function controlMessageList(messages,lang,download){
  for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton((m.attachment.name===diagnosticFilename?'BrickLab Diagnostics':m.attachment.name)+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
  return list
 }
-export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices,getContext,appVersion='diagnostics-5'}){
+export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices,getContext,appVersion='diagnostics-6'}){
  const ru=()=>getLanguage()!=='en',tr=(a,b)=>ru()?a:b,launcher=controlButton('BrickLab Support',open,'headset','cc-launcher'),counter=document.querySelector('[data-live-online]'),live=document.querySelector('[data-live-metrics]'),badge=controlEl('span','cc-unread')
  launcher.hidden=true;badge.hidden=true;launcher.append(badge);launcher.setAttribute('aria-label','BrickLab Support');document.body.append(launcher)
  let checkDialog=null,panel=null,body=null,heading=null,activeId=null,owner=null,busy=false,polling=false,online=false,serial=0,latest=[],announcements=[],readyCookie=false

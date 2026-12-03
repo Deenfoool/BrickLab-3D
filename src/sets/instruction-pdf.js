@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=4'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=5'
 import { instructionPdfUrl } from './instruction-url.js'
 // Lazy-load the pinned legacy build for browsers with older PDF rendering APIs.
 const distribution = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/'

@@ -1,5 +1,5 @@
 import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=4'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=5'
 import {createRouteNavigation} from './route-navigation.js?v=1'
 import {loadExampleDocument} from '../projects/example-loader.js?v=1'
 import {withDeadline} from '../compat/deadline.js?v=1'
@@ -11,19 +11,19 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=diagnostics-5'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=diagnostics-6'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=diagnostics-5'
+import { createCloudAccount } from './account.js?v=diagnostics-6'
 import { createNotificationPopover } from './notifications.js?v=control-center-1'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=compat-2'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=compat-3'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
-import {mountControlCenter} from './control-ui.js?v=diagnostics-5'
+import {mountControlCenter} from './control-ui.js?v=diagnostics-6'
 import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
 import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=consent-2'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
@@ -435,7 +435,7 @@ function homeInstruction(project, signal, emptyModelArt) {
   const preview = byId('home-instruction-art')
   preview.replaceChildren(icon('book'))
   if (!book?.url) return
-  import('../sets/instruction-sources.js?v=diagnostics-5').then(({ instructionPagePreview }) => {
+  import('../sets/instruction-sources.js?v=diagnostics-6').then(({ instructionPagePreview }) => {
     if (signal.aborted) return
     const image = instructionPagePreview(set.number, book.url, page)?.image
     if (image) {
@@ -640,7 +640,7 @@ async function openSets() {
   const root = byId('sets-panel')
   root.textContent = strings().loadingLibrary
   try {
-    const { mountSetCatalog } = await import('../sets/catalog.js?v=diagnostics-5')
+    const { mountSetCatalog } = await import('../sets/catalog.js?v=diagnostics-6')
     if (controller.signal.aborted) return
     let initialQuery=pendingSetQuery;pendingSetQuery=''
     try{const target=sessionStorage.getItem('bricklab-instruction-return');if(/^\d{3,7}-\d{1,2}$/.test(target??'')){initialQuery=target;sessionStorage.removeItem('bricklab-instruction-return')}}catch{}
@@ -733,7 +733,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   let phase = 'loadEditorError',timedOut=false
   try {
     await withDeadline(async()=>{
-    const { mountEditor } = await import('../editor/editor.js?v=diagnostics-5')
+    const { mountEditor } = await import('../editor/editor.js?v=diagnostics-6')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {

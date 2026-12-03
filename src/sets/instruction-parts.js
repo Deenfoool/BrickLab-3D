@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=4'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=5'
 import { timeoutSignal } from './abort-signals.js?v=1'
 import {regionSilhouette} from './instruction-silhouette.js?v=smart-highlight-1'
 export async function instructionPartRegions(set, pdfId, page, {fetcher=fetch}={}) {

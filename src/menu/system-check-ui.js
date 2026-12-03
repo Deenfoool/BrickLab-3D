@@ -1,5 +1,5 @@
-import { runSystemCheck, systemCheckIds } from '../feedback/system-check.js?v=2'
-import { recordDiagnostic } from '../feedback/support-diagnostics.js?v=4'
+import { runSystemCheck, systemCheckIds } from '../feedback/system-check.js?v=3'
+import { recordDiagnostic } from '../feedback/support-diagnostics.js?v=5'
 
 export function openSystemCheck({lang,onComplete}={}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
