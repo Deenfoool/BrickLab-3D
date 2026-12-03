@@ -1,4 +1,4 @@
-import {controlEl as el,controlButton as btn,controlRequest,downloadSupportFile} from './control-ui.js?v=diagnostics-7'
+import {controlEl as el,controlButton as btn,controlRequest,downloadSupportFile} from './control-ui.js?v=diagnostics-8'
 
 export function renderDiagnosticRegistry({lang,signal,fetcher}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=el('section','cc-admin cc-registry'),status=el('p','account-muted'),metrics=el('div','cc-diagnostic-metrics'),list=el('div','cc-registry-list'),filters=el('div','community-actions')

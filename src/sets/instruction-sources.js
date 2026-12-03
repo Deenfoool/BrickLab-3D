@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=6'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=7'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import { knownBooks, normalizeBooks, safeBook } from './data.js?v=ducati-instructions-1'

@@ -75,7 +75,7 @@ function idbCheck(win,signal){
  })
 }
 async function pdfCheck(win,signal){
- const {createInstructionPdfReader}=await import('../sets/instruction-pdf.js?v=diagnostics-7')
+ const {createInstructionPdfReader}=await import('../sets/instruction-pdf.js?v=diagnostics-8')
  if(signal.aborted)throw signal.reason??aborted()
  const reader=createInstructionPdfReader(),canvas=win.document.createElement('canvas')
  const cancel=()=>reader.close()
