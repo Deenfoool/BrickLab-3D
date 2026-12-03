@@ -1,20 +1,20 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=5'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=6'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {boundedTask} from './instruction-task.js?v=recognition-v9-polish'
 import {reconcileCallouts} from './instruction-study.js?v=recognition-v9'
 import {createPageStudy} from './instruction-study-ui.js?v=recognition-v9-polish'
 import {instructionEvent} from './instruction-events.js'
 import {mountInstructionOffer} from './instruction-offer.js?v=welcome-1'
-import { node, control, setStrings } from './catalog.js?v=diagnostics-6'
+import { node, control, setStrings } from './catalog.js?v=diagnostics-7'
 import { safeBook, validateSet } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks,
   instructionPagePreview,
   instructionSources,
-} from './instruction-sources.js?v=diagnostics-6'
-import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=diagnostics-6'
+} from './instruction-sources.js?v=diagnostics-7'
+import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=diagnostics-7'
 import { canonicalInstructionUrl } from './instruction-url.js'
-import { createInstructionPdfReader } from './instruction-pdf.js?v=diagnostics-6'
+import { createInstructionPdfReader } from './instruction-pdf.js?v=diagnostics-7'
 
 const maxUnknownPages = 5000
 const pageWait = 6000

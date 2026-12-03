@@ -1,9 +1,9 @@
 import {blackBox} from '../feedback/black-box.js?v=1'
 import {inspectVersions} from '../feedback/version-inspector.js?v=1'
 import { crashRecovery } from '../feedback/crash-recovery.js?v=1'
-import {openSystemCheck} from './system-check-ui.js?v=3'
+import {openSystemCheck} from './system-check-ui.js?v=4'
 import { analyzeSupportReport } from '../feedback/diagnostic-analysis.js?v=2'
-import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport, clearSupportDiagnostics } from '../feedback/support-diagnostics.js?v=5'
+import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport, clearSupportDiagnostics } from '../feedback/support-diagnostics.js?v=6'
 import {telegramIcon} from './telegram-icons.js'
 import {supportFaq,supportGreeting} from './support-faq.js?v=1'
 export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -82,7 +82,7 @@ export function controlMessageList(messages,lang,download){
  for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton((m.attachment.name===diagnosticFilename?'BrickLab Diagnostics':m.attachment.name)+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
  return list
 }
-export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices,getContext,appVersion='diagnostics-6'}){
+export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices,getContext,appVersion='diagnostics-7'}){
  const ru=()=>getLanguage()!=='en',tr=(a,b)=>ru()?a:b,launcher=controlButton('BrickLab Support',open,'headset','cc-launcher'),counter=document.querySelector('[data-live-online]'),live=document.querySelector('[data-live-metrics]'),badge=controlEl('span','cc-unread')
  launcher.hidden=true;badge.hidden=true;launcher.append(badge);launcher.setAttribute('aria-label','BrickLab Support');document.body.append(launcher)
  let checkDialog=null,panel=null,body=null,heading=null,activeId=null,owner=null,busy=false,polling=false,online=false,serial=0,latest=[],announcements=[],readyCookie=false
@@ -136,7 +136,7 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
   toggle.type='checkbox';toggle.checked=blackBox.armed;toggle.onchange=()=>blackBox.arm(toggle.checked)
   label.append(toggle,document.createTextNode(tr(' Записать следующий поддерживаемый механический расчёт',' Record next supported mechanics calculation')))
   const check=controlButton(tr('Проверить версии приложения','Check app versions'),async()=>{check.disabled=true;const version=serial;try{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),6000);let result;try{result=await inspectVersions(window,appVersion,controller.signal)}finally{clearTimeout(timer)}if(version!==serial)return;status.textContent=result.client+' / '+result.server+' · '+(result.status==='mismatch'?tr('Обнаружено различие версий. Сохрани сборку перед обновлением страницы.','Version mismatch. Save your build before reloading.'):tr('Различий в наблюдаемых версиях не найдено.','No mismatch in observed versions.'))}catch{status.textContent=tr('Не удалось проверить версии.','Version check unavailable.')}finally{check.disabled=false}},'shield')
-  root.append(check,status,label,controlEl('small','cc-muted',blackBox.hasFixture?tr('Механический пример записан. Открой новое обращение или приложи отчёт.','Mechanics fixture recorded. Open a case or attach a report.'):tr('Запись выполняется один раз после включения.','Recording runs once after enabling.')),controlEl('small','cc-muted',tr('До 48 обычных деталей, без коллизий, электрики и ремней. Запись остаётся локальной, её можно отдельно включить в отчёт.','Up to 48 ordinary parts, no collisions, electrical parts or belts. Recording stays local; inclusion in a report is separately optional.')))
+  root.append(check,status,label,controlButton(tr('Удалить запись механики','Discard mechanics recording'),()=>{blackBox.arm(false);renderList()},'trash'),controlEl('small','cc-muted',blackBox.hasFixture?tr('Механический пример записан. Открой новое обращение или приложи отчёт.','Mechanics fixture recorded. Open a case or attach a report.'):tr('Запись выполняется один раз после включения.','Recording runs once after enabling.')),controlEl('small','cc-muted',tr('До 48 обычных деталей, без коллизий, электрики и ремней. Запись остаётся локальной, её можно отдельно включить в отчёт.','Up to 48 ordinary parts, no collisions, electrical parts or belts. Recording stays local; inclusion in a report is separately optional.')))
   return root
  }
  function renderList(){

@@ -1,5 +1,5 @@
 import {achievementName,achievements} from './achievement-catalog.js'
-import {controlEl as el,controlButton as btn,controlRequest,controlMessageList,controlIcon,downloadSupportFile} from './control-ui.js?v=diagnostics-6'
+import {controlEl as el,controlButton as btn,controlRequest,controlMessageList,controlIcon,downloadSupportFile} from './control-ui.js?v=diagnostics-7'
 export function renderControlAdmin({lang,signal,fetcher,mode}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=el('section','cc-admin'),status=el('p','account-muted'),content=el('div','cc-admin-content')
  const call=data=>controlRequest('admin',data,signal,fetcher),fail=()=>{status.textContent=t('Запрос не выполнен.','Request failed.')},refresh=()=>void load()
