@@ -32,7 +32,7 @@ export function prepareInstructionPage(progress, signal, reader) {
     recordDiagnostic('pdf.prepare','start',{set:progress.set.number,page:progress.page})
     const canvas = node('canvas')
     const controller=new AbortController(),request=combineSignals([signal,controller.signal,timeoutSignal(18000)])
-    const result=boundedTask(reader.render(source,progress.page,canvas,request),request,18000).then(value=>({value}),error=>({error}))
+    const result=boundedTask(reader.render(source,progress.page,canvas,request),request,18000).then(value=>{recordDiagnostic('pdf.prepare','ok',{set:progress.set.number,page:progress.page});return {value}},error=>{recordDiagnostic('pdf.prepare',request.aborted?'abort':'error',{set:progress.set.number,page:progress.page,error});return {error}})
     return {canvas,result,source,page:progress.page,decoded:result.then(({value})=>Boolean(value)),cancel:()=>controller.abort()}
   }
   const image = new Image()
@@ -381,6 +381,8 @@ export function mountInstructions(
       : []
     if (request.aborted) return []
     if(ready.length)study.update(ready)
+    const recognitionMeta={set:progress.set.number,page}
+    recordDiagnostic('pdf.recognition','start',recognitionMeta)
     recognitionStatus.textContent = ru ? 'Распознаём детали…' : 'Recognizing parts…'
     recognitionStatus.hidden = false
     try {
@@ -401,13 +403,15 @@ export function mountInstructions(
         recognitionStatus.textContent=(stage==='models'?(ru?'Сравниваем с 3D-библиотекой':'Comparing with 3D library'):(ru?'Сверяем с описью':'Checking inventory'))+' · '+regions.length+'/'+total
       })
       const extra=additional(detected)
+      recordDiagnostic('pdf.recognition',request.aborted?'abort':'ok',recognitionMeta)
       if(!request.aborted&&!ready.length&&!extra.length){recognitionStatus.textContent=detectedCount===0?(ru?'Не найдены выноски деталей на странице.':'No part callouts located on this page.'):(ru?'Найдено областей: '+detectedCount+' · Эталонов описи: '+(templateCount??'—')+(lastStage==='models-unavailable'?' · 3D-эталоны недоступны':''):'Callouts: '+detectedCount+' · Inventory references: '+(templateCount??'—')+(lastStage==='models-unavailable'?' · 3D references unavailable':''));recognitionStatus.hidden=false;return extra}
       if(!request.aborted){
         recognitionStatus.hidden=!(detectedCount>detected.length)
         if(!recognitionStatus.hidden)recognitionStatus.textContent=ru?'Часть деталей не распознана уверенно.':'Some parts could not be confidently recognized.'
       }
       return extra
-    } catch {
+    } catch (error) {
+      recordDiagnostic('pdf.recognition',request.aborted?'abort':'error',{...recognitionMeta,error})
       if(!request.aborted){recognitionStatus.textContent=ru?'Не удалось завершить распознавание. PDF доступен.':'Recognition could not finish. PDF is available.';recognitionStatus.hidden=false}
       return []
     }

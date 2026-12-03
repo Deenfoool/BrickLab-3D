@@ -513,7 +513,7 @@ function render(initial = false) {
   void refreshStudioLink()
   closeMenu()
   const t = strings()
-  const page = currentPage();renderedPage=page
+  const page = currentPage();if(renderedPage!==page)recordDiagnostic('route','info',{area:page==='project'?'editor':page});renderedPage=page
   if(page==='projects'&&cloudAccount.projectState().signedIn){location.replace('#account/projects');return}
   const home = page === 'home'
   const listVisible = page === 'projects'
@@ -994,7 +994,7 @@ void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 let telegramReady=false
 const telegramWelcome=mountTelegramWelcome({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,isReady:()=>telegramReady&&startupRoot.hidden&&!shell.hidden&&!shell.inert&&currentPage()!=='project'})
-const controlCenter=mountControlCenter({appVersion:new URL(import.meta.url).searchParams.get('v')??'dev',getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
+const controlCenter=mountControlCenter({getContext:()=>{const p=currentPage()==='project'?projects.find(x=>x.id===location.hash.slice('#project/'.length))?.document:null;return {set:p?.buildingSet?.set?.number,page:p?.buildingSet?.page,parts:p?.parts?.length,connections:p?.connections?.length}},appVersion:new URL(import.meta.url).searchParams.get('v')??'dev',getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
 function readyTelegram(){telegramReady=true;telegramWelcome.check();void controlCenter.start()}
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
  byId('funnel-popup-wrap').hidden=shell.hidden

@@ -33,7 +33,10 @@ function framesFor(error) {
 }
 function safeEvent(e) {
  if(!e||!stages.has(e.stage)||!states.has(e.state)||int(e.at,0,9e15)===null)return null
- return {at:e.at,stage:e.stage,state:e.state,set:safeSet(e.set),page:int(e.page,1,5000),http:int(e.http,100,599),ms:int(e.ms,0,600000),error:names.has(e.error)?e.error:null,code:knownCodes.has(e.code)||token(e.code,/^api-[1-5]\d\d$/)?e.code:null,frames:Array.isArray(e.frames)?e.frames.filter(f=>token(f,framePattern)).slice(0,6):[]}
+ return {at:e.at,stage:e.stage,state:e.state,area:areas.has(e.area)?e.area:null,set:safeSet(e.set),page:int(e.page,1,5000),http:int(e.http,100,599),ms:int(e.ms,0,600000),error:names.has(e.error)?e.error:null,code:knownCodes.has(e.code)||token(e.code,/^api-[1-5]\d\d$/)?e.code:null,frames:Array.isArray(e.frames)?e.frames.filter(f=>token(f,framePattern)).slice(0,6):[]}
+}
+function safeContext(e={}) {
+ return {set:safeSet(e.set),page:int(e.page,1,5000),parts:int(e.parts,0,1000000),connections:int(e.connections,0,2000000)}
 }
 function safeEnvironment(e={}) {
  const c=e.capabilities??{}
@@ -43,7 +46,7 @@ export function normalizeSupportReport(value) {
  if(!value||value.format!=='bricklab-support-diagnostics'||value.version!==1||!Array.isArray(value.events))return null
  const capturedAt=int(value.capturedAt,0,9e15)
  if(capturedAt===null)return null
- return {format:'bricklab-support-diagnostics',version:1,capturedAt,appVersion:safeVersion(value.appVersion),area:areas.has(value.area)?value.area:'other',environment:safeEnvironment(value.environment??{}),events:value.events.slice(-80).map(safeEvent).filter(e=>e&&e.at<=capturedAt&&capturedAt-e.at<=1800000)}
+ return {format:'bricklab-support-diagnostics',version:1,capturedAt,appVersion:safeVersion(value.appVersion),area:areas.has(value.area)?value.area:'other',environment:safeEnvironment(value.environment??{}),context:safeContext(value.context??{}),events:value.events.slice(-80).map(safeEvent).filter(e=>e&&e.at<=capturedAt&&capturedAt-e.at<=1800000)}
 }
 export function validSupportReport(value) {
  try { const clean=normalizeSupportReport(value);return !!clean&&JSON.stringify(clean)===JSON.stringify(value) } catch { return false }
@@ -62,20 +65,20 @@ export function createSupportCollector({clock=Date.now,limit=80}={}) {
   record(stage,state='info',data={}) {
    try {
     const error=data.error
-    const event=safeEvent({at:clock(),stage,state,set:data.set,page:data.page,http:data.http,ms:data.ms,error:error?(names.has(error.name)?error.name:'Error'):null,code:error?codeFor(error):null,frames:error?framesFor(error):[]})
+    const event=safeEvent({at:clock(),stage,state,area:data.area,set:data.set,page:data.page,http:data.http,ms:data.ms,error:error?(names.has(error.name)?error.name:'Error'):null,code:error?codeFor(error):null,frames:error?framesFor(error):[]})
     if(!event)return
     entries.push(event)
     while(entries.length>Math.min(80,Math.max(1,limit)))entries.shift()
    }catch{/* Diagnostics must not interrupt BrickLab. */}
   },
-  snapshot(win,appVersion,area) {
-   return normalizeSupportReport({format:'bricklab-support-diagnostics',version:1,capturedAt:clock(),appVersion,area,environment:environment(win),events:entries})
+  snapshot(win,appVersion,area,context) {
+   return normalizeSupportReport({format:'bricklab-support-diagnostics',version:1,capturedAt:clock(),appVersion,area,environment:environment(win),context,events:entries})
   }
  }
 }
 const collector=createSupportCollector()
 export const recordDiagnostic=(stage,state,data)=>collector.record(stage,state,data)
-export const supportReport=(win,version,area)=>collector.snapshot(win,version,area)
+export const supportReport=(win,version,area,context)=>collector.snapshot(win,version,area,context)
 export async function diagnosticFetch(stage,input,options,meta={},fetcher=globalThis.fetch) {
  const start=Date.now();recordDiagnostic(stage,'start',meta)
  try {const response=await fetcher(input,options);recordDiagnostic(stage,response.ok?'ok':'error',{...meta,http:response.status,ms:Date.now()-start});return response}

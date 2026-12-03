@@ -8,7 +8,9 @@ test('support report is bounded, classifies errors and excludes arbitrary text a
  c.record('catalog.open','ok',{set:'42218-1'})
  c.record('pdf.render','error',{set:'42218-1',page:2,error:{name:'TypeError',message:'AbortSignal.any is not a function; token=SECRET',stack:'at https://bricklab-3d.ru/src/sets/instructions.js?v=SECRET:331:4'}})
  c.record('pdf.access','error',{http:429,ms:123,secret:'SECRET'})
- const report=c.snapshot({navigator:{userAgent:'Mozilla Android 12; HarmonyOS; TXZ-W09; Chrome/114.0 HuaweiBrowser/16.0'}},'diagnostics-1','sets')
+ const report=c.snapshot({navigator:{userAgent:'Mozilla Android 12; HarmonyOS; TXZ-W09; Chrome/114.0 HuaweiBrowser/16.0'}},'diagnostics-1','sets',{set:'42218-1',page:2,parts:117,connections:8,name:'SECRET'})
+ assert.equal(report.context.parts,117)
+ assert.equal(report.context.set,'42218-1')
  assert.equal(report.environment.browser,'HuaweiBrowser 16.0')
  assert.equal(report.environment.model,'TXZ-W09')
  assert.equal(report.events.length,2)
@@ -17,6 +19,7 @@ test('support report is bounded, classifies errors and excludes arbitrary text a
  assert.ok(!JSON.stringify(report).includes('SECRET'))
  assert.equal(validSupportReport(report),true)
  assert.equal(validSupportReport({...report,token:'SECRET'}),false)
+ assert.equal(validSupportReport({...report,context:{...report.context,name:'SECRET'}}),false)
  const attachment={name:diagnosticFilename,mime:'application/json',data:Buffer.from(JSON.stringify(report)).toString('base64')}
  assert.equal(validateSupportAttachment(attachment),false)
  assert.equal(validateSupportAttachment({...attachment,consent:true}),true)
