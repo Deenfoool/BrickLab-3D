@@ -1,3 +1,4 @@
+import {staticShowcase} from './auth-vehicle-motion.js?v=1'
 import {createWorkshopLiveSession,liveSessionDirty} from './workshop-live.js?v=showcase-motion-2'
 import {livePreset} from './workshop-live-model.js'
 import {renderAccountPassword} from './account-password.js'
@@ -48,6 +49,7 @@ function field(label,type,autocomplete,maxLength){
 }
 export function createCloudAccount({root,link,getProjects,download,openCopy,linkLocal,createBuild=()=>{location.hash='#projects'},openLocal=id=>{location.hash='#project/'+id},previewsEnabled=()=>true,onNotifications=()=>{},onProjectsChanged=()=>{},onProjectsPanel=()=>{},api=createAuthClient(),cloud=createProjectsClient(),profiles=createProfileClient(),activityApi=createActivityClient(),communityApi=createCommunityClient()}){
  let lang='ru',visible=false,mode='login',user=null,checked=false,busy=false,error='',remote=[],historyId=null,history=[],feedback='',section='workshop',profileData=null,activityData=null,publicCard=null,publicLoaded=false,publicBuilds=[]
+ let authHeroController=null
  let workshopController=null,bureauController=null,bureauSelection={id:null},adminController=null,emailDraft='',securityFeedback=''
  let verificationResult=null,settingsTab='profile',portfolioDraft=null,liveDraft=null
  let adminRoute='',notificationError=false,bellRefreshing=false,bellRendered=false
@@ -141,6 +143,7 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
  function deepAdmin(){const hash=location.hash,m=/^#account\/admin\/(user|bug)\/([0-9a-f-]{36})$/i.exec(hash);if(m)return {initialMode:m[1]==='user'?'users':'bugs',initialQuery:m[2]};const tab=/^#account\/admin\/(overview|support|presence|knowledge|announcements|telegram|seo|season|rehearsal|referrals|users|reports|build-reports|bugs|audit|content|achievements)$/.exec(hash);return tab?{initialMode:tab[1]}:null}
  function render(){
    onProjectsPanel(null)
+   authHeroController?.abort();authHeroController=null
    workshopController?.abort();workshopController=null
    bureauController?.abort();bureauController=null;adminController?.abort();adminController=null
    label();publishNotifications();onProjectsChanged();if(!visible)return
@@ -169,7 +172,28 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
    }
    const panel=node('div','account-auth'),hero=node('div','account-auth-hero'),brand=node('div','account-brand','BRICKLAB CLOUD')
    hero.append(brand,node('h2',null,s.hero),node('p',null,s.intro))
-   const art=node('img','account-hero-art');art.src=new URL('../../assets/examples/5-plus-r-gearbox.webp',import.meta.url).href;art.alt='';hero.append(art)
+   const artHost=node('div','account-vehicle-host'),art=node('img','account-hero-art')
+   art.src=new URL('../../assets/startup/42099-hero.png?v=1',import.meta.url).href;art.alt='';art.decoding='async'
+   art.addEventListener('error',()=>{art.hidden=true},{once:true})
+   artHost.setAttribute('aria-hidden','true');artHost.append(art);hero.append(artHost)
+   const heroSignal=(authHeroController=new AbortController()).signal
+   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'),narrow=globalThis.matchMedia?.('(max-width: 800px)')
+   const low=()=>staticShowcase({reducedMotion:reduced?.matches,saveData:navigator.connection?.saveData,cores:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory,narrow:narrow?.matches})||!previewsEnabled()
+   let liveController=null
+   const stopLive=()=>{liveController?.abort();liveController=null}
+   function syncHero(){
+     if(heroSignal.aborted||low()){stopLive();return}
+     if(liveController)return
+     const controller=liveController=new AbortController()
+     // Yield until the login form has painted before importing WebGL.
+     requestAnimationFrame(()=>requestAnimationFrame(()=>{
+       if(controller.signal.aborted||heroSignal.aborted)return
+       void import('./auth-vehicle.js?v=1').then(m=>m.mountAuthVehicle(artHost,art,controller.signal)).catch(()=>{})
+     }))
+   }
+   for(const query of [reduced,narrow])query?.addEventListener?.('change',syncHero)
+   heroSignal.addEventListener('abort',()=>{stopLive();for(const query of [reduced,narrow])query?.removeEventListener?.('change',syncHero)},{once:true})
+   syncHero()
    const form=node('form','account-auth-form'),tabs=node('div','account-tabs')
    for(const k of ['login','register']){const b=action(s[k],()=>{mode=k;error='';securityFeedback='';render()});b.disabled=busy;b.setAttribute('aria-pressed',String(mode===k));tabs.append(b)}
    form.append(tabs,node('h2',null,s[mode]))
@@ -218,7 +242,7 @@ export function createCloudAccount({root,link,getProjects,download,openCopy,link
      else if(show&&route==='#account/achievements')section='achievements'
      else if(show&&changed&&['cloud','achievements'].includes(section))section='workshop'
      adminRoute=route
-     lang=next;visible=show;if(!show){onProjectsPanel(null);workshopController?.abort();workshopController=null;bureauController?.abort();bureauController=null;adminController?.abort();adminController=null}label();publishNotifications()
+     lang=next;visible=show;if(!show){onProjectsPanel(null);authHeroController?.abort();authHeroController=null;workshopController?.abort();workshopController=null;bureauController?.abort();bureauController=null;adminController?.abort();adminController=null}label();publishNotifications()
      if(!show&&!checked&&api.allowed&&!busy&&!notificationError)void refreshNotifications()
      if(show&&changed){render();if(api.allowed&&!busy){checked=false;refresh()}}else if(show&&!busy&&user)render()
    }
