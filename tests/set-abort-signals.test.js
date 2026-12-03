@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { combineSignals, timeoutSignal } from '../src/sets/abort-signals.js'
 
 test('legacy browser combines signals without AbortSignal.any', () => {
@@ -40,5 +41,13 @@ test('legacy browser has a timeout fallback', async () => {
   } finally {
     if (descriptor) Object.defineProperty(AbortSignal, 'timeout', descriptor)
     else delete AbortSignal.timeout
+  }
+})
+
+// Guard against accidentally reintroducing native-only calls in the instruction flow.
+test('instruction flow does not call native-only abort methods directly', () => {
+  for (const path of ['sets/catalog.js', 'sets/instruction-sources.js', 'sets/instructions.js', 'sets/instruction-parts.js', 'editor/editor.js']) {
+    const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /AbortSignal\s*\.\s*(any|timeout)\s*\(/, path)
   }
 })
