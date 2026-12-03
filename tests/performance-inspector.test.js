@@ -5,11 +5,11 @@ import {createSupportCollector,normalizeSupportReport,validSupportReport} from '
 test('active frame intervals exclude idle gaps and report actual main-pass counters',()=>{
  let now=10000;const p=createPerformanceInspector({clock:()=>now});const id=p.begin()
  const info={render:{calls:10,triangles:200},memory:{geometries:3,textures:4}}
- for(const time of [0,20,40,1040,1060])p.frame(time,4,info,id)
+ for(const time of [0,20,40,1040,1060])p.frame(time,4,info,id,time===1040?340:10)
  p.operation('collision',12,{contact:{kind:'budget'}});p.operation('kinematics',3);p.longTask(55)
  const w=p.snapshot().windows[0]
  assert.equal(w.frames,5);assert.equal(w.intervals,3);assert.equal(w.activeFps,50);assert.equal(w.frameP95Ms,20)
- assert.equal(w.graphics.calls,10);assert.equal(w.cpuRender.avgMs,4);assert.equal(w.collisionBudget,1);assert.equal(w.ops.collision.maxMs,12);assert.equal(w.longTasks.count,1)
+ assert.equal(w.scheduleWait.maxMs,340);assert.equal(w.scheduleWait.avgMs,76);assert.equal(w.graphics.calls,10);assert.equal(w.cpuRender.avgMs,4);assert.equal(w.collisionBudget,1);assert.equal(w.ops.collision.maxMs,12);assert.equal(w.longTasks.count,1)
  p.pause();p.frame(1080,4,info,id);assert.equal(p.snapshot().windows[0].intervals,3)
  p.end(id);p.frame(1100,4,info,id);assert.equal(p.snapshot().windows[0].frames,6)
  now+=65000;assert.equal(p.snapshot(),null)

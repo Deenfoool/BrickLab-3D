@@ -189,6 +189,8 @@ export function createScene(host, models, {language='ru'}={}) {
   let remoteFrameTime=0
   function invalidate() {
     if (!active || frame !== null || renderer.getContext().isContextLost()) return
+    const requestedAt=performance.now()
+    const visibleAtRequest=!canvas.ownerDocument.hidden
     frame = requestAnimationFrame(now => {
       frame = null
       if (!active || renderer.getContext().isContextLost()) return
@@ -206,7 +208,7 @@ export function createScene(host, models, {language='ru'}={}) {
         captureStats()
         outlines.render(camera, selectedId, highlights)
       }
-      if(!canvas.ownerDocument.hidden)performanceInspector.frame(now,performance.now()-renderStart,mainInfo,performanceScene)
+      if(!canvas.ownerDocument.hidden)performanceInspector.frame(now,performance.now()-renderStart,mainInfo,performanceScene,visibleAtRequest?Math.max(0,renderStart-requestedAt):undefined)
       else performanceInspector.pause()
       onViewChange?.()
       if(remoteMoving)invalidate()

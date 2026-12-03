@@ -20,7 +20,7 @@ export function normalizePerformance(value){
   const frames=integer(w.frames,100000),intervals=integer(w.intervals,100000)
   if(frames===null||intervals===null||intervals>frames)return null
   const normalizeTiming=t=>({count:integer(t?.count,100000)??0,avgMs:rounded(t?.avgMs),maxMs:rounded(t?.maxMs)})
-  return {at:w.at,mode:modes.includes(w.mode)?w.mode:null,frames,intervals,activeFps:rounded(w.activeFps),frameP95Ms:rounded(w.frameP95Ms),cpuRender:normalizeTiming(w.cpuRender),ops:Object.fromEntries(operations.map(k=>[k,normalizeTiming(w.ops?.[k])])),graphics:Object.fromEntries(countFields.map(k=>[k,integer(w.graphics?.[k])])),longTasks:normalizeTiming(w.longTasks),collisionBudget:integer(w.collisionBudget,100000)??0}
+  return {at:w.at,mode:modes.includes(w.mode)?w.mode:null,frames,intervals,activeFps:rounded(w.activeFps),frameP95Ms:rounded(w.frameP95Ms),cpuRender:normalizeTiming(w.cpuRender),...(w.scheduleWait?{scheduleWait:normalizeTiming(w.scheduleWait)}:{}),ops:Object.fromEntries(operations.map(k=>[k,normalizeTiming(w.ops?.[k])])),graphics:Object.fromEntries(countFields.map(k=>[k,integer(w.graphics?.[k])])),longTasks:normalizeTiming(w.longTasks),collisionBudget:integer(w.collisionBudget,100000)??0}
  }).filter(Boolean)
  return {version:1,windows}
 }
@@ -30,7 +30,7 @@ export function createPerformanceInspector({clock=Date.now,windowMs=5000,maxWind
   const at=Math.floor(clock()/windowMs)*windowMs
   let b=buckets[buckets.length-1]
   if(!b||b.at!==at||b.mode!==mode){
-   b={at,mode,frames:0,intervals:0,intervalSum:0,samples:[],cpu:totals(),ops:Object.fromEntries(operations.map(k=>[k,totals()])),graphics:graphics(),longTasks:totals(),collisionBudget:0}
+   b={at,mode,frames:0,intervals:0,intervalSum:0,samples:[],cpu:totals(),wait:totals(),ops:Object.fromEntries(operations.map(k=>[k,totals()])),graphics:graphics(),longTasks:totals(),collisionBudget:0}
    buckets.push(b);if(buckets.length>maxWindows)buckets.shift()
   }
   return b
@@ -42,9 +42,9 @@ export function createPerformanceInspector({clock=Date.now,windowMs=5000,maxWind
   clear,
   mode(value){if(mode!==value){mode=modes.includes(value)?value:null;lastFrame=null}},
   pause(){lastFrame=null},
-  frame(timestamp,cpuMs,info,id=scene){
+  frame(timestamp,cpuMs,info,id=scene,waitMs){
    if(!active||id!==scene||!duration(cpuMs)||!Number.isFinite(timestamp))return
-   const b=bucket();b.frames++;add(b.cpu,cpuMs);b.graphics=graphics(info)
+   const b=bucket();b.frames++;add(b.cpu,cpuMs);add(b.wait,waitMs);b.graphics=graphics(info)
    if(lastFrame!==null){
     const dt=timestamp-lastFrame
     // Separate bursts from idle gaps or hidden-tab throttling. FPS is conditional.
@@ -65,7 +65,7 @@ export function createPerformanceInspector({clock=Date.now,windowMs=5000,maxWind
    const now=clock()
    const windows=buckets.filter(b=>now-b.at<=60000&&now>=b.at).map(b=>{
     const sorted=b.samples.slice().sort((a,c)=>a-c)
-    return {at:b.at,mode:b.mode,frames:b.frames,intervals:b.intervals,activeFps:b.intervals>=2?rounded(1000*b.intervals/b.intervalSum):null,frameP95Ms:sorted.length>=2?rounded(sorted[Math.ceil(sorted.length*.95)-1]):null,cpuRender:summary(b.cpu),ops:Object.fromEntries(operations.map(k=>[k,summary(b.ops[k])])),graphics:b.graphics,longTasks:summary(b.longTasks),collisionBudget:b.collisionBudget}
+    return {at:b.at,mode:b.mode,frames:b.frames,intervals:b.intervals,activeFps:b.intervals>=2?rounded(1000*b.intervals/b.intervalSum):null,frameP95Ms:sorted.length>=2?rounded(sorted[Math.ceil(sorted.length*.95)-1]):null,cpuRender:summary(b.cpu),scheduleWait:summary(b.wait),ops:Object.fromEntries(operations.map(k=>[k,summary(b.ops[k])])),graphics:b.graphics,longTasks:summary(b.longTasks),collisionBudget:b.collisionBudget}
    })
    return windows.length?normalizePerformance({version:1,windows}):null
   }
