@@ -1,11 +1,12 @@
+import { combineSignals } from '../sets/abort-signals.js?v=1'
 import {flexibleAxleProfiles,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
 import {flexibleAxleSeats,buildFlexibleAxlePlacement} from './flexible-axle-placement.js'
 import { loadPartIndex, enrichInventory, normalizeDocumentDesigns } from '../catalog/part-resolver.js?v=vehicle-reference-4'
-import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=recognition-v9.3'
+import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=legacy-abort-2'
 import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=recognition-recovery-1'
 import { mountSetPalette } from '../sets/palette.js?v=recognition-v9'
 import { inspectSetPart } from '../sets/inspect.js'
-import { node, control } from '../sets/catalog.js'
+import { node, control } from '../sets/catalog.js?v=legacy-abort-1'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
@@ -1708,7 +1709,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
       const valid=()=>!signal.aborted&&!task.signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
-      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, signal:AbortSignal.any([signal,task.signal]),yieldTask:async()=>{
+      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, signal:combineSignals([signal,task.signal]),yieldTask:async()=>{
         await new Promise(resolve=>setTimeout(resolve,0))
         if(!valid())task.abort()
       } })
