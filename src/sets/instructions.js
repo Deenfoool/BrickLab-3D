@@ -1,19 +1,20 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {boundedTask} from './instruction-task.js?v=recognition-v9-polish'
 import {reconcileCallouts} from './instruction-study.js?v=recognition-v9'
 import {createPageStudy} from './instruction-study-ui.js?v=recognition-v9-polish'
 import {instructionEvent} from './instruction-events.js'
 import {mountInstructionOffer} from './instruction-offer.js?v=welcome-1'
-import { node, control, setStrings } from './catalog.js?v=legacy-abort-1'
+import { node, control, setStrings } from './catalog.js?v=diagnostics-1'
 import { safeBook, validateSet } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks,
   instructionPagePreview,
   instructionSources,
-} from './instruction-sources.js?v=legacy-abort-1'
-import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=legacy-abort-2'
+} from './instruction-sources.js?v=diagnostics-1'
+import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=diagnostics-1'
 import { canonicalInstructionUrl } from './instruction-url.js'
-import { createInstructionPdfReader } from './instruction-pdf.js?v=recognition-recovery-1'
+import { createInstructionPdfReader } from './instruction-pdf.js?v=diagnostics-1'
 
 const maxUnknownPages = 5000
 const pageWait = 6000
@@ -28,6 +29,7 @@ export function prepareInstructionPage(progress, signal, reader) {
   if (local || !display?.image || (reader&&signal&&canonicalInstructionUrl(entry?.url))) {
     const source = local ?? entry?.url
     if (!reader || !signal || !source) return null
+    recordDiagnostic('pdf.prepare','start',{set:progress.set.number,page:progress.page})
     const canvas = node('canvas')
     const controller=new AbortController(),request=combineSignals([signal,controller.signal,timeoutSignal(18000)])
     const result=boundedTask(reader.render(source,progress.page,canvas,request),request,18000).then(value=>({value}),error=>({error}))
@@ -289,6 +291,8 @@ export function mountInstructions(
     previewStatus.hidden = false
     previewStatus.textContent = ru ? 'Загружаем страницу…' : 'Loading page…'
     const pageNumber = progress.page
+    const diagnosticMeta={set:progress.set.number,page:pageNumber}
+    recordDiagnostic('pdf.render','start',diagnosticMeta)
     // Access is checked only for canonical remote books. User PDFs and OBT remain free.
     let interactive=true,serverOnly=false,locked=false
     const canonicalBook=canonicalInstructionUrl(entry.url)
@@ -298,7 +302,7 @@ export function mountInstructions(
       interactive=false
       try{
         const query=new URLSearchParams({set:progress.set.number,book:entry.url,page:String(pageNumber)})
-        const response=await fetch('/api/commerce/instruction-access?'+query,{signal:combineSignals([signal,timeoutSignal(3000)]),credentials:'same-origin',cache:'no-store'})
+        const response=await diagnosticFetch('pdf.access','/api/commerce/instruction-access?'+query,{signal:combineSignals([signal,timeoutSignal(3000)]),credentials:'same-origin',cache:'no-store'},diagnosticMeta)
         if(response.ok){const policy=await response.json();interactive=policy.interactive===true;serverOnly=policy.supported===true;locked=policy.mode==='release'&&!interactive}
       }catch{/* The original PDF is still available. Retry restores overlays when the API recovers. */}
     }
@@ -318,6 +322,7 @@ export function mountInstructions(
       credit.hidden=false;credit.textContent='BrickInstructions'
       // The alternate artwork is a viewing fallback, not proof of matching crop or edition.
       // Keep overlays tied to the exact original PDF coordinate system.
+      recordDiagnostic('pdf.preview','ok',diagnosticMeta)
       showPage(image.naturalWidth/image.naturalHeight,false,signal)
       if(interactive&&findPart){
         recognitionStatus.textContent=ru?'Оригинальный PDF недоступен. Резервное изображение без подсказок.':'Original PDF unavailable. Preview image without hints.'
@@ -348,10 +353,11 @@ export function mountInstructions(
       canvas.setAttribute('aria-label', pageLabel(shown))
       preview.append(canvas)
       const regions = interactive && findPart && (serverOnly?instructionPartRegions(progress.set.number,privatePdfId,shown).catch(()=>[]):resolvePdfRegions(local ? null : privatePdfId, source, shown, pages, canvas, signal))
+      recordDiagnostic('pdf.render','ok',diagnosticMeta)
       showPage(canvas.width / canvas.height, regions, signal)
     } catch (error) {
       if (signal.aborted) return
-      console.warn('[BrickLab] Instruction page rendering failed:', error)
+      recordDiagnostic('pdf.render','error',{...diagnosticMeta,error});console.warn('[BrickLab] Instruction page rendering failed:', error)
       prepared?.cancel?.()
       pdf.close()
       if(await showIndexedPreview())return

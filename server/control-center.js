@@ -1,3 +1,4 @@
+import { diagnosticFilename, diagnosticLimit, validSupportReport } from '../src/feedback/support-diagnostics.js'
 import {createHash,randomBytes} from 'node:crypto'
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const token=/^[a-f0-9]{64}$/
@@ -14,6 +15,7 @@ export function validateSupportAttachment(d){
  if(d.mime==='image/png')return bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))
  if(d.mime==='image/jpeg')return bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex'))
  if(d.mime==='image/webp')return bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'
+ if(d.name===diagnosticFilename){if(d.mime!=='application/json'||d.consent!==true||bytes.length>diagnosticLimit)return false;try{return validSupportReport(JSON.parse(bytes.toString('utf8')))}catch{return false}}
  if(d.mime==='application/json'&&/\.(bricklab|json)$/i.test(d.name)){try{const x=JSON.parse(bytes.toString('utf8'));return x?.format==='bricklab-3d'&&x.version===1&&typeof x.name==='string'&&Array.isArray(x.parts)&&Array.isArray(x.connections)}catch{return false}}
  return false
 }

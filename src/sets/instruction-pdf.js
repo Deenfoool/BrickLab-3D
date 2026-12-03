@@ -1,14 +1,18 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import { instructionPdfUrl } from './instruction-url.js'
 // Lazy-load the pinned legacy build for browsers with older PDF rendering APIs.
 const distribution = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/'
 let library
 
 function loadPdfJs() {
+  if(!library)recordDiagnostic('pdf.library','start')
   library ??= import('../../vendor/pdfjs/pdf.min.mjs').then(pdf => {
+    recordDiagnostic('pdf.library','ok')
     pdf.GlobalWorkerOptions.workerSrc = new URL('../../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href
     return pdf
   }).catch(error => {
     library = undefined
+    recordDiagnostic('pdf.library','error',{error})
     throw error
   })
   return library
@@ -28,6 +32,7 @@ export function createInstructionPdfReader(load = loadPdfJs) {
     const session = { source }
     active = session
     session.promise = (async () => {
+      recordDiagnostic('pdf.document','start')
       const pdf = await load()
       session.ops = pdf.OPS
       const input = typeof source === 'string'
@@ -47,8 +52,11 @@ export function createInstructionPdfReader(load = loadPdfJs) {
         iccUrl: `${distribution}iccs/`,
         enableXfa: false,
       })
-      return session.task.promise
+      const document=await session.task.promise
+      recordDiagnostic('pdf.document','ok')
+      return document
     })().catch(error => {
+      recordDiagnostic('pdf.document',error?.name==='AbortError'?'abort':'error',{error})
       if (active === session) close()
       throw error
     })

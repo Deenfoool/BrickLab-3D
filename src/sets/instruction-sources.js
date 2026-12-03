@@ -1,3 +1,4 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 import { knownBooks, normalizeBooks, safeBook } from './data.js?v=ducati-instructions-1'
@@ -153,9 +154,9 @@ export async function discoverBooks(setNumber, signal) {
 
   // The official set page covers new releases that are not in BrickDB yet.
   try {
-    const response = await fetch(`/api/instructions/books?set=${encodeURIComponent(setNumber)}`, {
+    const response = await diagnosticFetch('books.lookup',`/api/instructions/books?set=${encodeURIComponent(setNumber)}`, {
       signal: combineSignals([signal, timeoutSignal(30_000)]), credentials: 'same-origin',
-    })
+    },{set:setNumber})
     if (response.ok) {
       const books = normalizeBooks((await response.json()).books)
       if (books.length) return books

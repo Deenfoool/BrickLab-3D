@@ -1,3 +1,4 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import { setSearchParams } from './filters.js'
 import { instructionTheme, matchesInstructionTheme } from './instruction-theme.js'
 import { knownBooks, validateSet } from './data.js?v=browser-recognition'
@@ -6,7 +7,7 @@ let enabled = false
 export async function initRebrickable(signal) {
   enabled = false
   try {
-    const response = await fetch(endpoint+'config', {signal,credentials:'same-origin',redirect:'error'})
+    const response = await diagnosticFetch('catalog.config',endpoint+'config', {signal,credentials:'same-origin',redirect:'error'})
     if(response.ok) enabled=(await response.json()).enabled===true
   }catch{}
   return enabled
@@ -16,7 +17,7 @@ async function request(path, signal) {
   if (!enabled) throw Error('catalog-disabled')
   const url = new URL(path, new URL(endpoint,location.origin))
   if(url.origin!==location.origin || !url.pathname.startsWith(endpoint))throw Error('invalid-page')
-  const response = await fetch(url, {signal,credentials:'same-origin',redirect:'error'})
+  const response = await diagnosticFetch(url.pathname.includes('/parts/')?'catalog.parts':/\/sets\/[^/]+\/$/.test(url.pathname)?'catalog.set':'catalog.list',url,{signal,credentials:'same-origin',redirect:'error'},{set:url.pathname.match(/\/sets\/([^/]+)\//)?.[1]})
   if (!response.ok) throw Error('api-'+response.status)
   return response.json()
 }

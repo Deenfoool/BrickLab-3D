@@ -1,3 +1,4 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 
@@ -9,12 +10,12 @@ import {
   hasRebrickable,
   loadSetPage,
   importSet,
-} from './rebrickable.js?v=technic-only-1'
+} from './rebrickable.js?v=diagnostics-1'
 import { safeImage, validateSet, normalizeSetBooks } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks, indexedBooks,
   instructionSources,
-} from './instruction-sources.js?v=legacy-abort-1'
+} from './instruction-sources.js?v=diagnostics-1'
 import {mountSandboxPack} from './sandbox-pack.js'
 import {instructionEvent} from './instruction-events.js'
 import { mountInstructionOffer } from './instruction-offer.js?v=welcome-1'
@@ -114,7 +115,7 @@ export async function mountSetCatalog(
 ) {
   const t = setStrings(language)
   function reportCatalogError(error) {
-    console.warn('[BrickLab] Set catalog operation failed:', error)
+    recordDiagnostic('catalog.error','error',{error});console.warn('[BrickLab] Set catalog operation failed:', error)
     return error?.message === 'api-429' ? t.rateLimited : t.error
   }
   const ru = language === 'ru', tr = (a,b) => ru ? a : b
@@ -214,7 +215,7 @@ export async function mountSetCatalog(
   }
   function showDetails(set) {
     if(!matchesInstructionTheme(set.themeId,activeFilters.themeId))return
-    instructionEvent(set.number,'set_open')
+    recordDiagnostic('catalog.open','ok',{set:set.number});instructionEvent(set.number,'set_open')
     const describe = () => {
       const count = set.inventory
         .filter((item) => !item.spare)

@@ -1,3 +1,4 @@
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=1'
 import {createRouteNavigation} from './route-navigation.js?v=1'
 import {loadExampleDocument} from '../projects/example-loader.js?v=1'
 import {withDeadline} from '../compat/deadline.js?v=1'
@@ -9,19 +10,19 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=legacy-abort-2'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=diagnostics-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
 import { createCommunityClient } from './community-client.js?v=community-options-1'
 import { createProjectsClient,cloudLink,mergeProjectGallery } from './projects-client.js?v=profile-gallery-1'
-import { createCloudAccount } from './account.js?v=auth-vehicle-1'
+import { createCloudAccount } from './account.js?v=diagnostics-1'
 import { createNotificationPopover } from './notifications.js?v=control-center-1'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=compat-2'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
 import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=compat-3'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
-import {mountControlCenter} from './control-ui.js?v=faq-1'
+import {mountControlCenter} from './control-ui.js?v=diagnostics-1'
 import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
 import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=consent-2'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
@@ -433,7 +434,7 @@ function homeInstruction(project, signal, emptyModelArt) {
   const preview = byId('home-instruction-art')
   preview.replaceChildren(icon('book'))
   if (!book?.url) return
-  import('../sets/instruction-sources.js?v=legacy-abort-1').then(({ instructionPagePreview }) => {
+  import('../sets/instruction-sources.js?v=diagnostics-1').then(({ instructionPagePreview }) => {
     if (signal.aborted) return
     const image = instructionPagePreview(set.number, book.url, page)?.image
     if (image) {
@@ -638,7 +639,7 @@ async function openSets() {
   const root = byId('sets-panel')
   root.textContent = strings().loadingLibrary
   try {
-    const { mountSetCatalog } = await import('../sets/catalog.js?v=legacy-abort-1')
+    const { mountSetCatalog } = await import('../sets/catalog.js?v=diagnostics-1')
     if (controller.signal.aborted) return
     let initialQuery=pendingSetQuery;pendingSetQuery=''
     try{const target=sessionStorage.getItem('bricklab-instruction-return');if(/^\d{3,7}-\d{1,2}$/.test(target??'')){initialQuery=target;sessionStorage.removeItem('bricklab-instruction-return')}}catch{}
@@ -646,6 +647,7 @@ async function openSets() {
       resume: openProject,
       practice:()=>beginTutorial('quick'),
       begin(set) {
+        recordDiagnostic('build.start','info',{set:set.number})
         const data = newProject(set.name)
         data.buildingSet = { set, book: 0, page: 1 }
         addProject(data)
@@ -724,10 +726,11 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   const transition = showLoading ? showEditorLoading(loadingTemplate.cloneNode(true), editorRoot, {
     language, set: guidedSet, signal: controller.signal,
   }) : null
+  recordDiagnostic('editor.mount','start',{set:guidedSet?.number})
   let phase = 'loadEditorError',timedOut=false
   try {
     await withDeadline(async()=>{
-    const { mountEditor } = await import('../editor/editor.js?v=legacy-abort-2')
+    const { mountEditor } = await import('../editor/editor.js?v=diagnostics-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {
@@ -759,10 +762,11 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
     })
     },(project.document.parts?.length??0)>500?300000:120000,{onTimeout:()=>{timedOut=true;controller.abort()},message:'Editor initialization timed out'})
     collaborationJoins.delete(project.id)
+    if(!controller.signal.aborted)recordDiagnostic('editor.mount','ok',{set:guidedSet?.number})
     if (!controller.signal.aborted){await transition?.finish();if(!controller.signal.aborted)void recordFunnel('editor')}
   } catch (error) {
     if (editorSession!==session||(controller.signal.aborted&&!timedOut))return
-    console.error(error)
+    recordDiagnostic('editor.mount','error',{set:guidedSet?.number,error});console.error(error)
     const panel = element('div', 'editor-loading')
     const back = element('a', null, t.home)
     back.href = '#projects'
@@ -990,7 +994,7 @@ void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 let telegramReady=false
 const telegramWelcome=mountTelegramWelcome({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,isReady:()=>telegramReady&&startupRoot.hidden&&!shell.hidden&&!shell.inert&&currentPage()!=='project'})
-const controlCenter=mountControlCenter({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
+const controlCenter=mountControlCenter({appVersion:new URL(import.meta.url).searchParams.get('v')??'dev',getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
 function readyTelegram(){telegramReady=true;telegramWelcome.check();void controlCenter.start()}
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
  byId('funnel-popup-wrap').hidden=shell.hidden

@@ -509,7 +509,7 @@ export function connectAuthStore(env = process.env) {
       const top=await tx`select "displayName",xp,"position" from bricklab.achievement_rankings(0) order by "position",id limit 10`
       return {displayName:profile?.displayName??u.displayName,username:u.username,commerceMode:environment,plus:commerce.plus,plusUntil:commerce.plusUntil,appearance:{background:appearance.background,coverTheme:profile?.cover??'blueprint',achievementStyle:appearance.achievementStyle,supportBadge:appearance.supportBadge,hasAvatar:!!appearance.avatarUrl,hasCover:!!appearance.coverUrl},awards,xp:awards.reduce((n,a)=>n+a.xp,0),rank:p?.summary?.rank??null,...counts,popular:popular??null,marketing:prefs.data.marketing,personalPush:prefs.data.personalPush,top,inbox:[...inbox.data,...inbox.personal].sort((a,b)=>Date.parse(b.sentAt)-Date.parse(a.sentAt)).slice(0,50)}
     })},
-    async cleanup() { await sql`delete from bricklab.sessions where expires_at <= now()`;await sql`delete from bricklab.account_tokens where expires_at <= now()`;await sql`select bricklab.funnel_cleanup()`;await sql`select bricklab.control_cleanup()` },
+    async cleanup() { await sql`delete from bricklab.sessions where expires_at <= now()`;await sql`delete from bricklab.account_tokens where expires_at <= now()`;await sql`select bricklab.funnel_cleanup()`;await sql`select bricklab.control_cleanup()`;await sql`select bricklab.control_diagnostics_cleanup()` },
     async close() { await sql.end({ timeout: 5 }) },
   }
 }

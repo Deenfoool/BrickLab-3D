@@ -1,3 +1,4 @@
+import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport } from '../feedback/support-diagnostics.js?v=1'
 import {telegramIcon} from './telegram-icons.js'
 import {supportFaq,supportGreeting} from './support-faq.js?v=1'
 export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -16,16 +17,41 @@ export async function controlRequest(route,data,signal,fetcher=globalThis.fetch)
  const d=await r.json();if(!r.ok)throw Error(d.error??'control_request_failed')
  return d
 }
+
+function diagnosticsChoice(lang,getArea,version){
+ const ru=lang!=='en',t=(a,b)=>ru?a:b,root=controlEl('div','cc-diagnostics-choice'),consent=controlEl('input'),label=controlEl('label','cc-muted'),details=controlEl('details','cc-diagnostics'),preview=controlEl('pre'),summary=controlEl('summary',null,t('Посмотреть технический отчёт','Preview technical report'))
+ consent.type='checkbox';label.append(consent,document.createTextNode(t(' Приложить технический отчёт к обращению (необязательно)',' Attach technical report to this case (optional)')))
+ details.append(summary,preview);details.hidden=true;root.append(label,details)
+ let report=null
+ consent.onchange=()=>{report=consent.checked?supportReport(window,version,getArea()):null;preview.textContent=report?JSON.stringify(report,null,2):'';details.hidden=!report}
+ return {root,consent,getReport:()=>report}
+}
+async function attachDiagnostics(request,id,report,language){
+ const bytes=new TextEncoder().encode(JSON.stringify(report))
+ if(bytes.length>diagnosticLimit)throw Error('diagnostic_limit')
+ let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte)
+ return request({action:'attach',id,name:diagnosticFilename,mime:'application/json',data:btoa(binary),language,consent:true})
+}
+function showDiagnostics(data,bytes){
+ const report=JSON.parse(new TextDecoder().decode(bytes));if(!validSupportReport(report))throw Error('invalid_diagnostic')
+ const dialog=controlEl('dialog','cc-diagnostic-dialog'),title=controlEl('h2',null,'BrickLab Diagnostics'),pre=controlEl('pre',null,JSON.stringify(report,null,2)),ru=document.documentElement.lang!=='en'
+ const close=controlButton(ru?'Закрыть':'Close',()=>dialog.close(),'x')
+ const save=controlButton(ru?'Скачать JSON':'Download JSON',()=>saveSupportBytes(data.name,bytes),'box')
+ dialog.append(title,pre,save,close);dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal()
+}
+function saveSupportBytes(name,bytes){
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=controlEl('a')
+ a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
 export async function downloadSupportFile(request,id,attachmentId){
- const d=await request({id,attachmentId}),binary=atob(d.data),bytes=Uint8Array.from(binary,x=>x.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=controlEl('a')
- a.href=url;a.download=d.name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)
+ const d=await request({id,attachmentId}),bytes=Uint8Array.from(atob(d.data),x=>x.charCodeAt(0));if(d.name===diagnosticFilename){showDiagnostics(d,bytes);return}saveSupportBytes(d.name,bytes)
 }
 export function controlMessageList(messages,lang,download){
  const list=controlEl('div','cc-messages')
- for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton(m.attachment.name+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
+ for(const m of messages??[]){const node=controlEl('article','cc-message cc-'+m.sender),label=m.sender==='bot'?(lang==='en'?'Automatic helper':'Автоматический помощник'):m.sender==='operator'?(lang==='en'?'Support':'Поддержка'):(lang==='en'?'Visitor':'Посетитель');node.append(controlEl('small',null,label),controlEl('p',null,m.body),controlEl('time',null,new Date(m.createdAt).toLocaleString(lang)));if(m.attachment&&download){const a=controlButton((m.attachment.name===diagnosticFilename?'BrickLab Diagnostics':m.attachment.name)+' · '+Math.ceil(m.attachment.size/1024)+' KB',async()=>{a.disabled=true;try{await download(m.attachment.id)}catch{a.title=lang==='en'?'Download failed':'Не удалось скачать'}finally{a.disabled=false}},'box','workspace-action');node.append(a)}list.append(node)}
  return list
 }
-export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices}){
+export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNotices,appVersion='diagnostics-1'}){
  const ru=()=>getLanguage()!=='en',tr=(a,b)=>ru()?a:b,launcher=controlButton('BrickLab Support',open,'headset','cc-launcher'),counter=document.querySelector('[data-live-online]'),live=document.querySelector('[data-live-metrics]'),badge=controlEl('span','cc-unread')
  launcher.hidden=true;badge.hidden=true;launcher.append(badge);launcher.setAttribute('aria-label','BrickLab Support');document.body.append(launcher)
  let panel=null,body=null,heading=null,activeId=null,owner=null,busy=false,polling=false,online=false,serial=0,latest=[],announcements=[],readyCookie=false
@@ -83,12 +109,12 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
  }
  function compose(category,label){
   if(!body)return;activeId=null;body.dataset.view='compose';const area=controlEl('textarea');area.maxLength=2000;area.placeholder=tr('Опиши проблему…','Describe your issue…');area.setAttribute('aria-label',area.placeholder)
-  const consent=controlEl('input');consent.type='checkbox';const diagnostic=controlEl('label','cc-muted');diagnostic.append(consent,document.createTextNode(tr(' Приложить технические сведения о браузере и разделе',' Include browser and page diagnostics')))
+  const diagnostic=diagnosticsChoice(getLanguage(),getArea,appVersion)
   const submit=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;submit.disabled=true;const version=serial
-   try{if(!readyCookie)await beat();const d=await request({action:'create',category,language:ru()?'ru':'en',body:(area.value.trim()+(consent.checked?'\n\n[Diagnostic] '+getArea()+' · '+String(navigator.userAgent).slice(0,240)+' · '+screen.width+'×'+screen.height:'')).slice(0,2000)});if(version===serial&&panel)await thread(d.id)}catch{error()}finally{busy=false;submit.disabled=false}
+   try{const report=diagnostic.getReport();if(!readyCookie)await beat();if(version!==serial)return;const d=await request({action:'create',category,language:ru()?'ru':'en',body:area.value.trim()});if(version!==serial||!panel)return;let failed=false;if(report){try{await attachDiagnostics(request,d.id,report,ru()?'ru':'en')}catch{failed=true}}if(version===serial&&panel){await thread(d.id);if(failed&&body&&activeId===d.id)body.append(controlEl('p','cc-error',tr('Обращение создано, но отчёт не прикрепился. Можно отправить его отдельно.','Case created, but the report was not attached. You can send it separately.')))}}catch{error()}finally{busy=false;submit.disabled=false}
   },'send','workspace-action primary')
   const greeting=controlEl('article','cc-message cc-bot cc-greeting');greeting.append(controlEl('small',null,tr('Автоматический помощник','Automatic helper')),controlEl('p',null,supportGreeting(getLanguage())))
-  body.replaceChildren(controlButton(tr('Назад к вопросам','Back to questions'),()=>renderFaq(category,label),'arrow'),greeting,area,diagnostic,submit);area.focus()
+  body.replaceChildren(controlButton(tr('Назад к вопросам','Back to questions'),()=>renderFaq(category,label),'arrow'),greeting,area,diagnostic.root,submit);area.focus()
  }
  async function thread(id,background=false){
   if(!body)return;const version=serial,was=activeId;activeId=id;body.dataset.view='thread'
@@ -102,7 +128,8 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
     file.onchange=async()=>{const f=file.files?.[0];if(!f||busy)return;if(f.size>2097152){error();return}if(!confirm(tr('Передать этот файл администратору?','Share this file with support?')))return;busy=true;attach.disabled=true
      try{const mime=/\.(bricklab|json)$/i.test(f.name)?'application/json':f.type,data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(f)});await request({action:'attach',id,name:f.name,mime,data,language:ru()?'ru':'en'});await thread(id)}catch{error()}finally{busy=false;attach.disabled=false;file.value=''}}
     const solved=controlButton(tr('Вопрос решён','Issue solved'),async()=>{try{await request({action:'visitor_resolve',id});await thread(id)}catch{error()}},'check')
-    body.append(area,send,file,attach,solved)}
+    const diagnostics=diagnosticsChoice(getLanguage(),getArea,appVersion),sendDiagnostics=controlButton(tr('Отправить технический отчёт','Send technical report'),async()=>{const report=diagnostics.getReport();if(!report||busy)return;busy=true;sendDiagnostics.disabled=true;const version=serial;try{await attachDiagnostics(request,id,report,ru()?'ru':'en');if(version===serial&&activeId===id)await thread(id)}catch{error()}finally{busy=false;sendDiagnostics.disabled=false}},'box');sendDiagnostics.disabled=true;diagnostics.consent.addEventListener('change',()=>{sendDiagnostics.disabled=!diagnostics.consent.checked});
+    body.append(area,send,file,attach,diagnostics.root,sendDiagnostics,solved)}
    list.scrollTop=list.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices()
   }catch{if(!background)error()}
  }
