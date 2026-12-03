@@ -6,8 +6,10 @@ export function openSystemCheck({lang,onComplete}={}){
  const labels={modules:t('Загрузка JS-модуля','JS module loading'),worker:t('Обмен сообщениями с Worker','Worker round trip'),wasm:t('Запуск WebAssembly','WebAssembly instantiation'),webgl:t('WebGL 2: отрисовка и чтение пикселя','WebGL 2 clear and readback'),'local-storage':t('LocalStorage: запись и чтение','LocalStorage write/read'),'indexed-db':t('IndexedDB: запись и чтение','IndexedDB write/read'),pdf:t('PDF.js: открытие и отрисовка страницы','PDF.js document and page rendering'),health:t('BrickLab API','BrickLab API'),catalog:t('Конфигурация каталога','Catalog configuration')}
  const dialog=el('dialog','cc-diagnostic-dialog'),heading=el('h2',null,'BrickLab System Check'),status=el('p','account-muted'),list=el('div','cc-system-check-list'),actions=el('div','community-actions'),rows=new Map()
  const button=(label,fn)=>{const b=el('button','workspace-action',label);b.type='button';b.onclick=fn;return b}
- const close=button(t('Закрыть','Close'),()=>dialog.close()),start=button(t('Начать проверку','Start check'),()=>void run()),cancel=button(t('Остановить','Cancel'),()=>controller?.abort())
+ const close=button(t('Закрыть','Close'),()=>stop()),start=button(t('Начать проверку','Start check'),()=>void run()),cancel=button(t('Остановить','Cancel'),()=>controller?.abort())
  let controller=null
+ const stop=()=>{controller?.abort();if(dialog.open)dialog.close()}
+ dialog.stopSystemCheck=stop
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');cancel.disabled=true
  function reset(){rows.clear();list.replaceChildren();for(const id of systemCheckIds){const row=el('div','cc-system-check-row'),value=el('strong',null,t('Ожидание','Pending'));row.append(el('span',null,labels[id]),value);list.append(row);rows.set(id,value)}}
  async function run(){
@@ -16,7 +18,7 @@ export function openSystemCheck({lang,onComplete}={}){
   status.textContent=t('Проверяем устройство…','Testing device…')
   try{
    const results=await runSystemCheck({win:window,signal:current.signal,onResult:r=>{
-    if(current.signal.aborted)return
+    if(current.signal.aborted||!dialog.open)return
     const node=rows.get(r.id);node.textContent=(r.state==='ok'?t('Пройдено','Passed'):r.state==='info'?t('Недоступно / отключено','Unavailable / disabled'):t('Ошибка','Failed'))+' · '+r.ms+' ms'
     node.dataset.state=r.state
     recordDiagnostic('system.'+r.id,r.state,{ms:r.ms,error:r.error,http:r.http})
@@ -32,6 +34,7 @@ export function openSystemCheck({lang,onComplete}={}){
  reset()
  actions.append(start,cancel,close)
  dialog.append(heading,el('p','account-muted',t('Проверка запускается вручную. Используются временные тестовые данные, сборки не изменяются. Результаты не отправляются в поддержку автоматически. Конфигурация каталога проверяется без запроса к Rebrickable.','Checks run on demand using temporary test data; builds are untouched. Results are not automatically sent to support. Catalog configuration is checked without a Rebrickable upstream request.')),status,list,actions)
+ dialog.addEventListener('cancel',()=>controller?.abort())
  dialog.addEventListener('close',()=>{controller?.abort();dialog.remove()},{once:true})
  document.body.append(dialog);dialog.showModal();return dialog
 }

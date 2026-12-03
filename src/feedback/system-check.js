@@ -92,7 +92,7 @@ async function apiCheck(win,signal,path,validate){
  const response=await win.fetch(path,{signal,credentials:'omit',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}})
  if(!response.ok){const error=new Error('api-'+response.status);error.http=response.status;throw error}
  const body=await response.json()
- return validate(body)?{}:{skipped:true}
+ return validate(body)
 }
 export function createSystemChecks(win){
  return [
@@ -103,8 +103,8 @@ export function createSystemChecks(win){
   ['local-storage',()=>localCheck(win),3000],
   ['indexed-db',s=>idbCheck(win,s),5000],
   ['pdf',s=>pdfCheck(win,s),18000],
-  ['health',async s=>{const r=await apiCheck(win,s,'/api/health',d=>d?.status==='ok'&&d?.service==='bricklab-3d');if(r.skipped)throw failed()},5000],
-  ['catalog',s=>apiCheck(win,s,'/api/rebrickable/config',d=>d?.enabled===true),5000]
+  ['health',s=>apiCheck(win,s,'/api/health',d=>{if(d?.status!=='ok'||d?.service!=='bricklab-3d')throw failed();return {}}),5000],
+  ['catalog',s=>apiCheck(win,s,'/api/rebrickable/config',d=>{if(typeof d?.enabled!=='boolean')throw failed();return {skipped:!d.enabled}}),5000]
  ]
 }
 export async function runSystemCheck({win=globalThis,signal,onResult=()=>{},checks=createSystemChecks(win),clock=Date.now}={}){
@@ -125,7 +125,8 @@ export async function runSystemCheck({win=globalThis,signal,onResult=()=>{},chec
    const value=await Promise.race([gate,Promise.resolve().then(()=>{if(controller.signal.aborted)throw controller.signal.reason;return check(controller.signal)})])
    result={id,state:value?.skipped?'info':'ok',ms:Math.max(0,clock()-start)}
   }catch(error){
-   result={id,state:signal?.aborted?'abort':'error',ms:Math.max(0,clock()-start),error,http:error?.http}
+   const reason=controller.signal.aborted?controller.signal.reason:error
+   result={id,state:signal?.aborted?'abort':'error',ms:Math.max(0,clock()-start),error:reason??error,http:error?.http}
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',outerAbort)}
   if(signal?.aborted)break
   results.push(result)

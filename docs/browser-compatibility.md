@@ -30,3 +30,15 @@ The two diagnostic runs both completed the HTTP 200 request for dune-buggy.json 
 
 ### Navigation follow-up (2026-12-03)
 The XHR-first loader completed successfully in all three failing WebKit phone runs: exampleState=opened, exampleDisabled=false, URL route=project, but shellHidden=false, editorHidden=true, editorChildren=0 and no editor canvas. No hashchange event was recorded. This locates the remaining failure before editor mount. Programmatic project navigation now writes the hash and synchronously applies the route, with duplicate browser events ignored after rendering. Native history traversal is still handled. The underlying browser event delivery problem and the unusually slow example-page click remain unverified. BRICKLAB_SUPPRESS_PROJECT_HASHCHANGE=1 deliberately suppresses project hashchange/popstate delivery to test the direct navigation path; it is a separate fault-injection regression, not a substitute for the ordinary browser matrix.
+
+## BrickLab System Check (Diagnostics 1.3)
+
+The support dialog runs nine explicit device probes. It uses a generated one-page PDF and the same PDF reader as the editor, a static module worker, a two-pixel WebGL test canvas and temporary storage keys/databases. A disabled catalog is a skipped check, not an upstream outage. No user project or support message is sent. The report is opt-in.
+
+With the matching Playwright package and engines installed, run against a staging or isolated server:
+
+```bash
+BRICKLAB_URL=http://127.0.0.1:8080/ BRICKLAB_ENGINES=chromium,firefox,webkit node scripts/system-check-smoke.mjs
+```
+
+For software-rendered Firefox/WebKit, use Xvfb/Mesa if needed with BRICKLAB_HEADED=1. A failure in a headless test environment is not proof of failure on actual hardware. The smoke script does not check the authenticated support UI or submit diagnostics.

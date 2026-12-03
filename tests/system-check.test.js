@@ -36,3 +36,12 @@ test('system-check results enter existing validated reports and analysis',()=>{
  assert.equal(validSupportReport(r),true);assert.equal(r.events.length,2)
  assert.equal(analyzeSupportReport(r)[0].kind,'system-check-failure')
 })
+
+test('catalog explicitly disabled is a skip; invalid payload and HTTP failure are errors',async()=>{
+ for(const [body,status,expected] of [[{enabled:false},200,'info'],[{enabled:true},200,'ok'],[{},200,'error'],[null,503,'error']]){
+  const win={fetch:async()=>({ok:status===200,status,json:async()=>body})}
+  const [result]=await runSystemCheck({checks:createSystemChecks(win).filter(x=>x[0]==='catalog')})
+  assert.equal(result.state,expected)
+  if(status===503)assert.equal(result.http,503)
+ }
+})

@@ -71,7 +71,7 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
  const request=(data)=>controlRequest('support',data)
  function accountKey(){const a=getAccount();return a?.signedIn?a.ownerId:'guest'}
  function updateOwner(){const next=accountKey();if(next===owner)return;if(owner!==null)clearSupportDiagnostics();owner=next;serial++;activeId=null;latest=[];announcements=[];badge.hidden=true;onNotices?.([]);close()}
- function close(){if(checkDialog?.open)checkDialog.close();checkDialog=null;panel?.remove();panel=null;body=null;heading=null;activeId=null;launcher.setAttribute('aria-expanded','false')}
+ function close(){checkDialog?.stopSystemCheck();checkDialog=null;panel?.remove();panel=null;body=null;heading=null;activeId=null;launcher.setAttribute('aria-expanded','false')}
  function updateNotices(){badge.hidden=!latest.some(x=>x.unread);badge.textContent=String(latest.filter(x=>x.unread).length)
   onNotices?.([...latest.filter(x=>x.unread).map(x=>({kind:'support',id:x.id,body:x.preview,at:x.updatedAt,read:false})),...announcements.map(x=>({kind:'announcement',id:x.id,body:x.body,at:x.createdAt,read:x.read}))])}
  async function beat(){
