@@ -1,16 +1,17 @@
+import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {boundedTask} from './instruction-task.js?v=recognition-v9-polish'
 import {reconcileCallouts} from './instruction-study.js?v=recognition-v9'
 import {createPageStudy} from './instruction-study-ui.js?v=recognition-v9-polish'
 import {instructionEvent} from './instruction-events.js'
 import {mountInstructionOffer} from './instruction-offer.js?v=welcome-1'
-import { node, control, setStrings } from './catalog.js?v=ducati-instructions-1'
+import { node, control, setStrings } from './catalog.js?v=legacy-abort-1'
 import { safeBook, validateSet } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks,
   instructionPagePreview,
   instructionSources,
-} from './instruction-sources.js?v=ducati-instructions-1'
-import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=recognition-v9-polish'
+} from './instruction-sources.js?v=legacy-abort-1'
+import { addInstructionParts, instructionPartRegions, resetInstructionParts } from './instruction-parts.js?v=legacy-abort-2'
 import { canonicalInstructionUrl } from './instruction-url.js'
 import { createInstructionPdfReader } from './instruction-pdf.js?v=recognition-recovery-1'
 
@@ -28,7 +29,7 @@ export function prepareInstructionPage(progress, signal, reader) {
     const source = local ?? entry?.url
     if (!reader || !signal || !source) return null
     const canvas = node('canvas')
-    const controller=new AbortController(),request=AbortSignal.any([signal,controller.signal,AbortSignal.timeout(18000)])
+    const controller=new AbortController(),request=combineSignals([signal,controller.signal,timeoutSignal(18000)])
     const result=boundedTask(reader.render(source,progress.page,canvas,request),request,18000).then(value=>({value}),error=>({error}))
     return {canvas,result,source,page:progress.page,decoded:result.then(({value})=>Boolean(value)),cancel:()=>controller.abort()}
   }
@@ -140,7 +141,7 @@ export function mountInstructions(
   const unlock=control(ru?'Открыть интерактивность':'Unlock hints',()=>{
     const dialog=node('dialog',undefined,'set-dialog set-details-dialog'),offer=node('section',undefined,'set-instruction-offer')
     const close=control(ru?'Вернуться к сборке':'Back to build',()=>dialog.close(),signal)
-    const own=new AbortController(),request=AbortSignal.any([signal,own.signal])
+    const own=new AbortController(),request=combineSignals([signal,own.signal])
     dialog.append(node('h2',progress.set.name),node('p',ru?'Перед переходом к оплате сохрани текущую сборку.':'Save your current build before going to checkout.'),offer,close)
     dialog.addEventListener('close',()=>{own.abort();dialog.remove();if(!signal.aborted)renderPreview(currentEntry())},{once:true})
     request.addEventListener('abort',()=>{if(dialog.open)dialog.close();dialog.remove()},{once:true})
@@ -297,7 +298,7 @@ export function mountInstructions(
       interactive=false
       try{
         const query=new URLSearchParams({set:progress.set.number,book:entry.url,page:String(pageNumber)})
-        const response=await fetch('/api/commerce/instruction-access?'+query,{signal:AbortSignal.any([signal,AbortSignal.timeout(3000)]),credentials:'same-origin',cache:'no-store'})
+        const response=await fetch('/api/commerce/instruction-access?'+query,{signal:combineSignals([signal,timeoutSignal(3000)]),credentials:'same-origin',cache:'no-store'})
         if(response.ok){const policy=await response.json();interactive=policy.interactive===true;serverOnly=policy.supported===true;locked=policy.mode==='release'&&!interactive}
       }catch{/* The original PDF is still available. Retry restores overlays when the API recovers. */}
     }
@@ -328,7 +329,7 @@ export function mountInstructions(
     const warm = prepared?.result && prepared.source === source && prepared.page === pageNumber
     if(!warm)prepared?.cancel?.()
     else signal.addEventListener('abort',prepared.cancel,{once:true})
-    const renderSignal=AbortSignal.any([signal,AbortSignal.timeout(18000)])
+    const renderSignal=combineSignals([signal,timeoutSignal(18000)])
     const canvas = warm ? prepared.canvas : node('canvas')
     canvas.setAttribute('role', 'img')
     try {
@@ -348,8 +349,9 @@ export function mountInstructions(
       preview.append(canvas)
       const regions = interactive && findPart && (serverOnly?instructionPartRegions(progress.set.number,privatePdfId,shown).catch(()=>[]):resolvePdfRegions(local ? null : privatePdfId, source, shown, pages, canvas, signal))
       showPage(canvas.width / canvas.height, regions, signal)
-    } catch {
+    } catch (error) {
       if (signal.aborted) return
+      console.warn('[BrickLab] Instruction page rendering failed:', error)
       prepared?.cancel?.()
       pdf.close()
       if(await showIndexedPreview())return
