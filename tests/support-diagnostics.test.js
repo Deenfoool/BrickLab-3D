@@ -33,3 +33,16 @@ test('diagnostic fetch preserves result and rejection',async()=>{
  const e=new Error('network')
  await assert.rejects(diagnosticFetch('catalog.list','/private',{}, {},async()=>{throw e}),x=>x===e)
 })
+
+test('request IDs are optional, strictly validated and preserve legacy reports',()=>{
+ const c=createSupportCollector({clock:()=>1000}),id='ab'.repeat(16)
+ c.record('catalog.list','error',{http:429,requestId:id})
+ c.record('catalog.parts','ok',{http:200,requestId:'private-token'})
+ const report=c.snapshot({},'diagnostics-1','sets')
+ assert.equal(report.events[0].requestId,id)
+ assert.equal(Object.hasOwn(report.events[1],'requestId'),false)
+ assert.equal(validSupportReport(report),true)
+ const legacy={...report,events:report.events.map(({requestId,...e})=>e)}
+ assert.equal(validSupportReport(legacy),true)
+ assert.equal(validSupportReport({...report,events:[{...report.events[0],requestId:'invalid'}]}),false)
+})

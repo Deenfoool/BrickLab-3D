@@ -1,3 +1,4 @@
+import { attachDiagnosticRequest } from './diagnostic-requests.js'
 import { createServer } from 'node:http'
 import { createReadStream, realpathSync, existsSync } from 'node:fs'
 import { realpath, stat, readFile } from 'node:fs/promises'
@@ -62,6 +63,7 @@ export function createBrickLabServer({ root, logger = console, auth, projects, p
       try { pathname = decodeURIComponent(req.url.split('?')[0]) } catch { return send(req, res, 400, 'Bad path') }
       if (!pathname.startsWith('/') || pathname.includes('\\') || /[\u0000-\u001f\u007f]/.test(pathname) ||
           pathname.split('/').some(part => part === '.' || part === '..')) return send(req, res, 400, 'Bad path')
+      attachDiagnosticRequest(req,res,pathname,logger)
       if(studioPath(pathname)){
         if(!timelapse){res.setHeader('X-Robots-Tag','noindex, nofollow');return send(req,res,403,'Studio access required')}
         if(await timelapse(req,res,pathname))return

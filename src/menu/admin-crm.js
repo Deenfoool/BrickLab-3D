@@ -1,5 +1,5 @@
 import {controlEl as el,controlButton as btn,controlRequest} from './control-ui.js?v=1'
-import {openControlUser} from './admin-control.js?v=diagnostics-1'
+import {openControlUser} from './admin-control.js?v=diagnostics-2'
 import {profileHref} from './profile-route.js'
 export function renderCrm({lang,signal,fetcher,initialQuery='',definitions=[],moderate}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=el('section','cc-crm'),controls=el('form','cc-crm-filters'),notice=el('p','account-muted'),tableWrap=el('div','cc-crm-table-wrap'),nav=el('div','cc-crm-pagination')

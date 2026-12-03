@@ -11,6 +11,7 @@ const num = (v,min,max) => typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=m
 const token = (v,re) => typeof v==='string'&&re.test(v)?v:null
 const safeSet = v => token(v,/^[0-9]{3,8}-[0-9]{1,2}$/)
 const safeVersion = v => token(v,/^[a-zA-Z0-9.-]{1,60}$/)
+const safeRequestId = v => token(v,/^(?!0{32}$)[a-f0-9]{32}$/)
 const framePattern = /^(?:src\/[a-zA-Z0-9_./-]{1,120}\.m?js|vendor\/pdfjs\/[a-zA-Z0-9_.-]{1,60}\.mjs):\d{1,7}:\d{1,7}$/
 const knownCodes = new Set(['abort-any-missing','promise-with-resolvers-missing','abort-timeout-missing','fetch-failed','module-load-failed','catalog-disabled','invalid-inventory','invalid-page','webgl-init','palette-load','timeout','quota','unknown'])
 function codeFor(error) {
@@ -33,7 +34,7 @@ function framesFor(error) {
 }
 function safeEvent(e) {
  if(!e||!stages.has(e.stage)||!states.has(e.state)||int(e.at,0,9e15)===null)return null
- return {at:e.at,stage:e.stage,state:e.state,area:areas.has(e.area)?e.area:null,set:safeSet(e.set),page:int(e.page,1,5000),http:int(e.http,100,599),ms:int(e.ms,0,600000),error:names.has(e.error)?e.error:null,code:knownCodes.has(e.code)||token(e.code,/^api-[1-5]\d\d$/)?e.code:null,frames:Array.isArray(e.frames)?e.frames.filter(f=>token(f,framePattern)).slice(0,6):[]}
+ return {at:e.at,stage:e.stage,state:e.state,area:areas.has(e.area)?e.area:null,set:safeSet(e.set),page:int(e.page,1,5000),http:int(e.http,100,599),ms:int(e.ms,0,600000),error:names.has(e.error)?e.error:null,code:knownCodes.has(e.code)||token(e.code,/^api-[1-5]\d\d$/)?e.code:null,frames:Array.isArray(e.frames)?e.frames.filter(f=>token(f,framePattern)) .slice(0,6):[],...(safeRequestId(e.requestId)?{requestId:e.requestId}:{})}
 }
 function safeContext(e={}) {
  return {set:safeSet(e.set),page:int(e.page,1,5000),parts:int(e.parts,0,1000000),connections:int(e.connections,0,2000000)}
@@ -66,7 +67,7 @@ export function createSupportCollector({clock=Date.now,limit=80}={}) {
   record(stage,state='info',data={}) {
    try {
     const error=data.error
-    const event=safeEvent({at:clock(),stage,state,area:data.area,set:data.set,page:data.page,http:data.http,ms:data.ms,error:error?(names.has(error.name)?error.name:'Error'):null,code:error?codeFor(error):null,frames:error?framesFor(error):[]})
+    const event=safeEvent({at:clock(),stage,state,area:data.area,set:data.set,page:data.page,http:data.http,ms:data.ms,requestId:data.requestId,error:error?(names.has(error.name)?error.name:'Error'):null,code:error?codeFor(error):null,frames:error?framesFor(error):[]})
     if(!event)return
     entries.push(event)
     while(entries.length>Math.min(80,Math.max(1,limit)))entries.shift()
@@ -83,8 +84,8 @@ export const clearSupportDiagnostics=()=>collector.clear()
 export const supportReport=(win,version,area,context)=>collector.snapshot(win,version,area,context)
 export async function diagnosticFetch(stage,input,options,meta={},fetcher=globalThis.fetch) {
  const start=Date.now();recordDiagnostic(stage,'start',meta)
- try {const response=await fetcher(input,options);recordDiagnostic(stage,response.ok?'ok':'error',{...meta,http:response.status,ms:Date.now()-start});return response}
- catch(error){recordDiagnostic(stage,options?.signal?.aborted?'abort':'error',{...meta,error,ms:Date.now()-start});throw error}
+ try {const response=await fetcher(input,options);let requestId;try{requestId=response.headers?.get?.('X-BrickLab-Request-Id')}catch{}recordDiagnostic(stage,response.ok?'ok':'error',{...meta,http:response.status,ms:Date.now()-start,requestId});return response}
+ catch(error){const reason=options?.signal?.reason,timeout=reason?.name==='TimeoutError'||error?.name==='TimeoutError';recordDiagnostic(stage,options?.signal?.aborted&&!timeout?'abort':'error',{...meta,error:timeout&&reason?.name==='TimeoutError'?reason:error,ms:Date.now()-start});throw error}
 }
 if(typeof window!=='undefined'){
  recordDiagnostic('app','start')
