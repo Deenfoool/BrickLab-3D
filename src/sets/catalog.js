@@ -1,3 +1,4 @@
+import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 
 import { mountSetFilters } from './filter-panel.js?v=technic-only-1'
@@ -13,7 +14,7 @@ import { safeImage, validateSet, normalizeSetBooks } from './data.js?v=ducati-in
 import {
   discoverBooks, indexedBooks,
   instructionSources,
-} from './instruction-sources.js?v=feedback-2'
+} from './instruction-sources.js?v=legacy-abort-1'
 import {mountSandboxPack} from './sandbox-pack.js'
 import {instructionEvent} from './instruction-events.js'
 import { mountInstructionOffer } from './instruction-offer.js?v=welcome-1'
@@ -42,7 +43,8 @@ export const setStrings = (language) =>
           'Полный каталог временно недоступен. Показаны локальные наборы.',
         pieces: 'деталей',
         error:
-          'Не удалось загрузить данные. Повторите попытку позже. При ограничении API попробуйте позже.',
+          'Не удалось загрузить данные набора. Повторите попытку.',
+        rateLimited: 'Слишком много запросов к каталогу. Повторите попытку позже.',
         source: 'Данные Rebrickable',
         noBooks: 'PDF для этого набора не найден.',
         findingBooks: 'Ищем инструкцию…',
@@ -73,7 +75,8 @@ export const setStrings = (language) =>
         connectHint: 'Full catalog temporarily unavailable. Showing local sets.',
         pieces: 'parts',
         error:
-          'Could not load data. Please try again later. If rate limited, try again later.',
+          'Could not load set data. Please retry.',
+        rateLimited: 'Too many catalog requests. Please retry later.',
         source: 'Data by Rebrickable',
         noBooks: 'No PDF found for this set.',
         findingBooks: 'Looking for instructions…',
@@ -110,6 +113,10 @@ export async function mountSetCatalog(
   { language, signal, projects, begin, resume, practice, initialQuery = '' },
 ) {
   const t = setStrings(language)
+  function reportCatalogError(error) {
+    console.warn('[BrickLab] Set catalog operation failed:', error)
+    return error?.message === 'api-429' ? t.rateLimited : t.error
+  }
   const ru = language === 'ru', tr = (a,b) => ru ? a : b
   const partCount = item => item.numParts ?? item.inventory?.filter(p=>!p.spare).reduce((sum,p)=>sum+p.quantity,0) ?? 0
   const formatCount = n => Number(n).toLocaleString(ru?'ru-RU':'en-US')
@@ -217,7 +224,7 @@ export async function mountSetCatalog(
     const dialog = node('dialog', undefined, 'set-dialog')
     dialogs.add(dialog)
     const lookupController = new AbortController()
-    const lookupSignal = AbortSignal.any([signal, lookupController.signal])
+    const lookupSignal = combineSignals([signal, lookupController.signal])
     const booksStatus = node('p')
     booksStatus.setAttribute('role', 'status')
     const image = node('img')
@@ -266,8 +273,8 @@ export async function mountSetCatalog(
               description.textContent = describe()
               lookupBooks()
               void refreshOffer()
-            } catch {
-              if (!lookupSignal.aborted) status.textContent = t.error
+            } catch (error) {
+              if (!lookupSignal.aborted) status.textContent = reportCatalogError(error)
             } finally {
               button.disabled = false
             }
@@ -339,7 +346,7 @@ export async function mountSetCatalog(
       const b=control('',async()=>{
         const id=++requestId;b.disabled=true
         try{const cached=sets.get(item.number);const set=matchesInstructionTheme(cached?.themeId,activeFilters.themeId)?cached:await importSet(item.number,signal);if(signal.aborted||id!==requestId)return;const verified={...set,books:normalizeSetBooks(set.number,item.books?.length?item.books:set.books)};sets.set(verified.number,verified);saveCache();showDetails(verified)}
-        catch{if(!signal.aborted)status.textContent=t.error}finally{b.disabled=false}
+        catch(error){if(!signal.aborted)status.textContent=reportCatalogError(error)}finally{b.disabled=false}
       },signal)
       const image=node('img');image.src=safeImage(item.image);image.alt='';image.loading='lazy'
       const info=node('span');info.append(node('strong',item.name),node('small',formatCount(partCount(item))+' '+t.pieces))
@@ -357,7 +364,7 @@ export async function mountSetCatalog(
         let books=normalizeSetBooks(item.number,sets.get(item.number)?.books??item.books)
         if(!books?.length)books=verifiedBooks.get(item.number)
         if(!books?.length){try{books=await indexedBooks(item.number,request)}catch{request.throwIfAborted();books=[]}}
-        if(!books?.length){try{books=await discoverBooks(item.number,AbortSignal.any([request,AbortSignal.timeout(10000)]))}catch{request.throwIfAborted();return null}}
+        if(!books?.length){try{books=await discoverBooks(item.number,combineSignals([request,timeoutSignal(10000)]))}catch{request.throwIfAborted();return null}}
         if(!books?.length)return null
         verifiedBooks.set(item.number,books);return {...item,books}
       }))
@@ -400,7 +407,7 @@ export async function mountSetCatalog(
           saveCache()
           showDetails(verified)
         } catch (error) {
-          if (!signal.aborted && id === requestId) status.textContent = t.error
+          if (!signal.aborted && id === requestId) status.textContent = reportCatalogError(error)
         } finally {
           card.disabled = false
         }
@@ -454,7 +461,7 @@ export async function mountSetCatalog(
     } catch (error) {
       if (signal.aborted || generation !== listGeneration) return
       failed = true
-      status.textContent = t.error
+      status.textContent = reportCatalogError(error)
     } finally {
       if (!signal.aborted && generation === listGeneration) {
         loading = false
