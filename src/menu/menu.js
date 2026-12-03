@@ -1,3 +1,4 @@
+import {loadExampleDocument} from '../projects/example-loader.js?v=1'
 import {withDeadline} from '../compat/deadline.js?v=1'
 import {createSiteMotion} from './site-motion.js?v=showcase-motion-2'
 import {workshopRoute} from './profile-route.js'
@@ -7,7 +8,7 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-3'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-4'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -906,28 +907,43 @@ byId('import-file').addEventListener('change', async event => {
     setStatus('invalidFile')
   }
 })
-async function loadExample(file) {
+async function loadExample(file,stage) {
   if (!file) {
     const { drivetrain } = await import('../projects/drivetrain.js')
     return newProject(strings().exampleTitle, drivetrain)
   }
   const url = new URL(`../../examples/${file}`, import.meta.url)
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Example ${url.pathname}: HTTP ${response.status}`)
-  return parseProject(await response.text())
+  return loadExampleDocument(url,{stage})
 }
 
 async function openExample(event) {
   const control = event.currentTarget
-  const page = currentPage()
-  control.disabled = true
+  const route=location.hash
+  const label=control.textContent
+  const stage=value=>{control.dataset.exampleState=value}
+  control.disabled=true
+  control.setAttribute('aria-busy','true')
+  control.textContent=language==='ru'?'Загрузка…':'Loading…'
+  let routeChanged=false
+  const cancel=()=>{routeChanged=true}
+  window.addEventListener('hashchange',cancel)
+  const stillHere=()=>!routeChanged&&location.hash===route
   try {
-    const example = await loadExample(control.dataset.exampleFile)
-    if (currentPage() === page) addProject(example)
-  } catch {
-    if (currentPage() === page) setStatus('exampleUnavailable')
+    const example=await loadExample(control.dataset.exampleFile,stage)
+    if(stillHere()){
+      stage('opening')
+      addProject(example)
+      stage('opened')
+    }else stage('cancelled')
+  } catch(error) {
+    stage('error')
+    console.warn('Example loading failed',error)
+    if(stillHere())setStatus('exampleUnavailable')
   } finally {
-    control.disabled = false
+    window.removeEventListener('hashchange',cancel)
+    control.disabled=false
+    control.removeAttribute('aria-busy')
+    control.textContent=strings()[control.dataset.text]??label
   }
 }
 for (const control of document.querySelectorAll('[data-example-file]')) {
