@@ -1,4 +1,5 @@
 import {telegramIcon} from './telegram-icons.js'
+import {supportFaq,supportGreeting} from './support-faq.js?v=1'
 export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 export function controlIcon(kind){
  if(['headset','shield','trash','clock','star','plus','check','user','menu'].includes(kind)){
@@ -52,7 +53,7 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
    if(key!=='guest'){const a=await controlRequest('announcements',{action:'list'});if(version!==serial||key!==accountKey())return;announcements=a.items}
    updateNotices();if(heading)heading.textContent=online?tr('Оператор онлайн','Operator online'):tr('Ответим в ближайшее время','We will respond soon')
    if(panel&&activeId&&!busy)await thread(activeId,true)
-   else if(panel&&!activeId&&!busy&&!body.querySelector('textarea'))renderList()
+   else if(panel&&!activeId&&!busy&&body.dataset.view==='list')renderList()
   }catch{}finally{polling=false}
  }
  function error(){if(body)body.append(controlEl('p','cc-error',tr('Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.')))}
@@ -62,28 +63,35 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
   const head=controlEl('header','cc-head'),title=controlEl('div');title.append(controlEl('strong',null,'BrickLab Support'));heading=controlEl('small',null,online?tr('Оператор онлайн','Operator online'):tr('Ответим в ближайшее время','We will respond soon'));title.append(heading);head.append(controlIcon('headset'),title,controlButton(tr('Закрыть','Close'),close,'x','cc-close'))
   body=controlEl('div','cc-body');panel.append(head,body);document.body.append(panel);renderList()
   if(!readyCookie)await beat();else await refresh()
-  if(typeof id==='string')void thread(id);else if(panel&&!activeId&&!body.querySelector('textarea'))renderList()
+  if(typeof id==='string')void thread(id);else if(panel&&!activeId&&body.dataset.view==='list')renderList()
  }
  function renderList(){
-  if(!body)return;activeId=null
+  if(!body)return;activeId=null;body.dataset.view='list'
   body.replaceChildren(controlEl('h3',null,tr('Чем помочь?','How can we help?')))
   const topics=controlEl('div','cc-topics')
-  for(const [id,label,icon] of [['editor',tr('Редактор и сборки','Editor and builds'),'box'],['account',tr('Аккаунт','Account'),'user'],['payment',tr('Оплата и Plus','Payments and Plus'),'shield'],['other',tr('Другой вопрос','Other question'),'chat']])topics.append(controlButton(label,()=>compose(id),icon))
+  for(const [id,label,icon] of [['editor',tr('Редактор и сборки','Editor and builds'),'box'],['account',tr('Аккаунт','Account'),'user'],['payment',tr('Оплата и Plus','Payments and Plus'),'shield'],['other',tr('Другой вопрос','Other question'),'chat']])topics.append(controlButton(label,()=>renderFaq(id,label),icon))
   body.append(topics)
   if(latest.length){body.append(controlEl('h3',null,tr('Мои обращения','My conversations')));for(const x of latest){const btn=controlButton('#'+x.number+' · '+(x.preview||'').slice(0,90),()=>thread(x.id),'chat','cc-case');if(x.unread)btn.classList.add('cc-new');body.append(btn)}}
   if(announcements.length){body.append(controlEl('h3',null,tr('Объявления','Announcements')));for(const a of announcements){const card=controlEl('article','cc-announcement');card.append(controlEl('p',null,a.body));if(!a.read)card.append(controlButton(tr('Прочитано','Mark read'),async()=>{try{await controlRequest('announcements',{action:'read',id:a.id});a.read=true;updateNotices();renderList()}catch{error()}},'check'));body.append(card)}}
   body.append(controlEl('small','cc-muted',tr('Не отправляй пароли, коды доступа или платёжные данные. Гостевой чат доступен в этом браузере.','Do not send passwords, access codes or payment data. Guest chat is available in this browser.')))
  }
- function compose(category){
-  if(!body)return;activeId=null;const area=controlEl('textarea');area.maxLength=2000;area.placeholder=tr('Опиши проблему…','Describe your issue…');area.setAttribute('aria-label',area.placeholder)
+ function renderFaq(category,label){
+  if(!body)return;activeId=null;body.dataset.view='faq'
+  const questions=controlEl('div','cc-faq');const items=supportFaq(category,getLanguage());
+  for(const item of items){const details=controlEl('details','cc-faq-item'),summary=controlEl('summary',null,item.question),answer=controlEl('p',null,item.answer);details.append(summary,answer);questions.append(details)}
+  body.replaceChildren(controlButton(tr('Все категории','All categories'),renderList,'arrow'),controlEl('h3',null,label),controlEl('small','cc-muted',tr('Часто задаваемые вопросы','Frequently asked questions')),questions,controlEl('small','cc-muted',tr('Не нашёл решение?','Still need help?')),controlButton(tr('Написать в поддержку','Contact support'),()=>compose(category,label),'chat','workspace-action primary'))
+ }
+ function compose(category,label){
+  if(!body)return;activeId=null;body.dataset.view='compose';const area=controlEl('textarea');area.maxLength=2000;area.placeholder=tr('Опиши проблему…','Describe your issue…');area.setAttribute('aria-label',area.placeholder)
   const consent=controlEl('input');consent.type='checkbox';const diagnostic=controlEl('label','cc-muted');diagnostic.append(consent,document.createTextNode(tr(' Приложить технические сведения о браузере и разделе',' Include browser and page diagnostics')))
   const submit=controlButton(tr('Отправить','Send'),async()=>{if(busy||!area.value.trim())return;busy=true;submit.disabled=true;const version=serial
    try{if(!readyCookie)await beat();const d=await request({action:'create',category,language:ru()?'ru':'en',body:(area.value.trim()+(consent.checked?'\n\n[Diagnostic] '+getArea()+' · '+String(navigator.userAgent).slice(0,240)+' · '+screen.width+'×'+screen.height:'')).slice(0,2000)});if(version===serial&&panel)await thread(d.id)}catch{error()}finally{busy=false;submit.disabled=false}
   },'send','workspace-action primary')
-  body.replaceChildren(controlButton(tr('Назад','Back'),renderList,'arrow'),area,diagnostic,submit);area.focus()
+  const greeting=controlEl('article','cc-message cc-bot cc-greeting');greeting.append(controlEl('small',null,tr('Автоматический помощник','Automatic helper')),controlEl('p',null,supportGreeting(getLanguage())))
+  body.replaceChildren(controlButton(tr('Назад к вопросам','Back to questions'),()=>renderFaq(category,label),'arrow'),greeting,area,diagnostic,submit);area.focus()
  }
  async function thread(id,background=false){
-  if(!body)return;const version=serial,was=activeId;activeId=id
+  if(!body)return;const version=serial,was=activeId;activeId=id;body.dataset.view='thread'
   try{const d=await request({action:'thread',id});if(version!==serial||!body||activeId!==id)return
    const previous=body.querySelector('textarea')?.value??'',existing=body.querySelector('.cc-messages'),bottom=existing?existing.scrollHeight-existing.scrollTop-existing.clientHeight<45:true
    if(background&&was===id&&existing){const next=controlMessageList(d.messages,getLanguage(),a=>downloadSupportFile(x=>request({action:'download',...x}),id,a));existing.replaceChildren(...next.childNodes);if(bottom)existing.scrollTop=existing.scrollHeight;latest=latest.map(x=>x.id===id?{...x,unread:false}:x);updateNotices();if(body.dataset.status===d.status)return}
