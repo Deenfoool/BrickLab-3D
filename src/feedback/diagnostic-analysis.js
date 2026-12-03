@@ -14,6 +14,7 @@ function finding(e){
  if(e.code==='module-load-failed')return ['module-load','medium']
  if(e.code==='fetch-failed'||e.error==='NetworkError')return ['network-or-browser','medium']
  if(e.error==='TypeError'||e.error==='ReferenceError'||e.error==='SyntaxError')return ['javascript','medium']
+ if(e.stage.startsWith('system.'))return ['system-check-failure','high']
  if(e.stage.startsWith('pdf.'))return ['pdf-failure','low']
  return ['unclassified','low']
 }

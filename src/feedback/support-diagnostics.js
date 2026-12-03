@@ -1,7 +1,7 @@
 // Support reports are opt-in, bounded and contain only a fixed diagnostic schema.
 export const diagnosticFilename = 'bricklab-diagnostics.json'
 export const diagnosticLimit = 64 * 1024
-const stages = new Set(['app','route','js.error','js.rejection','resource','webgl.lost','catalog.config','catalog.list','catalog.set','catalog.parts','catalog.error','catalog.open','build.start','editor.mount','books.lookup','pdf.library','pdf.document','pdf.prepare','pdf.render','pdf.preview','pdf.access','pdf.regions','pdf.recognition'])
+const stages = new Set(['app','route','js.error','js.rejection','resource','webgl.lost','catalog.config','catalog.list','catalog.set','catalog.parts','catalog.error','catalog.open','build.start','editor.mount','books.lookup','pdf.library','pdf.document','pdf.prepare','pdf.render','pdf.preview','pdf.access','pdf.regions','pdf.recognition','system.modules','system.worker','system.wasm','system.webgl','system.local-storage','system.indexed-db','system.pdf','system.health','system.catalog'])
 const states = new Set(['start','ok','error','abort','info'])
 const areas = new Set(['home','editor','sets','kinematics','other','library','projects','examples'])
 const names = new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','SecurityError','AbortError','TimeoutError','NetworkError','NotSupportedError','QuotaExceededError','InvalidStateError','InvalidPDFException','MissingPDFException','UnexpectedResponseException','RenderingCancelledException','UnknownErrorException'])

@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=2'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=3'
 import { combineSignals, timeoutSignal } from './abort-signals.js?v=1'
 import {loadCatalogJson} from '../catalog/load-json.js?v=1'
 
@@ -10,12 +10,12 @@ import {
   hasRebrickable,
   loadSetPage,
   importSet,
-} from './rebrickable.js?v=diagnostics-2'
+} from './rebrickable.js?v=diagnostics-4'
 import { safeImage, validateSet, normalizeSetBooks } from './data.js?v=ducati-instructions-1'
 import {
   discoverBooks, indexedBooks,
   instructionSources,
-} from './instruction-sources.js?v=diagnostics-2'
+} from './instruction-sources.js?v=diagnostics-4'
 import {mountSandboxPack} from './sandbox-pack.js'
 import {instructionEvent} from './instruction-events.js'
 import { mountInstructionOffer } from './instruction-offer.js?v=welcome-1'

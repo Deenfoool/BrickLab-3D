@@ -67,3 +67,5 @@
 .cc-request-id{font-size:11px;overflow-wrap:anywhere;user-select:text;display:block;color:inherit}
 
 .cc-registry{min-width:0}.cc-registry-list,.cc-registry-details{display:grid;gap:8px;min-width:0}.cc-registry-group{min-width:0;overflow-wrap:anywhere}.cc-registry-group summary{cursor:pointer;display:list-item;padding:4px}.cc-registry-group summary small{display:block;margin:4px 0}.cc-registry-details{padding:10px 0}.cc-registry-details p{margin:0;overflow-wrap:anywhere}.cc-registry .community-actions{flex-wrap:wrap}.cc-registry input,.cc-registry select{max-width:100%;min-width:0}
+
+.cc-system-check-list{display:grid;gap:6px;margin:12px 0}.cc-system-check-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid var(--line,#46515d);border-radius:8px;padding:8px;overflow-wrap:anywhere}.cc-system-check-row strong{font-size:12px}.cc-system-check-row strong[data-state=ok]{color:#58b98c}.cc-system-check-row strong[data-state=error]{color:#f18a86}.cc-system-check-row strong[data-state=info]{color:#e5b64e}

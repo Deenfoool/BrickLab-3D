@@ -1,11 +1,11 @@
-import {controlEl as el,controlButton as btn,controlRequest,downloadSupportFile} from './control-ui.js?v=diagnostics-2'
+import {controlEl as el,controlButton as btn,controlRequest,downloadSupportFile} from './control-ui.js?v=diagnostics-4'
 
 export function renderDiagnosticRegistry({lang,signal,fetcher}){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=el('section','cc-admin cc-registry'),status=el('p','account-muted'),metrics=el('div','cc-diagnostic-metrics'),list=el('div','cc-registry-list'),filters=el('div','community-actions')
  const period=el('select'),search=el('input'),sort=el('select')
  let data=null,serial=0
  const call=d=>controlRequest('admin',d,signal,fetcher)
- const labels={'rate-limit':t('Лимит запросов','Rate limit'),'server-http':t('Ошибка сервера','Server error'),'client-http':t('Запрос отклонён','Request rejected'),'missing-browser-api':t('Отсутствующий API браузера','Unavailable browser API'),'storage-quota':t('Квота хранилища','Storage quota'),'webgl-context-lost':t('Потеря контекста WebGL','WebGL context lost'),'webgl-init':t('Ошибка запуска WebGL','WebGL initialization failure'),'timeout':t('Тайм-аут','Timeout'),'module-load':t('Загрузка модуля','Module loading'),'network-or-browser':t('Сеть или браузер','Network or browser'),'javascript':t('Исключение JavaScript','JavaScript exception'),'pdf-failure':t('Сбой PDF','PDF failure'),'unclassified':t('Причина не установлена','Unclassified')}
+ const labels={'rate-limit':t('Лимит запросов','Rate limit'),'server-http':t('Ошибка сервера','Server error'),'client-http':t('Запрос отклонён','Request rejected'),'missing-browser-api':t('Отсутствующий API браузера','Unavailable browser API'),'storage-quota':t('Квота хранилища','Storage quota'),'webgl-context-lost':t('Потеря контекста WebGL','WebGL context lost'),'webgl-init':t('Ошибка запуска WebGL','WebGL initialization failure'),'timeout':t('Тайм-аут','Timeout'),'module-load':t('Загрузка модуля','Module loading'),'network-or-browser':t('Сеть или браузер','Network or browser'),'javascript':t('Исключение JavaScript','JavaScript exception'),'pdf-failure':t('Сбой PDF','PDF failure'),'unclassified':t('Причина не установлена','Unclassified'),'system-check-failure':t('Проверка устройства не пройдена','Device check failed')}
  const option=(parent,value,label)=>{const o=el('option',null,label);o.value=value;parent.append(o)}
  for(const n of [1,7,30])option(period,String(n),t(n===1?'Последние сутки':'Последние '+n+' дней',n===1?'Last 24 hours':'Last '+n+' days'))
  period.value='30';period.setAttribute('aria-label',t('Период','Period'))
