@@ -2,3 +2,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Derived from 42099 MPD during the app build.
+/assets/startup/42099-hero.mpd
+/assets/startup/42099-hero.png
