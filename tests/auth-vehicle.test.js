@@ -36,3 +36,16 @@ test('the original model and its attribution are retained',()=>{
  assert.equal(main.split('\n').filter(l=>l.endsWith('23798.dat')).length,4)
  assert.ok(data.has('42099 - frontaxle.ldr')&&data.has('42099 - rearaxle.ldr'))
 })
+
+test('equivalent duplicate MPD sections are accepted, conflicting ones rejected',()=>{
+ const first='0 FILE a.dat\n2 24 0 0 0 1 1 1\n'
+ const duplicate='0 FILE A.DAT\n\n2 24  0 0 0 1 1 1\n'
+ assert.equal(sections(first+duplicate).size,1)
+ assert.throws(()=>sections(first+'0 FILE a.dat\n2 24 0 0 0 2 2 2\n'),/Conflicting MPD section/)
+})
+test('actual bundled Technic MPD parses including repeated high resolution primitives',()=>{
+ const raw=readFileSync(new URL('../assets/ldraw/technic.mpd',import.meta.url),'utf8')
+ const data=sections(raw)
+ assert.ok(data.has('p/48/1-4edge.dat'))
+ assert.ok(data.has('p/48/1-4cyli.dat'))
+})

@@ -19,7 +19,18 @@ export const normalize=name=>{
 const REF=/^\s*1((?:\s+\S+){13})\s+(.+?)\s*$/
 export function sections(text){
  const result=new Map();let name=null,rows=[]
- const flush=()=>{if(name){if(result.has(name))throw Error('Duplicate MPD section: '+name);result.set(name,rows.join('\n')+'\n')}}
+ // Some bundled MPDs repeat identical primitives, with different whitespace.
+ // Deduplicate only equivalent records; never silently choose conflicting geometry.
+ const canonical=body=>body.split(/\r?\n/).map(row=>row.trim().replace(/\s+/g,' ')).filter(Boolean).join('\n')
+ const flush=()=>{
+  if(!name)return
+  const body=rows.join('\n')+'\n'
+  if(result.has(name)){
+   if(canonical(result.get(name))!==canonical(body))throw Error('Conflicting MPD section: '+name)
+   return
+  }
+  result.set(name,body)
+ }
  for(const row of text.replace(/\r\n/g,'\n').split('\n')){
   if(/^0 FILE /i.test(row)){flush();name=normalize(row.slice(7));rows=[]}
   else if(/^0 NOFILE\s*$/i.test(row)){flush();name=null;rows=[]}
