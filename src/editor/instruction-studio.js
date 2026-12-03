@@ -1,8 +1,10 @@
-import {instructionPdf,renderInstructionPage,renderInstructionExtraPage} from './instruction-export.js?v=reader-1'
-import {createProjectPreviewRenderer} from './project-preview.js?v=installation-1'
-import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=smart-order-1'
+import {rankInstructionViews} from './instruction-camera.js?v=local-1'
+import {installationBounds} from './instruction-trajectories.js?v=smart-order-1'
+import {instructionPdf,renderInstructionPage,renderInstructionExtraPage} from './instruction-export.js?v=visual-2'
+import {createProjectPreviewRenderer} from './project-preview.js?v=visual-2'
+import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=local-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
-import {openInstructionEditor} from './instruction-step-editor.js?v=smart-order-1'
+import {openInstructionEditor} from './instruction-step-editor.js?v=local-1'
 import {createPageCache,detailSizes,instructionInventory,instructionBook} from './instruction-page-cache.js'
 export {normalizeSteps} from './instruction-steps.js'
 
@@ -14,7 +16,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
  const dialog=el('dialog','instruction-reader'),header=el('header','studio-header'),rail=el('aside','instruction-reader-rail'),main=el('main','instruction-reader-main'),settings=el('aside','instruction-reader-settings'),stage=el('div','instruction-reader-sheet'),image=el('img'),status=el('p','instruction-reader-status'),nav=el('div','instruction-reader-nav'),label=el('span'),count=el('span','instruction-reader-count')
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');stage.append(image,status)
  let manualEdited=hasSavedInstructionSteps(build),steps=[],originalSteps=[],plannedTracks=null,originalTracks=null,book=[],initializing=true,page=0,revision,renderer,queue=Promise.resolve(),closed=false,downloading=false,editing=false,viewToken=0,url=null
- const lifetime=new AbortController(),byId=new Map(build.parts.map(p=>[p.id,p])),thumbs=[],pageUrls=new Map()
+ const lifetime=new AbortController(),byId=new Map(build.parts.map(p=>[p.id,p])),thumbs=[],pageUrls=new Map(),partImages=new Map(),worldBoxes=new Map(build.parts.map(p=>[p.id,installationBounds(p,models.get(p.design))]))
  const options={detail:'current',paper:'A4',orientation:'portrait',style:'classic',arrows:true,ids:true,cover:true,partsList:true}
  const btn=(txt,fn,cls='workspace-action')=>{const b=el('button',cls,txt);b.type='button';b.onclick=fn;return b}
  const close=btn(tr('Назад','Back'),()=>dialog.close()),download=btn(tr('Скачать PDF','Download PDF'),()=>void exportPdf(),'workspace-action instruction-reader-download')
@@ -51,14 +53,36 @@ export function openInstructionStudio({document:build,selection,language,signal,
  function clearUrls(){for(const href of pageUrls.values())URL.revokeObjectURL(href);pageUrls.clear();clearImage()}
  function pageUrl(i,result){if(!pageUrls.has(i)){const href=URL.createObjectURL(new Blob([result.jpeg],{type:'image/jpeg'}));pageUrls.set(i,href);const thumb=thumbs[i]?.querySelector('img');if(thumb)thumb.src=href}return pageUrls.get(i)}
  function syncControls(){for(const b of [download,advanced,toggle])b.disabled=downloading||editing||initializing;for(const c of settings.querySelectorAll('input,select'))c.disabled=downloading||editing||initializing}
- function shot(doc,angle,highlightIds,installationTracks,renderSignal){
-  const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks})})
+ function shot(doc,angle,highlightIds,installationTracks,renderSignal,extras={}){
+  const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks,...extras})})
   queue=job.catch(()=>{});return job
  }
+
+ async function partImage(part,renderSignal){
+  const key=JSON.stringify([part.design,part.color??partsCatalog[part.design]?.color??'',!!part.mirrored])
+  if(partImages.has(key))return partImages.get(key)
+  // Use real model and original part color; canonical orientation means that
+  // duplicates share one thumbnail across the whole instruction.
+  const item={id:'inventory-part',design:part.design,color:part.color??partsCatalog[part.design]?.color,position:[0,0,0],rotation:[0,0,0,1],mirrored:!!part.mirrored}
+  const doc={...build,parts:[item],connections:[],belts:[],components:[],sceneLayers:{groups:[],hiddenPartIds:[]}}
+  const blob=await shot(doc,'iso',undefined,[],renderSignal)
+  renderSignal.throwIfAborted();if(!blob)throw Error('part_preview')
+  partImages.set(key,blob);return blob
+ }
+ async function visualInventory(ids,config,renderSignal){
+  const parts=ids.map(id=>byId.get(id)),rows=instructionInventory(parts,partsCatalog,language,config.ids)
+  for(const row of rows){
+   const part=parts.find(p=>p.design===row.design&&(p.color??partsCatalog[p.design]?.color??'')===row.color)
+   renderSignal.throwIfAborted()
+   row.image=await partImage(part,renderSignal)
+  }
+  return rows
+ }
+
  function reset(){
   if(closed)return
   revision?.dispose();viewToken++;clearUrls()
-  const snapshot=structuredClone(steps),config={...options}
+  const snapshot=structuredClone(steps),config={...options},automatic=!manualEdited||options.detail!=='current'
   book=instructionBook(snapshot,instructionInventory(build.parts,partsCatalog,language,config.ids),config);page=Math.max(0,Math.min(page,book.length-1))
   const descriptors=book;let plans=plannedTracks
   revision=createPageCache(book.length,async(i,renderSignal)=>{
@@ -73,9 +97,11 @@ export function openInstructionStudio({document:build,selection,language,signal,
    }
    plans??=planInstallation(build,snapshot,models,{preserveOrder:true,externalApproach:true})
    const step=entry.step,s=snapshot[step],ids=new Set(snapshot.slice(0,step+1).flatMap(v=>v.ids)),doc={...build,parts:build.parts.filter(p=>ids.has(p.id)),connections:(build.connections??[]).filter(l=>ids.has(l.shaft.part)&&ids.has(l.socket.part)),belts:(build.belts??[]).filter(b=>ids.has(b.a.part)&&ids.has(b.b.part)),sceneLayers:{groups:[],hiddenPartIds:[]}}
-   const tracks=plans[step],blob=await shot(doc,s.angle,s.ids,config.arrows?tracks:[],renderSignal)
+   const tracks=plans[step],viewCandidates=automatic?rankInstructionViews(worldBoxes,[...ids],s.ids,tracks,s.angle,{remaining:1200000}).slice(0,8):[]
+   const blob=await shot(doc,s.angle,s.ids,config.arrows?tracks:[],renderSignal,{autoView:automatic,viewCandidates,onView:angle=>{if(!renderSignal.aborted){s.angle=angle;steps[step].angle=angle;if(options.detail==='current'&&!manualEdited)originalSteps[step].angle=angle}}})
+   const inventoryRows=await visualInventory(s.ids,config,renderSignal)
    renderSignal.throwIfAborted();if(!blob)throw Error('preview')
-   return renderInstructionPage({...common,stepIndex:step,stepTotal:snapshot.length,note:s.note,inventory:instructionInventory(s.ids.map(id=>byId.get(id)),partsCatalog,language,config.ids).map(r=>r.count+' × '+r.label).join(' | '),blob,unresolved:tracks.filter(t=>t.kind==='manual').length})
+   return renderInstructionPage({...common,stepIndex:step,stepTotal:snapshot.length,note:s.note,inventoryRows,includeIds:config.ids,blob,unresolved:tracks.filter(t=>t.kind==='manual').length})
   })
   rail.replaceChildren();thumbs.length=0
   for(const [i,entry] of book.entries()){const b=btn('',()=>void show(i),'instruction-reader-thumb'),mini=el('img');mini.alt='';mini.loading='lazy';const meta=el('div');meta.append(el('strong',null,String(i+1)),el('span',null,entry.kind==='cover'?tr('Обложка','Cover'):entry.kind==='inventory'?tr('Детали','Parts'):tr('Шаг ','Step ')+(entry.step+1)));b.append(mini,meta);b.setAttribute('aria-label',tr('Страница ','Page ')+(i+1));rail.append(b);thumbs.push(b)}
@@ -121,7 +147,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
    steps=updated;manualEdited=true;originalSteps=structuredClone(updated);plannedTracks=planInstallation(build,steps,models,{preserveOrder:true,externalApproach:true});originalTracks=plannedTracks;options.detail='current';detail.value='current';editing=false;syncControls();reset()
   }})}catch{editing=false;syncControls();reset();status.textContent=tr('Не удалось открыть редактор этапов.','Could not open step editor.')}
  }
- function dispose(){if(closed)return;closed=true;viewToken++;revision?.dispose();lifetime.abort();clearUrls();signal.removeEventListener('abort',dispose);void queue.finally(()=>renderer?.dispose());dialog.remove()}
+ function dispose(){if(closed)return;closed=true;viewToken++;revision?.dispose();lifetime.abort();partImages.clear();clearUrls();signal.removeEventListener('abort',dispose);void queue.finally(()=>renderer?.dispose());dialog.remove()}
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  dialog.addEventListener('keydown',e=>{if(editing||e.target.matches('input,select,textarea'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();void show(page+(e.key==='ArrowRight'?1:-1))}})
  document.body.append(dialog);dialog.showModal();syncControls();status.textContent=tr('Расчёт последовательности сборки…','Planning assembly order…')

@@ -24,44 +24,49 @@ export function instructionPdf(pages,options){
  const xref=length;append('xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n')
  return new Blob(chunks,{type:'application/pdf'})
 }
-export async function renderInstructionPage({name,index,total,note,inventory,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total}){
- const landscape=orientation==='landscape',canvas=document.createElement('canvas')
- const W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
- const ctx=canvas.getContext('2d'),ru=language==='ru',margin=60
+
+export function instructionPartsLayout(count,width,height){
+ const n=Math.max(1,count),cols=Math.min(n,Math.max(1,Math.floor(width/126)))
+ const rows=Math.ceil(n/cols),cellWidth=width/cols,cellHeight=Math.min(146,height/rows)
+ return {cols,rows,cellWidth,cellHeight,height:rows*cellHeight}
+}
+export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total}){
+ const landscape=orientation==='landscape',canvas=document.createElement('canvas'),W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
+ const ctx=canvas.getContext('2d'),ru=language==='ru',margin=48
  if(!ctx)throw Error('page_render')
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
- if(style==='technical'){ctx.fillStyle='#172334';ctx.fillRect(0,0,W,132)}
- ctx.fillStyle=style==='technical'?'#ffb448':'#172334';ctx.font='bold 27px sans-serif';ctx.fillText('BRICKLAB 3D',margin,65)
- ctx.fillStyle=style==='technical'?'#fff':'#172334';ctx.font='25px sans-serif';ctx.fillText(String(name).slice(0,120),margin,106,W-120)
- ctx.strokeStyle='#d5dce3';ctx.beginPath();ctx.moveTo(margin,132);ctx.lineTo(W-margin,132);ctx.stroke()
- ctx.fillStyle='#172334';ctx.font='bold 48px sans-serif';ctx.fillText((ru?'ШАГ ':'STEP ')+(stepIndex+1),margin,205)
- ctx.font='25px sans-serif';ctx.fillStyle='#64748b';ctx.fillText('/ '+stepTotal,margin+230,205)
- const area=landscape?{x:60,y:245,w:1030,h:850}:{x:60,y:245,w:1120,h:825}
+ if(style==='technical'){ctx.fillStyle='#172334';ctx.fillRect(0,0,W,100)}
+ ctx.fillStyle=style==='technical'?'#ffb448':'#172334';ctx.font='bold 24px sans-serif';ctx.fillText('BRICKLAB 3D',margin,42)
+ ctx.fillStyle=style==='technical'?'#fff':'#64748b';ctx.font='22px sans-serif';ctx.fillText(String(name).slice(0,120),margin,76,W-2*margin)
+ ctx.fillStyle='#172334';ctx.font='bold 62px sans-serif';ctx.fillText(String(stepIndex+1),margin,177)
+ const panelX=margin+138,panelY=119,panelW=W-panelX-margin,panelInner=panelW-24
+ const maxPanel=Math.min(H*.38,460),layout=instructionPartsLayout(inventoryRows.length,panelInner,maxPanel-46)
+ const panelH=layout.height+40
+ ctx.fillStyle='#f4f6f8';ctx.fillRect(panelX,panelY,panelW,panelH)
+ ctx.strokeStyle='#7d8996';ctx.lineWidth=2;ctx.strokeRect(panelX,panelY,panelW,panelH)
+ ctx.fillStyle='#172334';ctx.font='bold 20px sans-serif';ctx.fillText(ru?'Детали шага':'Parts for this step',panelX+12,panelY+25)
+ for(const [i,row] of inventoryRows.entries()){
+  const x=panelX+12+(i%layout.cols)*layout.cellWidth,y=panelY+34+Math.floor(i/layout.cols)*layout.cellHeight
+  const w=layout.cellWidth,h=layout.cellHeight,quantityH=Math.min(25,h*.25),idH=includeIds?Math.min(18,h*.19):0
+  if(row.image){
+   const bitmap=await createImageBitmap(row.image)
+   try{const bw=Math.max(1,w-10),bh=Math.max(1,h-quantityH-idH-6),scale=Math.min(bw/bitmap.width,bh/bitmap.height);ctx.drawImage(bitmap,x+(w-bitmap.width*scale)/2,y+(bh-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale)}finally{bitmap.close()}
+  }
+  ctx.fillStyle='#172334';ctx.textAlign='center';ctx.font='bold '+Math.min(23,Math.max(10,quantityH-2))+'px sans-serif';ctx.fillText(row.count+'×',x+w/2,y+h-idH-3,w-6)
+  if(includeIds){ctx.fillStyle='#475569';ctx.font=Math.min(16,Math.max(8,idH-2))+'px sans-serif';ctx.fillText(row.design,x+w/2,y+h+1,w-8)}
+  ctx.textAlign='left'
+ }
+ const top=Math.max(205,panelY+panelH+22),footer=note?154:unresolved?108:70
+ const area={x:margin,y:top,w:W-2*margin,h:Math.max(120,H-top-footer)}
  const bitmap=await createImageBitmap(blob)
  try{const scale=Math.min(area.w/bitmap.width,area.h/bitmap.height);ctx.drawImage(bitmap,area.x+(area.w-bitmap.width*scale)/2,area.y+(area.h-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale)}finally{bitmap.close()}
- const x=landscape?1120:margin,w=landscape?574:1120,top=landscape?245:1120,bottom=H-105
- ctx.fillStyle='#f0f3f6';ctx.fillRect(x,top,w,bottom-top)
- let y=top+44;const left=x+24,available=w-48
- ctx.fillStyle='#172334';ctx.font='bold 29px sans-serif';ctx.fillText(ru?'Детали этапа':'Parts in this step',left,y);y+=43
- if(unresolved){ctx.fillStyle='#92530d';ctx.font='22px sans-serif';ctx.fillText((ru?'Ручная установка: ':'Manual placement: ')+unresolved,left,y,available);y+=34}
- function wrapped(text,size,limit){
-  ctx.font=size+'px sans-serif';let line=''
-  for(const word of String(text).split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>available&&line){if(y>limit)return false;ctx.fillText(line,left,y,available);y+=size*1.35;line=word}else line=next}
-  if(line){if(y>limit)return false;ctx.fillText(line,left,y,available);y+=size*1.35}return true
- }
- ctx.fillStyle='#172334';const end=bottom-20
- // Reserve a small note area only if needed. Never silently omit inventory:
- // fall back to smaller type, then mark the list as abbreviated if it cannot fit.
- const inventoryStart=y,limit=end-(note?110:0)
- let fit=false
- for(const size of [23,20,17,14]){if(size!==23){ctx.fillStyle='#f0f3f6';ctx.fillRect(left,inventoryStart-25,available,Math.max(0,limit-inventoryStart+35));ctx.fillStyle='#172334';y=inventoryStart}if(wrapped(inventory,size,limit-18)){fit=true;break}}
- if(!fit){ctx.fillStyle='#92530d';ctx.font='17px sans-serif';ctx.fillText(ru?'Список сокращён; уменьшите число деталей на шаг.':'List abbreviated; reduce parts per step.',left,limit,available)}
- y=Math.min(y+20,limit+35);ctx.fillStyle='#172334';if(note)wrapped(note,20,end)
- ctx.fillStyle='#64748b';ctx.font='20px sans-serif';ctx.fillText('bricklab-3d.ru',margin,H-42);ctx.textAlign='right';ctx.fillText((index+1)+' / '+total,W-margin,H-42)
- const jpeg=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.9));if(!jpeg)throw Error('page_render')
+ let y=H-footer+26
+ if(unresolved){ctx.fillStyle='#92530d';ctx.font='21px sans-serif';ctx.fillText((ru?'Проверить установку: ':'Review placement: ')+unresolved,margin,y,W-2*margin);y+=29}
+ if(note){ctx.fillStyle='#172334';ctx.font='20px sans-serif';let line='';for(const word of String(note).split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>W-2*margin&&line){if(y>H-65)break;ctx.fillText(line,margin,y);y+=24;line=word}else line=next}if(line&&y<=H-65)ctx.fillText(line,margin,y,W-2*margin)}
+ ctx.fillStyle='#64748b';ctx.font='18px sans-serif';ctx.fillText('bricklab-3d.ru',margin,H-27);ctx.textAlign='right';ctx.fillText((index+1)+' / '+total,W-margin,H-27)
+ const jpeg=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.92));if(!jpeg)throw Error('page_render')
  return {jpeg:new Uint8Array(await jpeg.arrayBuffer()),width:W,height:H}
 }
-
 export async function renderInstructionExtraPage({name,index,total,kind,rows=[],blob,partCount,stepCount,language,orientation='portrait',style='classic'}){
  const landscape=orientation==='landscape',canvas=document.createElement('canvas'),W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
  const ctx=canvas.getContext('2d'),ru=language==='ru',margin=60
