@@ -25,6 +25,7 @@ test('support report is bounded, classifies errors and excludes arbitrary text a
  assert.equal(validateSupportAttachment({...attachment,consent:true}),true)
  assert.equal(validateSupportAttachment({...attachment,consent:true,data:Buffer.from(JSON.stringify({...report,token:'SECRET'})).toString('base64')}),false)
  now+=1800001;assert.equal(c.snapshot({},'diagnostics-1','sets').events.length,0)
+ c.record('app','info');c.clear();assert.equal(c.snapshot({},'diagnostics-1','sets').events.length,0)
 })
 test('diagnostic fetch preserves result and rejection',async()=>{
  const response={ok:false,status:429}

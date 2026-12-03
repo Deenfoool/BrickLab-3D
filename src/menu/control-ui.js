@@ -1,4 +1,4 @@
-import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport } from '../feedback/support-diagnostics.js?v=1'
+import { diagnosticFilename, diagnosticLimit, supportReport, validSupportReport, clearSupportDiagnostics } from '../feedback/support-diagnostics.js?v=1'
 import {telegramIcon} from './telegram-icons.js'
 import {supportFaq,supportGreeting} from './support-faq.js?v=1'
 export const controlEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
@@ -21,7 +21,7 @@ export async function controlRequest(route,data,signal,fetcher=globalThis.fetch)
 function diagnosticsChoice(lang,getArea,version,getContext){
  const ru=lang!=='en',t=(a,b)=>ru?a:b,root=controlEl('div','cc-diagnostics-choice'),consent=controlEl('input'),label=controlEl('label','cc-muted'),details=controlEl('details','cc-diagnostics'),preview=controlEl('pre'),summary=controlEl('summary',null,t('Посмотреть технический отчёт','Preview technical report'))
  consent.type='checkbox';label.append(consent,document.createTextNode(t(' Приложить технический отчёт к обращению (необязательно)',' Attach technical report to this case (optional)')))
- details.append(summary,preview);details.hidden=true;root.append(label,details)
+ details.append(summary,preview);details.hidden=true;root.append(label,controlEl('small','cc-muted',t('Технические события за последние 30 минут. Отчёт передаётся только с твоего согласия и хранится до 30 дней.','Technical events from the last 30 minutes. Sent only with your consent and retained for up to 30 days.')),details)
  let report=null
  consent.onchange=()=>{try{report=consent.checked?supportReport(window,version,getArea(),getContext?.()):null;preview.textContent=report?JSON.stringify(report,null,2):'';details.hidden=!report}catch{report=null;consent.checked=false;details.hidden=false;preview.textContent=t('Не удалось подготовить отчёт. Сообщение можно отправить без него.','Could not prepare the report. You can send your message without it.')}}
  return {root,consent,getReport:()=>report}
@@ -61,7 +61,7 @@ export function mountControlCenter({getAccount,getLanguage,getArea,isReady,onNot
  let panel=null,body=null,heading=null,activeId=null,owner=null,busy=false,polling=false,online=false,serial=0,latest=[],announcements=[],readyCookie=false
  const request=(data)=>controlRequest('support',data)
  function accountKey(){const a=getAccount();return a?.signedIn?a.ownerId:'guest'}
- function updateOwner(){const next=accountKey();if(next===owner)return;owner=next;serial++;activeId=null;latest=[];announcements=[];badge.hidden=true;onNotices?.([]);close()}
+ function updateOwner(){const next=accountKey();if(next===owner)return;if(owner!==null)clearSupportDiagnostics();owner=next;serial++;activeId=null;latest=[];announcements=[];badge.hidden=true;onNotices?.([]);close()}
  function close(){panel?.remove();panel=null;body=null;heading=null;activeId=null;launcher.setAttribute('aria-expanded','false')}
  function updateNotices(){badge.hidden=!latest.some(x=>x.unread);badge.textContent=String(latest.filter(x=>x.unread).length)
   onNotices?.([...latest.filter(x=>x.unread).map(x=>({kind:'support',id:x.id,body:x.preview,at:x.updatedAt,read:false})),...announcements.map(x=>({kind:'announcement',id:x.id,body:x.body,at:x.createdAt,read:x.read}))])}

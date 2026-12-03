@@ -62,6 +62,7 @@ function environment(win) {
 export function createSupportCollector({clock=Date.now,limit=80}={}) {
  const entries=[]
  return {
+  clear(){entries.length=0},
   record(stage,state='info',data={}) {
    try {
     const error=data.error
@@ -78,6 +79,7 @@ export function createSupportCollector({clock=Date.now,limit=80}={}) {
 }
 const collector=createSupportCollector()
 export const recordDiagnostic=(stage,state,data)=>collector.record(stage,state,data)
+export const clearSupportDiagnostics=()=>collector.clear()
 export const supportReport=(win,version,area,context)=>collector.snapshot(win,version,area,context)
 export async function diagnosticFetch(stage,input,options,meta={},fetcher=globalThis.fetch) {
  const start=Date.now();recordDiagnostic(stage,'start',meta)
