@@ -1185,6 +1185,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     cancelResize()
     to.push(state)
     const next = from.pop()
+    blackBox.record(from===undo?'undo':'redo',{mode,parts:next.parts.length,connections:next.links.length})
     if (!selected) {
       const currentIds = new Set(state.parts.map(part => part.id))
       const restored = next.parts.filter(part => !currentIds.has(part.id))

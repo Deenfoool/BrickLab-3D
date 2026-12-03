@@ -18,7 +18,12 @@ export function replayWith(fixture,engine){
   if(motion?.ok)poses=engine.rotationPoses(parts,motion,f.target,f.axis)
  }
  const actual={ok:Array.isArray(poses),moved:poses?.length??0}
- return {status:actual.ok===f.expected.ok&&actual.moved===f.expected.moved?'match':'changed',expected:f.expected,actual,connections:links.length}
+ const remaining=Array.isArray(poses)?[...poses]:[]
+ const near=(a,b,t)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>Number.isFinite(x)&&Math.abs(x-b[i])<=t)
+ const mismatches=[]
+ for(const p of f.expected.poses){const i=remaining.findIndex(q=>q.id==='p'+p.part&&q.design===p.design&&Boolean(q.mirrored)===p.mirrored&&near(q.position,p.position,1e-4)&&(near(q.rotation,p.rotation,1e-5)||near(q.rotation,p.rotation.map(x=>-x),1e-5)));if(i<0)mismatches.push(p.part);else remaining.splice(i,1)}
+ const match=actual.ok===f.expected.ok&&actual.moved===f.expected.moved&&!mismatches.length&&!remaining.length
+ return {status:match?'match':'changed',expected:{ok:f.expected.ok,moved:f.expected.moved},actual,connections:links.length,mismatchedParts:mismatches,unmatchedActual:remaining.length}
 }
 export async function replayMechanics(fixture){
  const engine=await import('../editor/model.js?v=rack-contact-1')

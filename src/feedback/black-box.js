@@ -23,14 +23,18 @@ export function normalizeFixture(v){
   return {shaft,socket,placement:{offset:p.offset,roll:p.roll,direction:p.direction,side:p.side}}
  })
  if(links.some(l=>!l)||num(v.target)===null||num(v.axis)===null||!v.expected||typeof v.expected.ok!=='boolean'||count(v.expected.moved)===null)return null
- return {version:1,kind:v.kind,parts,links,selected:v.selected,target:v.target,axis:v.axis,expected:{ok:v.expected.ok,moved:v.expected.moved}}
+ const expectedPoses=v.expected.poses
+ if(!Array.isArray(expectedPoses)||expectedPoses.length>96||expectedPoses.length!==v.expected.moved||(!v.expected.ok&&expectedPoses.length))return null
+ const output=expectedPoses.map(p=>{const clean=pose(p);return clean&&Number.isInteger(p.part)&&p.part>=0&&p.part<parts.length?{part:p.part,...clean}:null})
+ if(output.some(p=>!p))return null
+ return {version:1,kind:v.kind,parts,links,selected:v.selected,target:v.target,axis:v.axis,expected:{ok:v.expected.ok,moved:v.expected.moved,poses:output}}
 }
 export function createMotionFixture({parts,links,belts,selected,kind,target,axis,poses,collision}){
  // Only ordinary rigid catalog parts. Unsupported mechanisms are never silently simplified.
- if(collision||!Array.isArray(parts)||parts.length>48||belts?.length||parts.some(p=>p.flexibleAxle||p.electric||p.actuatorExtension!==undefined||p.actuatorInputPhase!==undefined||p.studioGeometry||p.geometry))return null
+ if(collision||!Array.isArray(parts)||!Array.isArray(links)||parts.length>48||links.length>96||belts?.length||parts.some(p=>p.flexibleAxle||p.electric||p.actuatorExtension!==undefined||p.actuatorInputPhase!==undefined||p.studioGeometry||p.geometry))return null
  const ids=new Map(parts.map((p,i)=>[p.id,i]))
  if(ids.size!==parts.length)return null
- return normalizeFixture({version:1,kind,parts,links:links.map(l=>({shaft:{part:ids.get(l.shaft.part),port:l.shaft.port},socket:{part:ids.get(l.socket.part),port:l.socket.port},placement:l.placement})),selected:ids.get(selected),target,axis,expected:{ok:Array.isArray(poses),moved:poses?.length??0}})
+ return normalizeFixture({version:1,kind,parts,links:links.map(l=>({shaft:{part:ids.get(l.shaft.part),port:l.shaft.port},socket:{part:ids.get(l.socket.part),port:l.socket.port},placement:l.placement})),selected:ids.get(selected),target,axis,expected:{ok:Array.isArray(poses),moved:poses?.length??0,poses:Array.isArray(poses)?poses.map(p=>({part:ids.get(p.id),...pose(p)})):[]}})
 }
 export function normalizeBlackBox(v,now){
  if(!v||v.version!==1||!Array.isArray(v.events))return null
@@ -50,7 +54,7 @@ export function createBlackBox({clock=Date.now}={}){
     const e=observation({at,kind,...data});if(e){events.push(e);if(events.length>40)events.shift()}
    }catch{}
   },
-  capture(input){if(!armed||fixture)return;try{fixture=createMotionFixture(input)}catch{}},
+  capture(input){if(!armed||fixture)return;try{fixture=createMotionFixture(input);if(fixture)armed=false}catch{}},
   snapshot(includeFixture=false){return normalizeBlackBox({version:1,events,...(includeFixture&&fixture?{fixture}:{})},clock())}
  }
 }

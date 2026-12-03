@@ -97,3 +97,7 @@ test('optional HTTP gzip representation supports older browsers without changing
  assert.notEqual(decoded.headers.get('etag'),rawTag)
  assert.deepEqual(await decoded.json(),{part:'32316'})
 })
+
+test('version endpoint is unavailable rather than inventing a build for incomplete fixtures',async t=>{
+ const {base}=await fixture(t);const r=await fetch(base+'/api/diagnostics/version');assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{error:'version_unavailable'})
+})
