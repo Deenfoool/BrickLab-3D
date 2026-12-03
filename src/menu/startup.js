@@ -1,16 +1,15 @@
-import {optionalStartup} from '../compat/deadline.js?v=1'
 const copy = {
   ru: {
-    title: 'Подготовка BrickLab 3D', download: 'Загружаем карту', prepare: 'Подготавливаем карту',
-    ready: 'Готово', unavailable: 'Не удалось загрузить карту', retry: 'Повторить', skip: 'Войти в BrickLab',
+    title: 'Подготовка BrickLab 3D', prepare: 'Открываем мастерскую',
+    ready: 'Готово', skip: 'Войти в BrickLab',
     editor: 'Загружаем 3D-сцену', guided: 'Готовим сборку по инструкции', inventory: 'Детали набора загружены',
     scene: '3D-сцена готова', instruction: 'Страница инструкции готова', back: 'К сборкам', sets: 'К наборам',
     tips: ['Удерживай ПКМ, чтобы вращать камеру.', 'Shift + ПКМ перемещает камеру.',
       'G перемещает выбранную деталь, R вращает её.', 'В режиме «Кинематика» можно проверить работу механизма.'],
   },
   en: {
-    title: 'Starting BrickLab 3D', download: 'Downloading the map', prepare: 'Preparing the map',
-    ready: 'Ready', unavailable: 'Could not load the map', retry: 'Retry', skip: 'Enter BrickLab',
+    title: 'Starting BrickLab 3D', prepare: 'Opening the workshop',
+    ready: 'Ready', skip: 'Enter BrickLab',
     editor: 'Loading the 3D scene', guided: 'Preparing your guided build', inventory: 'Set inventory is ready',
     scene: '3D scene is ready', instruction: 'Instruction page is ready', back: 'Back to builds', sets: 'Back to sets',
     tips: ['Hold the right mouse button to orbit the camera.', 'Shift + right mouse button pans the camera.',
@@ -130,10 +129,10 @@ function loadingScreen(root, language, intro, onClose) {
 
   function close() {
     if (signal.aborted) return
+    root.hidden = true
+    clearInterval(tipTimer)
     visual?.abort()
     lifetime.abort()
-    clearInterval(tipTimer)
-    root.hidden = true
     onClose?.()
   }
 
@@ -153,53 +152,57 @@ function loadingScreen(root, language, intro, onClose) {
   return { field, signal, display, finish, close }
 }
 
-export function startStartup(root, language, background, renderDestination, onReady) {
+// The menu is independent of optional visuals, network requests and destination promises.
+export function startStartup(root, language, background, renderDestination, onReady, {home=true,media=globalThis.matchMedia?.bind(globalThis)}={}) {
   const text = copy[language]
-  let restoreFocus = false
-  const screen = loadingScreen(root, language, firstIntro, () => {
-    for (const node of background) node.inert = false
-    if (restoreFocus) background.find(node => !node.hidden)?.querySelector('a, button')?.focus()
+  const revealMenuNow=()=>{
+    root.hidden=true
+    root.dataset.phase='ready'
+    for(const node of background)node.inert=false
+  }
+  const animate=home&&!media?.('(prefers-reduced-motion: reduce)')?.matches&&!media?.('(pointer: coarse)')?.matches&&!media?.('(max-width: 700px)')?.matches
+  // Deep links and constrained/mobile devices must not enter an intro state.
+  // Unlock synchronously, BEFORE rendering the route (the editor manages its own loader).
+  if(!animate){
+    revealMenuNow()
+    const destination=renderDestination()
     onReady?.()
-  })
-  const { signal, field, display } = screen
-  const retry = field('retry')
-  const skip = field('skip')
-  root.setAttribute('aria-label', text.title)
-  field('progress').setAttribute('aria-label', text.download)
-  retry.textContent = text.retry
-  skip.textContent = text.skip
-  skip.hidden = false
-  for (const node of background) node.inert = true
-  let revealRequest
-  let revealing = false
-  const destination = Promise.resolve().then(renderDestination).catch(error=>console.error('Startup destination failed',error))
-  function reveal(immediate = false) {
-    if (revealRequest) return revealRequest
-    revealing = true
-    return revealRequest = (async()=>{
-      await destination
-      if (signal.aborted) return
-      display('ready', text.ready, 1)
-      await screen.finish(immediate)
-    })()
+    return destination
   }
-  retry.hidden = true
-  display('download', text.download)
-  const preload = async()=>{
-    const {loadSketchbookTrack}=await import('../editor/sketchbook-track.js?v=compat-1')
-    // Closing the intro removes the progress subscription, not the shared map request.
-    return loadSketchbookTrack({signal,onProgress({stage,loaded,total}){
-      if(!signal.aborted&&!revealing)display(stage,text[stage],stage==='ready'?1:total?loaded/total:undefined)
-    }})
-  }
-  skip.addEventListener('click',()=>{
-    restoreFocus=true
-    skip.disabled=true
-    void reveal(true)
-  },{signal})
-  // A slow external map, parsing failure, or unavailable network must never gate the menu.
-  void optionalStartup(preload,5000).then(()=>reveal())
 
+  let introTimer,watchdog
+  let restoreFocus=false
+  const screen=loadingScreen(root,language,firstIntro,()=>{
+    clearTimeout(introTimer);clearTimeout(watchdog)
+    revealMenuNow()
+    if(restoreFocus)background.find(node=>!node.hidden)?.querySelector('a, button')?.focus()
+    onReady?.()
+    // Warm the map only after the desktop home intro has closed. Test-drive
+    // routes load the same cached module on demand; no external request gates UI.
+    if(!globalThis.navigator?.connection?.saveData){
+      void import('../editor/sketchbook-track.js?v=compat-1').then(({loadSketchbookTrack})=>loadSketchbookTrack()).catch(()=>{})
+    }
+  })
+  const {signal,field,display}=screen
+  const skip=field('skip')
+  root.setAttribute('aria-label',text.title)
+  field('progress').setAttribute('aria-label',text.prepare)
+  field('retry').hidden=true
+  skip.textContent=text.skip;skip.hidden=false
+  for(const node of background)node.inert=true
+  display('prepare',text.prepare)
+  // The animation is decorative and has its own hard close, independent of
+  // asynchronous animation setup and any promise returned by renderDestination.
+  skip.addEventListener('click',()=>{restoreFocus=true;screen.close()},{signal})
+  globalThis.addEventListener?.('hashchange',screen.close,{once:true,signal})
+  introTimer=setTimeout(()=>{if(!signal.aborted){display('ready',text.ready,1);void screen.finish(true).catch(()=>screen.close())}},3500)
+  watchdog=setTimeout(screen.close,4500)
+  try {
+    return renderDestination()
+  } catch(error) {
+    screen.close()
+    throw error
+  }
 }
 
 export function showEditorLoading(root, editor, { language, set, signal }) {

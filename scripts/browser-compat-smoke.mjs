@@ -11,6 +11,8 @@ const profiles = [['desktop',desktop],['phone',phone],['tablet',tablet]]
 const profileFilter=new Set((process.env.BRICKLAB_PROFILES||'desktop,phone,tablet').split(','))
 const scenarioFilter=new Set((process.env.BRICKLAB_SCENARIOS||'empty,buggy').split(','))
 const mapMode=process.env.BRICKLAB_MAP_MODE||'normal'
+const repeats=Number(process.env.BRICKLAB_REPEAT||1)
+if(!Number.isInteger(repeats)||repeats<1||repeats>20)throw Error('BRICKLAB_REPEAT must be 1..20')
 const results = []
 const short = v => String(v).slice(0,500)
 function output(row){results.push(row);console.log(JSON.stringify(row))}
@@ -31,14 +33,14 @@ async function ready(page){
  if(await problem.count())throw Error('Editor error: '+await problem.first().innerText())
  await page.locator('#editor [data-el="viewport"] canvas').first().waitFor({state:'visible',timeout})
 }
-async function scenario(browser,engine,version,profile,settings,name,hash,button){
+async function scenario(browser,engine,version,profile,settings,name,hash,button,attempt){
  let context, page, caps, stage='navigation'
  const errors=[], assets=[], warnings=[], apiErrors=[], optionalErrors=[]
- let startupSeconds, contextRecovery
+ let startupSeconds, contextRecovery, startupBefore
  const start=Date.now()
  const push=(arr,v)=>{const entry=short(v);if(arr.length<30&&!arr.includes(entry))arr.push(entry)}
  try {
-  context=await browser.newContext({...settings,...(engine==='firefox'?{}:{isMobile:profile!=='desktop'}),locale:'ru-RU',reducedMotion:'reduce'})
+  context=await browser.newContext({...settings,...(engine==='firefox'?{}:{isMobile:profile!=='desktop'}),locale:'ru-RU',reducedMotion:process.env.BRICKLAB_MOTION==='normal'?'no-preference':'reduce'})
   page=await context.newPage()
   page.on('pageerror',e=>push(errors,e.message))
   page.on('console',m=>{
@@ -67,10 +69,12 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
   })
   const url=new URL(base);url.hash=hash
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout})
-  caps=await capabilities(page)
   stage='menu'
+  startupBefore=await page.evaluate(()=>({hidden:document.querySelector('#startup')?.hidden,phase:document.querySelector('#startup')?.dataset.phase,visibility:document.visibilityState,hash:location.hash}))
+  if(process.env.BRICKLAB_PROBE_AFTER_MENU!=='1')caps=await capabilities(page)
   await page.locator('#startup').waitFor({state:'hidden',timeout:mapMode==='normal'?timeout:20000})
   startupSeconds=Math.round((Date.now()-start)/1000)
+  if(!caps)caps=await capabilities(page)
   await page.locator(button).click({timeout})
   stage='editor'
   await ready(page)
@@ -98,11 +102,11 @@ async function scenario(browser,engine,version,profile,settings,name,hash,button
   await page.reload({waitUntil:'domcontentloaded',timeout})
   await ready(page)
   await page.waitForTimeout(500)
-  output({engine,version,profile,scenario:name,status:errors.length||assets.length||apiErrors.some(e=>/^5\d\d /.test(e))?'FAIL':warnings.length||apiErrors.length||optionalErrors.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,contextRecovery})
+  output({engine,version,profile,scenario:name,attempt,status:errors.length||assets.length||apiErrors.some(e=>/^5\d\d /.test(e))?'FAIL':warnings.length||apiErrors.length||optionalErrors.length?'PASS_WITH_WARNINGS':'PASS',seconds:Math.round((Date.now()-start)/1000),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,startupBefore,contextRecovery})
  } catch(error) {
   let startupPhase
   try{startupPhase=await page?.locator('#startup').getAttribute('data-phase',{timeout:1000})}catch{}
-  output({engine,version,profile,scenario:name,status:caps?.webgl2===false&&stage==='editor'?'BLOCKED_NO_WEBGL2':'FAIL',stage,seconds:Math.round((Date.now()-start)/1000),reason:short(error.message),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,startupPhase,contextRecovery})
+  output({engine,version,profile,scenario:name,attempt,status:caps?.webgl2===false&&stage==='editor'?'BLOCKED_NO_WEBGL2':'FAIL',stage,seconds:Math.round((Date.now()-start)/1000),reason:short(error.message),caps,errors,assets,warnings,apiErrors,optionalErrors,startupSeconds,startupBefore,startupPhase,contextRecovery})
  } finally {await context?.close().catch(()=>{})}
 }
 for(const [engine,type] of Object.entries({chromium,firefox,webkit})){
@@ -113,12 +117,14 @@ for(const [engine,type] of Object.entries({chromium,firefox,webkit})){
   const version=browser.version()
   for(const [profile,settings] of profiles){
    if(!profileFilter.has(profile))continue
-   if(scenarioFilter.has('empty'))await scenario(browser,engine,version,profile,settings,'empty','projects','#create')
-   if(scenarioFilter.has('buggy'))await scenario(browser,engine,version,profile,settings,'buggy','examples','#buggy-open')
+   for(let attempt=1;attempt<=repeats;attempt++){
+    if(scenarioFilter.has('empty'))await scenario(browser,engine,version,profile,settings,'empty','projects','#create',attempt)
+    if(scenarioFilter.has('buggy'))await scenario(browser,engine,version,profile,settings,'buggy','examples','#buggy-open',attempt)
+   }
   }
  }catch(error){output({engine,status:'BLOCKED_BROWSER',reason:short(error.message)})}
  finally{await browser?.close().catch(()=>{})}
 }
 console.log('=== BROWSER MATRIX SUMMARY ===')
-console.log(JSON.stringify(results.map(({engine,version,profile,scenario,status,stage,reason})=>({engine,version,profile,scenario,status,stage,reason})),null,2))
+console.log(JSON.stringify(results.map(({engine,version,profile,scenario,attempt,status,stage,reason})=>({engine,version,profile,scenario,attempt,status,stage,reason})),null,2))
 if(!results.length||results.some(r=>r.status!=='PASS'&&!(process.env.BRICKLAB_ALLOW_WARNINGS==='1'&&r.status==='PASS_WITH_WARNINGS')))process.exitCode=1

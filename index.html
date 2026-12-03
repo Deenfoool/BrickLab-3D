@@ -36,10 +36,10 @@
   <link rel="stylesheet" href="./src/menu/season-one.css?v=engineering-release-1">
   <link rel="stylesheet" href="./src/menu/telegram-welcome.css?v=3">
   <link rel="stylesheet" href="./src/menu/control-center.css?v=2">
-  <script type="module" src="./src/menu/menu.js?v=compat-2"></script>
+  <script type="module" src="./src/menu/menu.js?v=compat-3"></script>
 </head>
 <body>
-  <section class="startup" id="startup" aria-label="Подготовка BrickLab 3D">
+  <section class="startup" id="startup" aria-label="Подготовка BrickLab 3D" hidden>
     <div class="startup-stage">
       <div class="startup-brand" data-startup="brand" hidden><img src="./assets/bricklab.svg" alt="" width="48" height="48"><span>BrickLab 3D</span></div>
       <div class="startup-canvas" data-startup="stage" role="img" aria-label="BrickLab 3D" aria-hidden="true"></div>
@@ -50,10 +50,10 @@
       </div>
       <p class="startup-context" data-startup="context" hidden></p>
       <div class="startup-details">
-        <p data-startup="status" role="status">Загружаем карту</p>
+        <p data-startup="status" role="status">Открываем мастерскую</p>
         <span data-startup="amount" aria-hidden="true"></span>
       </div>
-      <progress data-startup="progress" aria-label="Загрузка карты" max="1"></progress>
+      <progress data-startup="progress" aria-label="Подготовка мастерской" max="1"></progress>
       <div class="startup-tools">
         <p data-startup="tip"></p>
         <div class="startup-actions">

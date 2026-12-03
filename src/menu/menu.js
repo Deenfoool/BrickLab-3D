@@ -7,7 +7,7 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-2'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-3'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -17,7 +17,7 @@ import { createCloudAccount } from './account.js?v=control-center-2'
 import { createNotificationPopover } from './notifications.js?v=control-center-1'
 import { readPreference, writePreference, resetPreferences } from './preferences.js?v=compat-2'
 import { readTutorial, dismissTutorialOffer, startTutorial } from './tutorial-state.js?v=onboarding-v1'
-import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=compat-1'
+import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=compat-3'
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
 import {mountControlCenter} from './control-ui.js?v=1'
 import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
@@ -583,7 +583,7 @@ function render(initial = false) {
   byId('page-title').textContent = page === 'home' ? t.workspace :
     page === 'project' ? activeProject?.document.name ?? t.projects : t[page]
   if (listVisible) renderList()
-  const editorReady = activeProject ? openEditor(activeProject, !initial && startupRoot.hidden) : undefined
+  const editorReady = activeProject ? openEditor(activeProject, startupRoot.hidden) : undefined
   if (page === 'library') openLibrary()
   else closeLibrary()
   setStatus(requestedId && !activeProject ? 'missing' : storageWarning ? 'storageError' : null)
@@ -979,4 +979,4 @@ startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>
   if(state?.id!=='season-01'||typeof state.approved!=='boolean')return
   await new Promise(resolve=>requestAnimationFrame(()=>{seasonWelcome.maybeShow(state.approved?state:undefined);resolve()}))
  }).catch(()=>{}).finally(readyTelegram)
-})
+},{home:currentPage()==='home'&&['','#home','#'].includes(location.hash)})
