@@ -113,3 +113,5 @@ dialog.season-welcome::backdrop{background:#08090cbd;backdrop-filter:blur(5px)}
 .engineering-table tr:last-child td{border-bottom:0}
 
 .engineering-entry-status{font-size:13px;color:#a7dfae}
+
+.funnel-consent h2{font-size:16px;flex-basis:100%;margin:0}.funnel-consent-actions{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%}.funnel-consent-actions .season-button{flex:1;min-height:44px;border-color:#656972;background:#282c32;color:#f2f3f5}.funnel-popup:not([hidden]){position:fixed;z-index:74;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:min(440px,calc(100% - 36px));margin:0;padding:20px;box-shadow:0 12px 40px #0007;background:#202227;border:1px solid #494b53;border-radius:14px;font-size:14px;line-height:1.55}.funnel-popup h2{font-size:18px}.funnel-popup a{color:#edc677;font-size:13px}@media(max-width:480px){.funnel-popup:not([hidden]){left:12px;bottom:max(74px,calc(env(safe-area-inset-bottom) + 60px));width:calc(100% - 24px);padding:16px}.funnel-popup .funnel-consent-actions .season-button{flex-basis:100%}}

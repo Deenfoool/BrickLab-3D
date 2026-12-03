@@ -41,15 +41,16 @@ export function recordFunnel(event){
  chain=task.catch(()=>{})
  return task
 }
-export async function mountFunnelConsent(root,getLanguage=()=>document.documentElement.lang){
+export async function mountFunnelConsent(root,getLanguage=()=>document.documentElement.lang,{popup=false}={}){
  const available=await initFunnel()
  if(!root?.isConnected)return
  root.hidden=!available&&state?.choice!=='yes'
  if(root.hidden)return
  function render(message=''){
+  root.hidden=popup?(!available||state?.choice==='yes'||state?.choice==='no'):(!available&&state?.choice!=='yes')
   const en=getLanguage()==='en',t=(ru,eng)=>en?eng:ru
   const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n}
-  const p=el('p',state?.choice==='yes'?t('Необязательная аналитика действий включена для этой вкладки.','Optional action analytics enabled for this tab.'):t('Помоги улучшить BrickLab: разрешить обезличенные счётчики действий на срок до 24 часов? Отказ не влияет на доступ.','Help improve BrickLab: allow optional action counters for up to 24 hours? Declining does not affect access.'))
+  const p=el('p',state?.choice==='yes'?t('Необязательная аналитика действий включена для этой вкладки.','Optional action analytics enabled for this tab.'):state?.choice==='no'?t('Необязательная аналитика действий отключена.','Optional action analytics is off.'):t('Помоги улучшить BrickLab: разрешить обезличенные счётчики действий на срок до 24 часов? Отказ не влияет на доступ.','Help improve BrickLab: allow optional action counters for up to 24 hours? Declining does not affect access.'))
   const a=el('a',t('Какие данные учитываются','What data is counted'));a.href='/assets/funnel-privacy.html';a.target='_blank';a.rel='noopener'
   const yes=el('button',t('Разрешить','Allow')),no=el('button',state?.choice==='yes'?t('Отозвать согласие','Withdraw consent'):t('Не разрешать','Decline'))
   yes.type=no.type='button';yes.className=no.className='season-button secondary';yes.hidden=!available||state?.choice==='yes'
@@ -67,7 +68,9 @@ export async function mountFunnelConsent(root,getLanguage=()=>document.documentE
     catch{render(t('Сбор прекращён; удалить старую запись не удалось, она истечёт через 7 дней.','Collection stopped; prior record could not be deleted and expires within seven days.'))}
    }
   }
-  root.replaceChildren(p,a,yes,no,el('p',message))
+  const title=el('h2',t('Необязательная аналитика','Optional analytics'))
+  const actions=el('div');actions.className='funnel-consent-actions';actions.append(yes,no)
+  root.replaceChildren(title,p,a,actions,el('p',message))
  }
  views.set(root,render)
  render()

@@ -58,7 +58,7 @@ test('configuration accepts only valid verification tokens and enables analytics
  assert.match(decorateSeo(base,'/sets/42215-1',cfg),/name="bricklab-metrika" content="12345"/)
  assert.ok(!decorateSeo(base,'/builds/'+id,cfg).includes('bricklab-metrika'))
  assert.ok(!decorateSeo(base,'/payment/success',cfg).includes('bricklab-metrika'))
- assert.match(decorateSeo(base,'/editor',cfg),/seo-analytics\.js\?v=consent-2/)
+ assert.match(decorateSeo(base,'/editor',cfg),/seo-analytics\.js\?v=consent-3/)
  assert.ok(!decorateSeo(base,'/assets/analytics-privacy.html',cfg).includes('bricklab-metrika'))
 })
 test('HTTP integration serves discovery and verification only on eligible public routes',async t=>{

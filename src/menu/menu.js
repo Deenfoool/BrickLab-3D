@@ -9,7 +9,7 @@ import { safeImage } from '../sets/data.js?v=catalog-engine-1'
 import { editorLabels } from '../editor/labels.js?v=volvo-actuator-xl-1'
 import { locales } from './locale.js?v=compat-2'
 import {mountStore} from './store.js?v=brand-plus-1'
-import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=compat-5'
+import { mountHomeHub, mountHubSearch, openReleaseHistory } from './home-hub.js?v=consent-1'
 import { mountShellNavigation } from './shell-navigation.js?v=compact-nav-1'
 import { mountBrandPlus } from './brand-plus.js?v=brand-plus-1'
 import { createAuthClient } from './auth-client.js?v=live-polish-1'
@@ -23,7 +23,7 @@ import { revealMenu, showEditorLoading, startStartup } from './startup.js?v=comp
 import {mountSeasonWelcome} from './season-welcome.js?v=2'
 import {mountControlCenter} from './control-ui.js?v=1'
 import {mountTelegramWelcome} from './telegram-welcome.js?v=3'
-import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=1'
+import {initFunnel,mountFunnelConsent,recordFunnel} from './funnel-client.js?v=consent-2'
 import { downloadProject, makeRecord, newProject, parseProject, readProjects, writeProjects } from '../projects/documents.js'
 
 const byId = id => document.getElementById(id)
@@ -550,7 +550,7 @@ function render(initial = false) {
   byId('hub-hero').hidden = !home
   byId('season-home-promo').hidden = !home
   byId('season-home-quick').hidden = !home
-  byId('funnel-home-wrap').hidden=!home
+  byId('funnel-popup-wrap').hidden=Boolean(activeProject)||!startupRoot.hidden
   for(const link of document.querySelectorAll('[data-season-link]'))link.href=link.dataset.seasonLink+(language==='en'?'/en':'')
   byId('home-title').hidden = true
   byId('hub-tutorial').hidden = !home
@@ -817,7 +817,7 @@ function setLanguage(value) {
     storageWarning = true
   }
   render()
-  void mountFunnelConsent(byId('funnel-home'),()=>language)
+  void mountFunnelConsent(byId('funnel-popup'),()=>language,{popup:true})
   void mountFunnelConsent(byId('funnel-settings'),()=>language)
 }
 
@@ -985,7 +985,7 @@ window.addEventListener('storage', event => {
   }
 })
 void initFunnel()
-void mountFunnelConsent(byId('funnel-home'),()=>language)
+void mountFunnelConsent(byId('funnel-popup'),()=>language,{popup:true})
 void mountFunnelConsent(byId('funnel-settings'),()=>language)
 const seasonWelcome=mountSeasonWelcome({dialog:byId('season-welcome'),getLanguage:()=>language,isHome:()=>currentPage()==='home'&&['','#home','#'].includes(location.hash),isReady:()=>startupRoot.hidden&&!shell.hidden&&!shell.inert})
 let telegramReady=false
@@ -993,6 +993,7 @@ const telegramWelcome=mountTelegramWelcome({getAccount:()=>cloudAccount.projectS
 const controlCenter=mountControlCenter({getAccount:()=>cloudAccount.projectState(),getLanguage:()=>language,getArea:()=>{const p=currentPage();return p==='project'?(editorRoot.querySelector('[data-el="collisionPanel"]:not([hidden])')?'kinematics':'editor'):p==='sets'?'sets':p==='home'?'home':'other'},isReady:()=>startupRoot.hidden&&telegramReady,onNotices:items=>notificationPopover.updateControl(items,n=>controlCenter.notice(n))})
 function readyTelegram(){telegramReady=true;telegramWelcome.check();void controlCenter.start()}
 startStartup(startupRoot, language, [shell, editorRoot], () => render(true),()=>{
+ byId('funnel-popup-wrap').hidden=shell.hidden
  if(currentPage()!=='home'||!['','#home','#'].includes(location.hash)){readyTelegram();return}
  void fetch('/api/championships/season-01',{credentials:'omit',cache:'no-store',redirect:'error'}).then(async response=>{
   if(!response.ok)return

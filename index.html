@@ -33,10 +33,10 @@
   <link rel="stylesheet" href="./src/menu/commerce-visuals.css?v=instruction-store-1">
   <link rel="stylesheet" href="./src/editor/workspace.css?v=precision-practical-2">
   <link rel="stylesheet" href="./src/menu/site-motion.css?v=showcase-motion-2">
-  <link rel="stylesheet" href="./src/menu/season-one.css?v=engineering-release-1">
+  <link rel="stylesheet" href="./src/menu/season-one.css?v=consent-1">
   <link rel="stylesheet" href="./src/menu/telegram-welcome.css?v=3">
   <link rel="stylesheet" href="./src/menu/control-center.css?v=2">
-  <script type="module" src="./src/menu/menu.js?v=compat-5"></script>
+  <script type="module" src="./src/menu/menu.js?v=consent-1"></script>
 </head>
 <body>
   <section class="startup" id="startup" aria-label="Подготовка BrickLab 3D" hidden>
@@ -160,7 +160,6 @@
         </section>
         <section id="season-home-promo" class="season-home-promo" hidden><div><strong data-text="seasonHomeTitle">Первый сезон · Инженерия без границ</strong><p data-text="seasonHomeNote">Инженерный чемпионат · бесплатное участие. Сроки и условия на странице сезона.</p></div><a class="season-button" data-season-link="/championships/season-01" href="/championships/season-01" data-text="seasonDetails">О чемпионате</a></section>
          <div data-live-metrics hidden aria-label="BrickLab Live"></div>
-         <div id="funnel-home-wrap" hidden><section id="funnel-home" class="funnel-consent" hidden aria-label="Необязательная аналитика"></section></div>
          <div id="season-home-quick" class="season-home-quick" hidden><button type="button" id="season-new-build"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg><span data-text="seasonGuest">Собрать свою модель</span></button><button type="button" data-example-file="5-plus-r-gearbox.bricklab"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg><span data-text="seasonDemo">Испытать коробку передач</span></button><a href="#sets"><svg class="icon" aria-hidden="true"><use href="#book"/></svg><span data-text="sets">Сборка по инструкции</span></a><a href="/showcase" data-season-link="/showcase"><svg class="icon" aria-hidden="true"><use href="#icon-community"/></svg><span data-text="seasonShowcase">Мобильная витрина</span></a></div>
          <div class="page-toolbar">
           <h1 id="home-title" data-text="workspace" hidden>Рабочая область</h1>
@@ -288,6 +287,7 @@
     </main>
   </div>
   <main id="editor" class="editor" hidden></main>
+  <div id="funnel-popup-wrap" hidden><section id="funnel-popup" class="funnel-consent funnel-popup" hidden aria-label="Необязательная аналитика"></section></div>
   <dialog id="season-welcome" class="season-welcome" aria-labelledby="season-welcome-title" aria-describedby="season-welcome-description">
     <button class="season-welcome-close" data-welcome="close" type="button" aria-label="Закрыть анонс" autofocus><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     <div class="season-welcome-kicker">BRICKLAB ENGINEERING LEAGUE</div>
