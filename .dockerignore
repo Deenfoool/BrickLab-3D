@@ -8,5 +8,7 @@ scripts/*
 !scripts/render-seo-banners.sh
 !scripts/fetch-workbench-panorama.mjs
 !scripts/fetch-workbench-models.mjs
+!scripts/build-auth-vehicle.mjs
+!scripts/render-auth-vehicle.mjs
 tests
 **/.DS_Store
