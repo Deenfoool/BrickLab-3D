@@ -5,7 +5,7 @@ const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url)
 registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
 const {Box3,Vector3}=await import('three')
 const {chooseInstructionView}=await import('../src/editor/instruction-camera.js')
-const {generateSmartInstructions,initialSmartInstructions}=await import('../src/editor/instruction-smart-plan.js')
+const {generateSmartInstructions,initialSmartInstructions,assemblyLocality,localAssemblyOrder}=await import('../src/editor/instruction-smart-plan.js')
 const {planInstallation}=await import('../src/editor/instruction-trajectories.js?v=smart-order-1')
 const box=(x,y,z,half=4)=>new Box3(new Vector3(x-half,y-half,z-half),new Vector3(x+half,y+half,z+half))
 const part=(id,position,design='box')=>({id,design,position,rotation:[0,0,0,1]})
@@ -51,4 +51,15 @@ test('outside approach rejects a locally clear cavity behind distant blockers',(
  const steps=[{ids:build.parts.map(p=>p.id)}]
  assert.equal(planInstallation(build,steps,models,{preserveOrder:true})[0].at(-1).kind,'free')
  assert.equal(planInstallation(build,steps,models,{preserveOrder:true,externalApproach:true})[0].at(-1).reason,'blocked')
+})
+
+test('nearby work zones stay together instead of alternating distant parts',()=>{
+ const build={parts:[part('a',[0,0,0]),part('b',[200,0,0]),part('c',[10,0,0]),part('d',[210,0,0])],connections:[]}
+ const models=new Map([['box',{bounds:box(0,0,0)}]])
+ const local=assemblyLocality(build,models),original=['a','b','c','d'],ordered=localAssemblyOrder(original,local)
+ assert.deepEqual(ordered,['a','c','b','d'])
+ assert.ok(local.cost(ordered)<local.cost(original))
+ const result=generateSmartInstructions(build,models,4)
+ assert.equal(result.unresolved,0)
+ assert.deepEqual(result.steps.map(s=>s.ids),[['a','c'],['b','d']])
 })
