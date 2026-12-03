@@ -1,4 +1,4 @@
-import {blackBox,normalizeBlackBox} from './black-box.js?v=1'
+import {blackBox,normalizeBlackBox} from './black-box.js?v=2'
 import {clearVersionCheck,versionSnapshot,normalizeVersionCheck} from './version-inspector.js?v=1'
 import { crashRecovery, normalizeRecovery } from './crash-recovery.js?v=1'
 import { performanceInspector, normalizePerformance } from './performance-inspector.js?v=1'

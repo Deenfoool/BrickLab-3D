@@ -41,3 +41,14 @@ test('replay detects changed poses even with identical moved count; quaternion s
  assert.equal(replayWith(f,engine).status,'match');engine.rotationPoses=parts=>[{...parts[0],position:[2,0,0]}]
  assert.equal(replayWith(f,engine).status,'changed');assert.equal(normalizeFixture({...f,selected:999}),null)
 })
+
+test('collision fixture records numeric endpoints and replays bounded engine outcomes',()=>{
+ const b=createBlackBox({clock:()=>1000});b.arm(true)
+ b.capture({...input,collision:{from:0,to:10,maxStep:2,linear:false,value:5,blocked:true,contact:'locked',fixed:[part.id],contactParts:[part.id]}})
+ const f=b.snapshot(true).fixture;assert.ok(f);assert.deepEqual(f.collision.fixed,[0]);assert.deepEqual(f.collision.contactParts,[0])
+ const engine={createAssembly:()=>({connections:[]}),rotationMotion:()=>({ok:true}),rotationPoses:parts=>[{...parts[0],position:[1,0,0]}]}
+ const collision={createCollisionScene:(_p,_l,_m,{fixed})=>{assert.equal(fixed.has('p0'),true);return {}},limitMotion:(_s,solve)=>({value:5,poses:solve(5),blocked:true,contact:{kind:'locked',ids:['p0']}})}
+ assert.equal(replayWith(f,engine).status,'unsupported')
+ assert.equal(replayWith(f,engine,collision,new Map()).status,'match')
+ collision.limitMotion=()=>({contact:{kind:'budget'}});assert.equal(replayWith(f,engine,collision,new Map()).status,'inconclusive')
+})
