@@ -1,12 +1,13 @@
+import { performanceInspector, measureEditorOperation } from '../feedback/performance-inspector.js?v=1'
 import { combineSignals } from '../sets/abort-signals.js?v=1'
 import {flexibleAxleProfiles,flexibleAxleProfile} from '../mechanics/flexible-axles.js'
 import {flexibleAxleSeats,buildFlexibleAxlePlacement} from './flexible-axle-placement.js'
 import { loadPartIndex, enrichInventory, normalizeDocumentDesigns } from '../catalog/part-resolver.js?v=vehicle-reference-4'
-import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=diagnostics-4'
-import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=diagnostics-4'
+import { instructionState, mountInstructions, prepareInstructionPage, waitForInstruction } from '../sets/instructions.js?v=diagnostics-5'
+import { createInstructionPdfReader } from '../sets/instruction-pdf.js?v=diagnostics-5'
 import { mountSetPalette } from '../sets/palette.js?v=recognition-v9'
 import { inspectSetPart } from '../sets/inspect.js'
-import { node, control } from '../sets/catalog.js?v=diagnostics-4'
+import { node, control } from '../sets/catalog.js?v=diagnostics-5'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
@@ -26,7 +27,7 @@ import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
-import { createScene } from './scene.js?v=compat-2'
+import { createScene } from './scene.js?v=performance-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
 import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=stage2-differential-1'
@@ -351,7 +352,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   const layers = readSceneLayers(source.sceneLayers, new Set([...shown, ...hiddenIds]))
   let state = { parts: visibleParts, layers, belts: beltRecords.filter(record => !hasHiddenEndpoint(record)),
     links: source.connections.filter(link => shown.has(link?.shaft?.part) && shown.has(link?.socket?.part)) }
-  let assembly = createAssembly(state.parts, state.links, { belts: state.belts, repairLegacyActuators:true })
+  let assembly = measureEditorOperation('assembly',()=>createAssembly(state.parts, state.links, { belts: state.belts, repairLegacyActuators:true }))
   state.belts = assembly.belts.map(({ record }) => record)
   const discardedBelts = beltRecords.length - state.belts.length - hiddenBelts.length
   const connectionKey=link=>JSON.stringify([link?.shaft?.part,link?.shaft?.port,link?.socket?.part,link?.socket?.port])
@@ -815,15 +816,15 @@ export async function mountEditor(root, { document, projectId, language, save, d
     updateHighlights()
   }
   function limitedRotation(motion,from,to,axis){
-    const solve=x=>rotationPoses(state.parts,motion,motion.unit==='linear'?x:x*Math.PI/180,axis)
+    const solve=x=>measureEditorOperation('kinematics',()=>rotationPoses(state.parts,motion,motion.unit==='linear'?x:x*Math.PI/180,axis))
     if(!collisionEnabled)return {value:to,poses:solve(to),blocked:false,contact:null}
     const ratios=[...(motion.spins?.values()??[])].map(s=>Math.abs(s.ratio??1)).filter(Number.isFinite)
     const maxStep=motion.unit==='linear'?.5:2/Math.max(1,...ratios)
-    return limitMotion(collisionWorld(),solve,from,to,{maxStep})
+    return measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to,{maxStep}))
   }
   function limitedHinge(from,to){
-    const solve=x=>hingePoses(state.parts,hinge,x*Math.PI/180).filter(p=>hinge.moving.has(p.id))
-    return collisionEnabled?limitMotion(collisionWorld(),solve,from,to):{value:to,poses:solve(to),blocked:false,contact:null}
+    const solve=x=>measureEditorOperation('kinematics',()=>hingePoses(state.parts,hinge,x*Math.PI/180).filter(p=>hinge.moving.has(p.id)))
+    return collisionEnabled?measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,from,to)):{value:to,poses:solve(to),blocked:false,contact:null}
   }
   function motorTick(time) {
     const motor = runningMotor
@@ -1120,7 +1121,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setPalette?.update([...state.parts, ...hiddenParts])
     instructionUI?.refreshInventory()
     if (mechanicalChange) {
-      assembly = createAssembly(state.parts, state.links, { belts: state.belts })
+      assembly = measureEditorOperation('assembly',()=>createAssembly(state.parts, state.links, { belts: state.belts }))
       state.belts = assembly.belts.map(({ record }) => record)
       scene.belts.set(state.belts)
       links = assembly.connections
@@ -1958,6 +1959,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if (next === 'paint' && message !== t.storage) setMessage()
     releaseMotor()
     mode = next
+    performanceInspector.mode(mode)
     if(mode!=='kinematics')mapUI.clear()
     additional.clear()
     setSelection(selected)
@@ -2242,7 +2244,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         return {...p,position:new Vector3().fromArray(p.position).lerp(new Vector3().fromArray(target.position),t).toArray(),
           rotation:new Quaternion().fromArray(p.rotation).slerp(new Quaternion().fromArray(target.rotation),t).toArray()}
       })
-      const checked=limitMotion(collisionWorld(),solve,0,1,{maxStep:.05})
+      const checked=measureEditorOperation('collision',()=>limitMotion(collisionWorld(),solve,0,1,{maxStep:.05}))
       if(checked.blocked){paintCollision({...checked.contact,lduPerUnit:undefined},transmission);return}
     }
     const placed = state.parts.map(part => edits.get(part.id) ?? part)

@@ -1,3 +1,4 @@
+import { performanceInspector, observeEditorLongTasks } from '../feedback/performance-inspector.js?v=1'
 import {graphicsProfile,observeSize} from '../compat/browser.js?v=1'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -168,6 +169,7 @@ export function createScene(host, models, {language='ru'}={}) {
   host.append(contextNotice)
   function contextLost(event){
     event.preventDefault()
+    performanceInspector.pause()
     if(frame!==null){cancelAnimationFrame(frame);frame=null}
     contextNotice.hidden=false
     host.dataset.webglLost='true'
@@ -181,22 +183,31 @@ export function createScene(host, models, {language='ru'}={}) {
   }
   canvas.addEventListener('webglcontextlost',contextLost)
   canvas.addEventListener('webglcontextrestored',contextRestored)
+  const performanceScene=performanceInspector.begin(),stopLongTasks=observeEditorLongTasks(window)
+  const pausePerformance=()=>performanceInspector.pause()
+  canvas.ownerDocument.addEventListener('visibilitychange',pausePerformance)
   let remoteFrameTime=0
   function invalidate() {
     if (!active || frame !== null || renderer.getContext().isContextLost()) return
     frame = requestAnimationFrame(now => {
       frame = null
       if (!active || renderer.getContext().isContextLost()) return
+      const renderStart=performance.now()
+      let mainInfo
+      const captureStats=()=>{const r=renderer.info.render,m=renderer.info.memory;mainInfo={render:{calls:r.calls,triangles:r.triangles,lines:r.lines,points:r.points},memory:{geometries:m.geometries,textures:m.textures}}}
       const remoteMoving=animateRemote(Math.min(50,now-(remoteFrameTime||now-16)));remoteFrameTime=now
       if (presenting) {
         const helpers=[marker,frontArrow,gizmo.getHelper(),ghost,ghostRoot,connectorPoints,flexPoints,...[...remoteMeshes.values()].map(r=>r.mesh)].filter(Boolean)
         const visibility=helpers.map(object=>object.visible)
-        try { for(const object of helpers)object.visible=false;renderer.render(world,camera) }
+        try { for(const object of helpers)object.visible=false;renderer.render(world,camera);captureStats() }
         finally { helpers.forEach((object,index)=>object.visible=visibility[index]) }
       } else {
         renderer.render(world, camera)
+        captureStats()
         outlines.render(camera, selectedId, highlights)
       }
+      if(!canvas.ownerDocument.hidden)performanceInspector.frame(now,performance.now()-renderStart,mainInfo,performanceScene)
+      else performanceInspector.pause()
       onViewChange?.()
       if(remoteMoving)invalidate()
     })
@@ -595,6 +606,7 @@ export function createScene(host, models, {language='ru'}={}) {
   function dispose() {
     if(!active)return
     active=false
+    performanceInspector.end(performanceScene);stopLongTasks();canvas.ownerDocument.removeEventListener('visibilitychange',pausePerformance)
     remotePreview([])
     setFlexPoints([]);flexPointMaterial.dispose()
     for(const mesh of connectorPoints.children)mesh.dispose?.();connectorPoints.clear();wireMaterial.dispose();pointGeometry.dispose();pointMale.dispose();pointFemale.dispose()

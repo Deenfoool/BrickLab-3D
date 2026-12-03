@@ -1,4 +1,4 @@
-import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=3'
+import { recordDiagnostic, diagnosticFetch } from '../feedback/support-diagnostics.js?v=4'
 import { setSearchParams } from './filters.js'
 import { instructionTheme, matchesInstructionTheme } from './instruction-theme.js'
 import { knownBooks, validateSet } from './data.js?v=browser-recognition'
