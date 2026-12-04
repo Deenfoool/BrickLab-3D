@@ -14,6 +14,7 @@ const { portsFor } = await import('../src/mechanics/catalog.js')
 const { connectAligned, createAssembly, rotationMotion } = await import('../src/editor/model.js')
 const { joinedPose, preferredPinOffset, retainedPlacement, samePose, worldPort } = await import('../src/editor/placement.js')
 const { snapScene } = await import('../src/editor/scene-snap.js')
+const { previewCadRepair } = await import('../src/editor/cad-repair.js')
 
 const brick = (id, position) => ({ id, design: '3700', position, rotation: [0, 0, 0, 1] })
 const axisTurn = (axis, angle) =>
@@ -570,7 +571,11 @@ test('EC500 connector with a blind cross-hole preserves the opposite sliding axl
   // hybrid shaft. Seating only the connector at [40,60] overlaps it by
   // 0.064925... LDU, so a locked bush must prevent that correction.
   const snapshot=JSON.stringify({parts,links})
-  const blocked=previewPrecisionRepair(parts,links,{fixed:new Set(['pin','beam','bush','axle'])})
+  const lockedSupports=new Set(['pin','beam','bush','axle'])
+  const cadBlocked=previewCadRepair(parts,links,{fixed:lockedSupports})
+  assert.equal(cadBlocked.applicable,false,JSON.stringify(cadBlocked.diagnostics))
+  assert.equal(JSON.stringify({parts:cadBlocked.result.parts,links:cadBlocked.result.links}),snapshot)
+  const blocked=previewPrecisionRepair(parts,links,{fixed:lockedSupports})
   assert.equal(blocked.applicable,false)
   assert.equal(JSON.stringify({parts:blocked.result.parts,links:blocked.result.links}),snapshot)
   // Move both sockets together, keeping the beam, pin and sliding axle fixed.

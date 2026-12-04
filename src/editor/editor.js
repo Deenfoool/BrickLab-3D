@@ -1681,7 +1681,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-4')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-5')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       const validateCollision=(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next)
@@ -1714,7 +1714,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-4')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-5')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()

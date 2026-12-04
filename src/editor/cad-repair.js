@@ -13,6 +13,9 @@ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x))
 const protectedRoles=new Set(['gear','coil','coil-seat','piston','damper-cylinder','shift-tip','shift-groove','selector-spline','selector-guide','clutch-driver','clutch-face'])
 const protectedPart=p=>p.flexibleAxle||p.electric||portsForPart(p).some(port=>port.flexible||protectedRoles.has(port.role)||port.actuatorInput||port.shift!==undefined)
 const angularScale=20
+// Partial numerical repairs are for import-scale residuals, not for
+// deliberately leaving a discrete mechanical seat visibly short of its stop.
+const partialSeatCapture=.01
 const pose=(p,x,i)=>{
  if(i===undefined)return p
  const delta=new Vector3(x[i+3],x[i+4],x[i+5]).divideScalar(angularScale),angle=delta.length()
@@ -31,6 +34,8 @@ function constraint(link,byId){
  const direction=sphere?1:saved.direction
  const target=precisionSeatOffset(male,female,direction,saved.side,offset)
  const wanted=target!==offset?target:saved.offset
+ const sliding=mode.translation===true&&target===offset&&!mode.anchor&&!mode.axialRange
+ const requireSeat=Math.abs(target-offset)>partialSeatCapture
  const roll=sphere?0:connectorRoll(a,male,b,female)
  let fit=evaluateInsertion(male,female,{...saved,offset:wanted,roll},{seated:true})
  // Imported seats occasionally record a different valid entrance side.
@@ -40,16 +45,17 @@ function constraint(link,byId){
   if(fit.ok)break
  }
  if(!fit.ok)return null
- // Preserve installed sliding depth as a repair datum, not a new joint
- // constraint in the kinematic graph. No snapping of free rotation.
+ // A real sliding joint constrains the transverse position and axis, not
+ // its axial coordinate. Native fit and occupancy checks still bound travel.
+ // No snapping of free rotation.
  const keyed=Boolean(fit.placement.keyStep||fit.motion.detents?.length)
  const rollTarget=fit.placement.roll
- return {link,a:a.id,b:b.id,male,female,direction,sphere,wanted,keyed,rollTarget,side:fit.placement.side,
+ return {link,a:a.id,b:b.id,male,female,direction,sphere,wanted,keyed,rollTarget,sliding,requireSeat,side:fit.placement.side,
   residual(get){
    const pa=get(a.id),pb=get(b.id),u=worldPort(pa,male),v=worldPort(pb,female)
    const d=u.start.clone().sub(v.start)
    if(sphere)return d.toArray()
-   d.addScaledVector(v.axis,-wanted)
+   d.addScaledVector(v.axis,sliding?-d.dot(v.axis):-wanted)
    const axis=u.axis.clone().addScaledVector(v.axis,-direction).multiplyScalar(angularScale)
    const result=[...d.toArray(),...axis.toArray()]
    if(keyed)result.push(wrap(connectorRoll(pa,male,pb,female)-rollTarget)*angularScale)
@@ -193,6 +199,10 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
    if(c.preserve){if(Math.max(...c.residual(id=>nextById.get(id)).map(Math.abs))>precisionLinear/5){invalid=true;break}continue}
    const measured=retainedPlacement(nextById.get(c.a),c.male,nextById.get(c.b),c.female,c.link.placement)
    if(!measured){invalid=true;break}
+   // A discrete seat outside the normal imported-pose tolerance must
+   // reach its nominal stop or remain unchanged. Do not trade seating
+   // against a locked neighbor by accepting a least-squares compromise.
+   if(c.requireSeat&&Math.abs(measured.placement.offset-c.wanted)>precisionLinear){invalid=true;break}
    const fit=evaluateInsertion(c.male,c.female,{...measured.placement,side:c.side},{seated:true})
    if(!fit.ok){invalid=true;break}
    changes.set(connectionKey(c.link),{...c.link,placement:fit.placement})
