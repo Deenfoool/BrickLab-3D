@@ -660,8 +660,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
         report.keyedSeats=result.keyedSeats
         report.ballSeats=result.ballSeats
         report.pistonSeats=result.pistonSeats
-        report.recovery={added:result.links.length-before.links.length,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,geometryMissing:hiddenParts.map(p=>p.design)}
+        report.recovery={added:result.links.length-before.links.length,tested:result.tested,unsupported:result.unsupported,unconnected:result.unconnected,candidates:result.candidates,ambiguous:result.ambiguous,limited:result.limited,unresolved:result.unresolved,connectivity:result.connectivity,geometryMissing:hiddenParts.map(p=>p.design)}
         status.textContent=tr('Новых связей: ','New links: ')+(result.links.length-before.links.length)+' · '+tr('Посадок исправлено: ','Seats corrected: ')+(result.wheelSeats.repairs.length+result.keyedSeats.repairs.length+result.ballSeats.repairs.length+result.pistonSeats.repairs.length)+' · '+tr('Колёс: ','Wheels: ')+report.wheels.length+' · '+tr('Мостов: ','Axles: ')+report.axles.length
+        const connectivity=d.createElement('p');connectivity.textContent=tr('Компонентов сборки: ','Connected components: ')+result.connectivity.components.length+' · '+tr('Неоднозначных соединений: ','Ambiguous contacts: ')+result.ambiguous+' · '+tr('Пропущено по лимиту: ','Budget-limited contacts: ')+result.limited;body.append(connectivity)
         const summary=d.createElement('p');summary.textContent=tr('Распознано вращение колёс: ','Wheel rotation recognized: ')+new Set(report.rolling.flatMap(r=>r.wheels)).size+'/'+report.wheels.length+' · '+tr('Рулевых вариантов: ','Steering options: ')+report.candidates.length;body.append(summary)
         const seats=d.createElement('p');seats.textContent=tr('Исправлено рычагов и шестерён: ','Keyed parts corrected: ')+result.keyedSeats.repairs.length+' · '+tr('Конфликтные или неоднозначные посадки: ','Conflicting or ambiguous seats: ')+result.keyedSeats.skipped.length;body.append(seats)
         const pistons=d.createElement('p');pistons.textContent=tr('Посадки поршней исправлены: ','Piston seats corrected: ')+result.pistonSeats.repairs.length+' · '+tr('Отклонено: ','Rejected: ')+result.pistonSeats.skipped.length;body.append(pistons)
@@ -1703,7 +1704,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=stage2-snap-1')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-connectivity-3')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1721,7 +1722,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       } })
       if(!valid())return
       const remaining = result.remaining ? tr(` · Осталось отклонений: ${result.remaining} (см. проверку точности)`, ` · Remaining deviations: ${result.remaining} (see precision inspector)`) : ''
-      const partial = result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : ''
+      const partial = (result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : '') + (result.ambiguous ? tr(` · Неоднозначных креплений: ${result.ambiguous}`, ` · Ambiguous contacts: ${result.ambiguous}`) : '')
       if (result.added || result.adjusted) {
         if(!commit({ ...state, parts: result.parts, links: result.links }))return
         audio.play('snap')
