@@ -31,7 +31,7 @@ export function instructionPartsLayout(count,width,height){
  const rows=Math.ceil(n/cols),cellWidth=width/cols,cellHeight=Math.min(146,height/rows)
  return {cols,rows,cellWidth,cellHeight,height:rows*cellHeight}
 }
-export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total,operationLabel='',inventoryTitle,repeatCount=1,rotationHint=false}){
+export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total,operationLabel='',inventoryTitle,repeatCount=1,rotationHint=false,viewLabel=''}){
  const landscape=orientation==='landscape',canvas=document.createElement('canvas'),W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
  const ctx=canvas.getContext('2d'),ru=language==='ru',margin=48
  if(!ctx)throw Error('page_render')
@@ -41,7 +41,8 @@ export async function renderInstructionPage({name,index,total,note,inventoryRows
  ctx.fillStyle=style==='technical'?'#fff':'#64748b';ctx.font='22px sans-serif';ctx.fillText(String(operationLabel||name).slice(0,120),margin,76,W-2*margin)
  ctx.fillStyle='#172334';ctx.font='bold 62px sans-serif';ctx.fillText(String(stepIndex+1),margin,177)
  if(repeatCount>1){ctx.font='bold 30px sans-serif';ctx.fillText(repeatCount+'×',margin,211)}
- if(rotationHint){ctx.font='bold 18px sans-serif';ctx.fillText(ru?'Поверните':'Rotate',margin,repeatCount>1?240:211)}
+ if(rotationHint){ctx.font='bold 16px sans-serif';ctx.fillText(ru?'↻ Ракурс':'↻ View',margin,repeatCount>1?240:211,130)}
+ if(viewLabel){ctx.font='15px sans-serif';ctx.fillText(viewLabel,margin,repeatCount>1?259:rotationHint?230:207,130)}
  const panelX=margin+138,panelY=119,panelW=W-panelX-margin,panelInner=panelW-24
  const maxPanel=Math.min(H*.38,460),layout=instructionPartsLayout(inventoryRows.length,panelInner,maxPanel-46)
  const panelH=layout.height+40
@@ -59,7 +60,7 @@ export async function renderInstructionPage({name,index,total,note,inventoryRows
   if(includeIds){ctx.fillStyle='#475569';ctx.font=Math.min(16,Math.max(8,idH-2))+'px sans-serif';ctx.fillText(row.design,x+w/2,y+h+1,w-8)}
   ctx.textAlign='left'
  }
- const top=Math.max(repeatCount>1&&rotationHint?260:rotationHint||repeatCount>1?235:205,panelY+panelH+22),footer=note?154:unresolved?108:70
+ const top=Math.max(repeatCount>1?275:rotationHint?245:225,panelY+panelH+22),footer=note?154:unresolved?108:70
  const area={x:margin,y:top,w:W-2*margin,h:Math.max(120,H-top-footer)}
  const bitmap=await createImageBitmap(blob)
  try{const scale=Math.min(area.w/bitmap.width,area.h/bitmap.height);ctx.drawImage(bitmap,area.x+(area.w-bitmap.width*scale)/2,area.y+(area.h-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale)}finally{bitmap.close()}

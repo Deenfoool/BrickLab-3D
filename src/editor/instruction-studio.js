@@ -1,12 +1,12 @@
 import {instructionViews} from './instruction-camera.js?v=local-1'
 import {readAssemblyEdits,serializeAssemblyEdits} from './assembly-edits.js?v=assembly-5'
 import {readInstructionSource} from './instruction-source.js?v=assembly-4'
-import {assemblyPageDescriptors,instructionSizeGuides} from './instruction-presentation.js?v=assembly-3'
+import {assemblyPageDescriptors,instructionSizeGuides} from './instruction-presentation.js?v=assembly-6'
 import {createInstructionSweepQuery} from './collision-engine.js?v=instruction-sweep-1'
 import {rankInstructionViews} from './instruction-camera.js?v=local-1'
 import {installationBounds} from './instruction-trajectories.js?v=smart-order-1'
-import {instructionPdf,renderInstructionPage,renderInstructionExtraPage,renderInstructionPanels,renderInstructionGuides} from './instruction-export.js?v=assembly-3'
-import {createProjectPreviewRenderer} from './project-preview.js?v=assembly-1'
+import {instructionPdf,renderInstructionPage,renderInstructionExtraPage,renderInstructionPanels,renderInstructionGuides} from './instruction-export.js?v=assembly-6'
+import {createProjectPreviewRenderer} from './project-preview.js?v=assembly-6'
 import {hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-2'
 import {generateAssemblyIntelligence,initialAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-5'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
@@ -77,7 +77,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
  operationNote.placeholder=tr('Комментарий к операции','Operation note');operationNote.maxLength=400
  for(const angle of Object.keys(instructionViews)){const o=el('option',null,angle);o.value=angle;operationAngle.append(o)}
  const saveOperation=btn(tr('Применить и сохранить','Apply and save'),()=>{
-  if(!assembly||downloading||editing||initializing)return
+  if(!assembly||downloading||editing||initializing||operationChoice.value==='')return
   const op=assembly.operations[Number(operationChoice.value)];if(!op||!Object.hasOwn(instructionViews,operationAngle.value))return
   op.angle=operationAngle.value;op.note=operationNote.value;op.lockedView=true
   if(options.detail==='current'){originalAssembly=assembly;originalRequested=requested}
@@ -117,7 +117,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
  }
  function syncControls(){for(const b of [download,advanced,toggle,sourceButton,saveOperation])b.disabled=downloading||editing||initializing;for(const c of settings.querySelectorAll('input,select,textarea'))c.disabled=downloading||editing||initializing}
  function shot(doc,angle,highlightIds,installationTracks,renderSignal,extras={}){
-  const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks,...extras})})
+  const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks,outlines:true,...extras})})
   queue=job.catch(()=>{});return job
  }
 
@@ -180,7 +180,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
      if(!preview)throw Error('part_preview')
      inventoryRows=[{count:1,design:unit,label:unit,image:preview}]
      // Show a short segment of the already validated common translation.
-     const scale=Math.min(1,60/op.motion.distance),delta=op.motion.delta.map(v=>v*scale),moving=new Set(op.ids)
+     const scale=config.arrows?Math.min(1,60/op.motion.distance):0,delta=op.motion.delta.map(v=>v*scale),moving=new Set(op.ids)
      renderDoc={...doc,parts:doc.parts.map(p=>moving.has(p.id)?{...p,position:p.position.map((v,i)=>v+delta[i])}:p),connections:doc.connections.filter(l=>moving.has(l.shaft.part)===moving.has(l.socket.part)),belts:doc.belts.filter(b=>moving.has(b.a.part)===moving.has(b.b.part))}
      tracks=[{...op.motion,from:op.motion.to.map((v,i)=>v+delta[i])}]
     }else{
@@ -193,9 +193,10 @@ export function openInstructionStudio({document:build,selection,language,signal,
      }
     }
     const candidates=op.lockedView?[]:rankInstructionViews(worldBoxes,ids,op.ids,op.tracks,op.angle,{remaining:350000}).slice(0,5)
-    const blob=await shot(renderDoc,op.angle,op.ids,config.arrows?tracks:[],renderSignal,{autoView:!op.lockedView,viewCandidates:candidates,viewContinuity:1.0,keepColors:true})
+    let actualView=op.angle
+    const blob=await shot(renderDoc,op.angle,op.ids,config.arrows?tracks:[],renderSignal,{autoView:!op.lockedView,viewCandidates:candidates,viewContinuity:1.0,keepColors:true,onView:angle=>{actualView=angle}})
     renderSignal.throwIfAborted();if(!blob)throw Error('preview')
-    return renderInstructionPage({...common,orientation,stepIndex:entry.displayStep??entry.step,stepTotal:operations.length,note:op.note,operationLabel:attach?tr('Установите: ','Attach: ')+unit:repeat?tr('Соберите одинаковые узлы: ','Build identical units: ')+repeat.scopes.map(scope=>unitName(scope,operations.find(o=>o.scopeId===scope)?.scopeName)).join(' / '):unit?tr('Сборка: ','Build: ')+unit:'',inventoryTitle:attach?tr('Готовый узел','Completed subassembly'):undefined,inventoryRows,includeIds:attach||config.ids,blob,repeatCount:repeat?.count??1,rotationHint:!!previous&&previous.angle!==op.angle,unresolved:op.tracks.filter(t=>t.kind==='manual').length})
+    return renderInstructionPage({...common,orientation,stepIndex:entry.displayStep??entry.step,stepTotal:operations.length,note:op.note,operationLabel:attach?tr('Установите: ','Attach: ')+unit:repeat?tr('Соберите одинаковые узлы: ','Build identical units: ')+repeat.scopes.map(scope=>unitName(scope,operations.find(o=>o.scopeId===scope)?.scopeName)).join(' / '):unit?tr('Сборка: ','Build: ')+unit:'',inventoryTitle:attach?tr('Готовый узел','Completed subassembly'):undefined,inventoryRows,includeIds:attach||config.ids,blob,repeatCount:repeat?.count??1,rotationHint:!!previous&&(previous.angle!==actualView||actualView!==op.angle),viewLabel:tr(({iso:'3/4',front:'Спереди',side:'Справа',left:'Слева',rear:'Сзади 3/4',top:'Сверху',back:'Сзади',bottom:'Снизу','iso-left':'3/4 слева','iso-back-right':'3/4 сзади справа','high-front':'Спереди сверху','high-back':'Сзади сверху','high-right':'Справа сверху','high-left':'Слева сверху','low-front':'Спереди снизу','low-back':'Сзади снизу','low-right':'Справа снизу','low-left':'Слева снизу'})[actualView]??actualView,actualView),unresolved:op.tracks.filter(t=>t.kind==='manual').length})
     }
     if(entry.kind==='panels'){
      const panels=[];for(const panel of entry.panels)panels.push(await renderOperation(panel,config.orientation==='portrait'?'landscape':'portrait'))

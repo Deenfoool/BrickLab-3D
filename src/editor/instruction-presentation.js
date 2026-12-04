@@ -11,7 +11,7 @@ export function repeatedAssemblyUnits(operations,build){
  }
  const signatures=new Map(),skip=new Set(),repeats=new Map()
  for(const [scope,entries] of scopes){
-  if(scope==='root'||!attach.has(scope)||entries.some(({op})=>op.kind!=='add'||op.note||op.tracks.some(t=>t.kind==='manual')))continue
+  if(scope==='root'||!attach.has(scope)||entries.some(({op})=>op.kind!=='add'||op.note||op.lockedView||op.tracks.some(t=>t.kind==='manual')))continue
   const ids=entries.flatMap(({op})=>op.ids),parts=ids.map(id=>byId.get(id))
   if(parts.some(p=>!p||p.flexibleAxle||p.actuatorExtension!==undefined||p.actuatorInputPhase!==undefined))continue
   const origin=parts[0].position,index=new Map(ids.map((id,i)=>[id,i]))

@@ -10,6 +10,7 @@ test('identical translated leaf scopes share illustrations, not attachments',()=
  const r=repeatedAssemblyUnits(ops,build);assert.deepEqual([...r.skip],[3,4]);assert.equal(r.repeats.get(0).count,2)
  const pages=assemblyPageDescriptors(ops,build)
  assert.deepEqual(pages.map(e=>e.step),[0,1,2,5])
+ ops[3].lockedView=true;assert.equal(repeatedAssemblyUnits(ops,build).skip.size,0);ops[3].lockedView=false
  build.parts[3].mirrored=true;assert.equal(repeatedAssemblyUnits(ops,build).skip.size,0)
 })
 test('simple neighboring steps share a sheet, but attachments and warnings do not',()=>{

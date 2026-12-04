@@ -14,8 +14,8 @@ export function splitAssemblyOperations(order,byId,tracks,requested=4){
  let ids=[],types=new Set(),ts=[]
  const flush=()=>{if(ids.length){out.push({ids,tracks:ts});ids=[];types=new Set();ts=[]}}
  for(const [i,id] of order.entries()){
-  const type=key(byId.get(id)),t=tracks[i]
-  if(ids.length&&(ids.length>=cap||!types.has(type)&&types.size>=5||t?.kind==='manual'||ts.some(x=>x?.kind==='manual')))flush()
+  const type=key(byId.get(id)),t=tracks[i],last=byId.get(ids.at(-1)),current=byId.get(id),jump=last?.position&&current?.position&&Math.hypot(...current.position.map((v,j)=>v-last.position[j]))>80
+  if(ids.length&&(jump||ids.length>=cap||!types.has(type)&&types.size>=5||t?.kind==='manual'||ts.some(x=>x?.kind==='manual')))flush()
   ids.push(id);types.add(type);ts.push(t)
   if(out.length===0&&ids.length>=Math.min(3,cap))flush()
  }

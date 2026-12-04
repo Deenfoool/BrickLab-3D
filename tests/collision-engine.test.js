@@ -5,7 +5,7 @@ const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url)
 registerHooks({resolve(specifier,context,next){if(specifier.startsWith('three/addons/'))return next(new URL(specifier.replace('three/addons/','../vendor/three/examples/jsm/'),import.meta.url).href,context)
   return next(specifier==='three'?three:specifier,context)}})
 const {Box3,BoxGeometry,Quaternion,Vector3}=await import('three')
-const {createCollisionScene,limitMotion,estimateContactLoad}=await import('../src/editor/collision-engine.js')
+const {createCollisionScene,limitMotion,estimateContactLoad,createInstructionSweepQuery}=await import('../src/editor/collision-engine.js')
 
 const piece=(id,design,position=[0,0,0])=>({id,design,position,rotation:[0,0,0,1]})
 function box(x,y,z,at=[0,0,0]){
@@ -160,4 +160,16 @@ test('catalog rack and mounted actuator move through their designed contacts',as
   const motion=rotationMotion(actuator.id,pair,assembly)
   const scene=createCollisionScene(pair,assembly.connections,models)
   for(const x of [-.1,-5,-100])assert.equal(scene.check(rotationPoses(pair,motion,x)),null)
+})
+
+test('instruction sweep refines a hollow opening and detects continuous surface obstacles',()=>{
+ const ring=piece('ring','collision-ring'),pin=piece('pin','collision-pin',[0,0,-12])
+ const models=new Map([
+  ['collision-ring',model(box(12,3,6,[0,4.5,0]),box(12,3,6,[0,-4.5,0]),box(3,6,6,[4.5,0,0]),box(3,6,6,[-4.5,0,0]))],
+  ['collision-pin',model(box(4,4,10))]
+ ])
+ const sweep=createInstructionSweepQuery(models,{maxWork:500000})
+ assert.equal(sweep(pin,ring,[0,0,1],24),'clear')
+ assert.equal(sweep({...pin,position:[2,0,-12]},ring,[0,0,1],24),'blocked')
+ assert.equal(createInstructionSweepQuery(models,{maxWork:0})(pin,ring,[0,0,1],24),'unknown')
 })
