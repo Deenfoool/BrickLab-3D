@@ -22,6 +22,9 @@ export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=10000
    }
   }
  }
+ // A clutch engagement is independent evidence only if its own occupied
+ // intervals are uncontested. It cannot settle another ambiguous group.
+ const supported=new Set(items.filter((c,i)=>c.supportTarget&&!neighbors[i].size).map(c=>c.supportTarget))
  const seen=new Set(),selected=[]
  let ambiguous=0,limited=0,work=0
  const unresolved=[],rejected=[]
@@ -35,19 +38,28 @@ export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=10000
   const index=new Map(group.map((n,j)=>[n,j]))
   const masks=group.map(n=>[...neighbors[n]].reduce((m,k)=>m|(1<<index.get(k)),0))
   const weights=group.map(n=>items[n].solid?group.length+2:1)
-  let best=-1,common=0,possible=0,exhausted=false
-  function visit(j,mask,score){
+  // Primary objective (solid before flexible and maximum compatible count)
+  // is unchanged. For rival seats on the SAME rigid axle, prefer an ordinary
+  // supporting bore over an alternatively clutch-supported gear, then the
+  // greater installed engagement. All other equal solutions remain ambiguous.
+  const axle=items[group[0]].axleSeat
+  const comparable=Boolean(axle)&&group.every(n=>items[n].axleSeat===axle)
+  const secondary=group.map(n=>comparable&&items[n].alternateSupports?.some(k=>supported.has(k))?1:0)
+  const engagement=group.map(n=>comparable?items[n].engagement??0:0)
+  let best=-1,bestSecondary=Infinity,bestEngagement=-1,common=0,possible=0,exhausted=false
+  function visit(j,mask,score,alternate,length){
    if(exhausted)return
    if(++work>maxSearchNodes){exhausted=true;return}
    if(j===group.length){
-    if(score>best){best=score;common=possible=mask}
-    else if(score===best){common&=mask;possible|=mask}
+    if(score>best||score===best&&(alternate<bestSecondary||alternate===bestSecondary&&length>bestEngagement)){
+     best=score;bestSecondary=alternate;bestEngagement=length;common=possible=mask
+    }else if(score===best&&alternate===bestSecondary&&length===bestEngagement){common&=mask;possible|=mask}
     return
    }
-   visit(j+1,mask,score)
-   if(!(mask&masks[j]))visit(j+1,mask|(1<<j),score+weights[j])
+   visit(j+1,mask,score,alternate,length)
+   if(!(mask&masks[j]))visit(j+1,mask|(1<<j),score+weights[j],alternate+secondary[j],length+engagement[j])
   }
-  visit(0,0,0)
+  visit(0,0,0,0,0)
   if(exhausted){limited+=group.length;unresolved.push(...group.map(n=>items[n]));continue}
   for(let j=0;j<group.length;j++){
    if(common&(1<<j))selected.push(items[group[j]])

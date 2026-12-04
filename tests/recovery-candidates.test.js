@@ -36,3 +36,21 @@ test('global work budget is conservative and still accepts independent candidate
 test('overlapping candidates on different resource namespaces remain independent',()=>{
  assert.deepEqual(keys(selectRecoveryCandidates([c('a',0,10,true,'shaft'),c('b',0,10,true,'socket')])),['a','b'])
 })
+
+test('conflicting seats on one rigid axle prefer substantially greater engagement',()=>{
+ const a={...c('short',10,20),axleSeat:'axle',engagement:10}
+ const b={...c('long',0,20),axleSeat:'axle',engagement:20}
+ assert.deepEqual(keys(selectRecoveryCandidates([a,b])),['long'])
+ assert.deepEqual(keys(selectRecoveryCandidates([b,a])),['long'])
+ assert.equal(selectRecoveryCandidates([{...a,engagement:20},b]).ambiguous,2)
+ assert.equal(selectRecoveryCandidates([{...a,axleSeat:'other'},b]).ambiguous,2)
+})
+test('uncontested clutch engagement distinguishes a redundant overlapping gear bore',()=>{
+ const a={...c('gear',5,25),axleSeat:'axle',engagement:20,alternateSupports:['face']}
+ const b={...c('support',0,20),axleSeat:'axle',engagement:20}
+ const clutch={...c('clutch',0,5,true,'clutch-face'),supportTarget:'face'}
+ assert.deepEqual(keys(selectRecoveryCandidates([a,b,clutch])),['clutch','support'])
+ assert.equal(selectRecoveryCandidates([a,b]).ambiguous,2)
+ assert.equal(selectRecoveryCandidates([a,b,clutch,c('rival',0,5,true,'clutch-face')]).ambiguous,4)
+ assert.deepEqual(keys(selectRecoveryCandidates([a,clutch])),['clutch','gear'])
+})

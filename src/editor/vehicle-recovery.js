@@ -1,7 +1,7 @@
 import {createAssembly} from './model.js?v=stage2-differential-1'
 import {connectorEnvelope} from './snap.js?v=catch-51149-1'
 import {portsForPart} from '../mechanics/catalog.js?v=stage2-differential-1'
-import {collectAlignedCandidates,planAlignedCandidates,commitAlignedCandidate,recoveryKey as key} from './aligned-candidates.js?v=preview-connectivity-2'
+import {collectAlignedCandidates,planAlignedCandidates,commitAlignedCandidate,recoveryKey as key} from './aligned-candidates.js?v=preview-connectivity-4'
 import {inspectConnectivity} from './connectivity-graph.js?v=preview-connectivity-2'
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const abort=signal=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError')}

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import {collectAlignedCandidates,planAlignedCandidates,commitAlignedCandidate,unresolvedPartIds} from './aligned-candidates.js?v=preview-connectivity-2'
+import {collectAlignedCandidates,planAlignedCandidates,commitAlignedCandidate,unresolvedPartIds} from './aligned-candidates.js?v=preview-connectivity-4'
 import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=catch-51149-1'
 import { connectorEnvelope } from './snap.js?v=catch-51149-1'
 import { connectPlaced, createAssembly, gearPoses } from './model.js?v=catch-51149-1'

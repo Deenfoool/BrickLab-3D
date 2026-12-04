@@ -102,6 +102,8 @@ test('scene snap recovers every existing gearbox joint from unlinked geometry', 
   const gearbox = JSON.parse(await readFile(file, 'utf8'))
   const result = snapScene(gearbox.parts, [])
   assert.equal(result.added, gearbox.connections.length)
+  const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
+  assert.deepEqual(result.links.map(key).sort(),gearbox.connections.map(key).sort())
   assert.equal(result.adjusted, 0)
   assert.equal(createAssembly(result.parts, result.links).connections.length, gearbox.connections.length)
 })
