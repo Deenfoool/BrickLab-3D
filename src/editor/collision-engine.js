@@ -295,8 +295,8 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
     for(let i=0;i<entries.length;i++)pairLoop: for(let j=i+1;j<entries.length;j++){
       const a=entries[i],b=entries[j]
       if(b.box.min.x>=a.box.max.x-EPS)break
-      if((!audit&&!moving.has(a.p.id)&&!moving.has(b.p.id))||!overlaps(a.box,b.box))continue
       if(--budget.left<0)return {kind:'budget',ids:[]}
+      if((!audit&&!moving.has(a.p.id)&&!moving.has(b.p.id))||!overlaps(a.box,b.box))continue
       const pa=a.p,pb=b.p,ids=[pa.id,pb.id],pair=key(...ids)
       const oa=original.get(pa.id),ob=original.get(pb.id)
       const sa=shapeFor(geometry.get(pa.id)),sb=shapeFor(geometry.get(pb.id))
@@ -349,8 +349,9 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
   // relative poses. Missing meshes or a work limit are never a clean result.
   function audit({maxContacts=32}={}){
     const contacts=[]
+    const unavailable=visible.filter(p=>!staticBoxes.get(p.id)||!shapeFor(geometry.get(p.id))?.length).map(p=>p.id)
     const stop=check([],{audit:true,contacts,maxContacts:Math.max(1,Math.min(128,maxContacts))})
-    return {contacts,missing:[...missing],complete:!stop&&!missing.length,stop:stop??null}
+    return {contacts,missing:unavailable,complete:!stop&&!unavailable.length,stop:stop??null}
   }
   // Radius in LDU about the model origin, used to estimate swept travel.
   function travel(a,b){
@@ -362,8 +363,8 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
       const bounds=geometry.get(end.id)?.bounds
       const radius=bounds?Math.hypot(...['x','y','z'].map(k=>Math.max(Math.abs(bounds.min[k]),Math.abs(bounds.max[k])))):0
       const d=vec(start.position).distanceTo(vec(end.position))+radius*quat(start.rotation).angleTo(quat(end.rotation))+
-        Math.abs((end.previewActuatorRod??0)-(start.previewActuatorRod??0))+
-        radius*Math.abs((end.previewActuatorInput??0)-(start.previewActuatorInput??0))+
+        Math.abs((actuatorOffset(end)+(end.previewActuatorRod??0))-(actuatorOffset(start)+(start.previewActuatorRod??0)))+
+        radius*Math.abs((actuatorPhase(end)+(end.previewActuatorInput??0))-(actuatorPhase(start)+(start.previewActuatorInput??0)))+
         radius*vec(start.previewScale??[1,1,1]).distanceTo(vec(end.previewScale??[1,1,1]))
       if(d>=max){second=max;max=d}else if(d>second)second=d
     }

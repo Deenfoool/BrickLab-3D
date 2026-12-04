@@ -28,3 +28,16 @@ test('spur contact reduces relative freedom of two mounted gear shafts',()=>{
  const r=analyzeMobility(parts,joints,{fixed:new Set(['frame']),extraConstraints:[j('a','b','spur-contact',[0,1,0],[10,0,0])]})
  assert.equal(r.degrees,1)
 })
+
+test('closed chain rank is independent of joint enumeration',()=>{
+ const parts=['a','b','c','d'].map((id,i)=>({id,position:[i*20,0,0]}))
+ const joints=[j('a','b','continuous',[0,0,1],[0,0,0]),j('b','c','continuous',[0,0,1],[20,0,0]),j('c','d','continuous',[0,0,1],[20,20,0]),j('d','a','continuous',[0,0,1],[0,20,0])]
+ assert.equal(analyzeMobility(parts,joints).degrees,1)
+ assert.equal(analyzeMobility([...parts].reverse(),[...joints].reverse()).degrees,1)
+})
+test('ideal open differential retains carrier input and independent split',()=>{
+ const parts=['frame','carrier','left','right','planet'].map(p),axis=[0,0,1],sat=[1,0,0]
+ const joints=[j('frame','carrier','continuous'),j('carrier','left','continuous'),j('carrier','right','continuous'),j('carrier','planet','continuous',sat)]
+ const extraConstraints=[{motion:'average',terms:[{id:'left',angular:axis},{id:'right',angular:axis},{id:'carrier',angular:axis,factor:-2}]},{motion:'satellite',terms:[{id:'planet',angular:sat},{id:'carrier',angular:sat,factor:-1},{id:'left',angular:axis,factor:-1},{id:'carrier',angular:axis}]}]
+ assert.equal(analyzeMobility(parts,joints,{fixed:new Set(['frame']),extraConstraints}).degrees,2)
+})
