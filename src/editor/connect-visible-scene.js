@@ -1,3 +1,4 @@
+import {inspectConnectivity} from './connectivity-graph.js?v=preview-connectivity-2'
 import {createAssembly,gearPoses} from './model.js?v=catch-51149-1'
 import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=catch-51149-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
@@ -19,7 +20,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   for(const l of links)if(ends(l).some(id=>hidden.has(id)))for(const id of ends(l))anchors.add(id)
   const original=new Map(parts.map(p=>[p.id,p]))
   let current=parts,currentLinks=links
-  let conflict=false,limited=false
+  let conflict=false,limited=false,ambiguous=0
   const phases=[]
   const audit=(p,l)=>({ports:auditPrecision(p,l,{hidden}),frame:auditFrameSeats(p,l,{hidden}),gears:auditGearRows(p,l,{hidden})})
   const before=audit(parts,links)
@@ -78,6 +79,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   // contacts. A nearby loose component can still move onto an anchored one.
   const snapped=yield {phase:'discovery',parts:current,links:currentLinks,options:{...snapOptions,belts,hidden,fixed:new Set([...anchors,...corrected])}}
   limited||=Boolean(snapped.limited)
+  ambiguous=snapped.ambiguous??0
   if(snapped.conflict){conflict=true;phases.push({name:'discovery',ok:false})}
   else if(snapped.added||snapped.adjusted){
     if(accept('discovery',snapped))repair('new-contacts',corrected)
@@ -85,7 +87,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   yield {phase:'final'}
   const after=audit(current,currentLinks)
   const adjusted=current.filter((p,i)=>!precisionSamePose(p,parts[i])).length
-  return {parts:current,links:currentLinks,added:currentLinks.length-links.length,adjusted,conflict,limited,phases,
+  return {parts:current,links:currentLinks,added:currentLinks.length-links.length,adjusted,conflict,limited,ambiguous,phases,connectivity:inspectConnectivity(current,currentLinks,{belts,hidden}),
     remaining:after.ports.issues.length+after.frame.issues.length+after.gears.issues.length,
     remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length}
 }

@@ -2,7 +2,7 @@
 // namespaces as Assembly.previewInsertion. Final acceptance remains native.
 const tolerance=.01
 const compare=(a,b)=>a<b?-1:a>b?1:0
-export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=1000000}={}){
+export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=1000000,maxSearchNodes=2000000}={}){
  const items=[...input].sort((a,b)=>compare(a.key,b.key))
  const neighbors=items.map(()=>new Set()),buckets=new Map()
  for(let i=0;i<items.length;i++)for(const resource of items[i].resources){
@@ -23,19 +23,22 @@ export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=10000
   }
  }
  const seen=new Set(),selected=[]
- let ambiguous=0,limited=0
+ let ambiguous=0,limited=0,work=0
+ const unresolved=[],rejected=[]
  for(let i=0;i<items.length;i++){
   if(seen.has(i))continue
   const group=[i];seen.add(i)
   for(const j of group)for(const k of neighbors[j])if(!seen.has(k)){seen.add(k);group.push(k)}
   if(group.length===1){selected.push(items[i]);continue}
   // Do not guess in exceptionally large or ambiguous components.
-  if(group.length>Math.min(16,maxGroup)){limited+=group.length;continue}
+  if(group.length>Math.min(16,maxGroup)){limited+=group.length;unresolved.push(...group.map(n=>items[n]));continue}
   const index=new Map(group.map((n,j)=>[n,j]))
   const masks=group.map(n=>[...neighbors[n]].reduce((m,k)=>m|(1<<index.get(k)),0))
   const weights=group.map(n=>items[n].solid?group.length+2:1)
-  let best=-1,common=0,possible=0
+  let best=-1,common=0,possible=0,exhausted=false
   function visit(j,mask,score){
+   if(exhausted)return
+   if(++work>maxSearchNodes){exhausted=true;return}
    if(j===group.length){
     if(score>best){best=score;common=possible=mask}
     else if(score===best){common&=mask;possible|=mask}
@@ -45,11 +48,13 @@ export function selectRecoveryCandidates(input,{maxGroup=16,maxComparisons=10000
    if(!(mask&masks[j]))visit(j+1,mask|(1<<j),score+weights[j])
   }
   visit(0,0,0)
+  if(exhausted){limited+=group.length;unresolved.push(...group.map(n=>items[n]));continue}
   for(let j=0;j<group.length;j++){
    if(common&(1<<j))selected.push(items[group[j]])
-   else if(possible&(1<<j))ambiguous++
+   else if(possible&(1<<j)){ambiguous++;unresolved.push(items[group[j]])}
+   else rejected.push(items[group[j]])
   }
  }
  selected.sort((a,b)=>compare(a.key,b.key))
- return {selected,ambiguous,limited}
+ return {selected,ambiguous,limited,unresolved,rejected,work,comparisons}
 }

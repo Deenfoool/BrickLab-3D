@@ -1,6 +1,6 @@
 import {Quaternion, Vector3} from 'three'
 import {connectionMode, portLength, evaluateInsertion} from '../mechanics/axial.js?v=linear-actuator-1'
-import {portsFor} from '../mechanics/catalog.js?v=catch-51149-1'
+import {portsFor,portsForPart} from '../mechanics/catalog.js?v=catch-51149-1'
 import {joinedPose, nominalPinSeat, precisionSeatOffset, connectorRoll, worldPort} from './placement.js?v=catch-51149-1'
 
 export const precisionLinear = .0001
@@ -198,8 +198,8 @@ export function auditPrecision(parts,links,{hidden=new Set()}={}){
   for(const link of links){
     const shaft=byId.get(link?.shaft?.part),socket=byId.get(link?.socket?.part)
     if(hidden.has(shaft?.id)||hidden.has(socket?.id)){skipped++;continue}
-    const male=shaft&&portsFor(shaft.design).find(p=>p.id===link.shaft.port)
-    const female=socket&&portsFor(socket.design).find(p=>p.id===link.socket.port)
+    const male=shaft&&portsForPart(shaft).find(p=>p.id===link.shaft.port)
+    const female=socket&&portsForPart(socket).find(p=>p.id===link.socket.port)
     if(!male||!female||male.legacy||female.legacy||!connectionMode(male,female)||
       !Number.isFinite(link.placement?.offset)){unknown++;continue}
     const residual=portResidual(shaft,male,socket,female,link.placement)

@@ -27,3 +27,12 @@ test('oversized conflict groups are left unresolved, never greedily connected',(
  const r=selectRecoveryCandidates([c('a',0,10),c('b',0,10),c('c',0,10),c('d',20,30)],{maxGroup:2})
  assert.deepEqual(keys(r),['d']);assert.equal(r.limited,3)
 })
+
+test('global work budget is conservative and still accepts independent candidates',()=>{
+ const r=selectRecoveryCandidates([c('a',0,10),c('b',0,10),c('c',20,30)],{maxSearchNodes:1})
+ assert.deepEqual(keys(r),['c']);assert.equal(r.limited,2)
+ assert.deepEqual(r.unresolved.map(x=>x.key).sort(),['a','b'])
+})
+test('overlapping candidates on different resource namespaces remain independent',()=>{
+ assert.deepEqual(keys(selectRecoveryCandidates([c('a',0,10,true,'shaft'),c('b',0,10,true,'socket')])),['a','b'])
+})

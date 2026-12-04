@@ -1,7 +1,8 @@
 import { Quaternion, Vector3 } from 'three'
+import {collectAlignedCandidates,planAlignedCandidates,commitAlignedCandidate,unresolvedPartIds} from './aligned-candidates.js?v=preview-connectivity-2'
 import { candidateOffsets, joinedPose, precisionSeatOffset, retainedPlacement, samePose, worldPort } from './placement.js?v=catch-51149-1'
 import { connectorEnvelope } from './snap.js?v=catch-51149-1'
-import { connectAligned, connectPlaced, createAssembly, gearPoses } from './model.js?v=catch-51149-1'
+import { connectPlaced, createAssembly, gearPoses } from './model.js?v=catch-51149-1'
 import { centeredOffset, connectionMode, portLength } from '../mechanics/axial.js?v=linear-actuator-1'
 import { portsFor } from '../mechanics/catalog.js?v=catch-51149-1'
 import { evaluateGearMesh } from '../mechanics/gears.js?v=volvo-actuator-xl-1'
@@ -180,12 +181,13 @@ function evidenceFor(proposal,assembly){
 }
 // The same generator powers both synchronous callers and the yielding UI path.
 function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed = new Set(), maxPairs=350000, maxRounds=64 } = {}) {
-  let tested=0,rounds=0,limited=false,scans=0
+  let tested=0,rounds=0,limited=false,scans=0,ambiguous=0
+  let disputed=new Set()
   const checkpoint=()=>++tested<=maxPairs
   const unchanged=()=>({parts,links,added:0,adjusted:0,limited:true,stats:{tested,rounds,scans}})
   const scanAllowed=()=>++scans<=Math.max(1,Math.ceil(maxPairs*16/128))
   const known=new Set(links.map(connectionKey))
-  const acceptNew=(shaft,male,socket,female)=>!known.has(connectionKey({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
+  const acceptNew=(shaft,male,socket,female)=>male.shift===undefined&&female.shift===undefined&&!known.has(connectionKey({shaft:{part:shaft.id,port:male.id},socket:{part:socket.id,port:female.id}}))
   yield
   const original = new Map(parts.map(part => [part.id, part]))
   const repaired = repairConnectorSeats(parts, links, belts, fixed, hidden)
@@ -212,15 +214,20 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
   // First establish the complete physically admissible topology in the
   // original deterministic occupancy order. Precision must not silently
   // discard valid contacts in an already assembled mechanism.
-  const baselineLinks=[]
+  const baselineLinks=[],baselineCandidates=new Map()
   for(const pair of nearbyPairs(visible(),.015,true)){
     if(!pair){if(!scanAllowed())return unchanged();yield;continue}
     const [a,b]=pair
     if(!checkpoint())return unchanged()
     if(tested%128===0)yield
-    for(const link of connectAligned(assembly,[a],[b],{accept:acceptNew})){
-      baselineLinks.push(link);join(a.id,b.id)
-    }
+    collectAlignedCandidates(assembly,a,b,baselineCandidates,{accept:acceptNew})
+  }
+  const baselineSelection=planAlignedCandidates(baselineCandidates)
+  ambiguous=baselineSelection.ambiguous;limited||=Boolean(baselineSelection.limited)
+  disputed=unresolvedPartIds(baselineSelection)
+  for(const candidate of baselineSelection.selected){
+    const link=commitAlignedCandidate(assembly,current,candidate)
+    baselineLinks.push(link);join(link.shaft.part,link.socket.part)
   }
   const deferred=new Set()
   const byId=current
@@ -255,6 +262,7 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
   for(const l of nextLinks)known.add(connectionKey(l))
 
   function* attachAligned(preserve=false) {
+    const candidates=new Map()
     for (const pair of nearbyPairs(visible(), .015,true)) {
       if(!pair){if(!scanAllowed())return false;yield;continue}
       const [a,b]=pair
@@ -276,11 +284,14 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
         return !female.openings.some(side =>
           Math.abs(precisionSeatOffset(male, female, direction, side, offset) - offset) > precisionLinear)
       }
-      for (const link of connectAligned(assembly, [a], [b], { accept })) {
-        nextLinks.push(link)
-        known.add(connectionKey(link))
-        join(a.id, b.id)
-      }
+      collectAlignedCandidates(assembly,a,b,candidates,{accept})
+    }
+    const selection=planAlignedCandidates(candidates)
+    ambiguous=selection.ambiguous;limited||=Boolean(selection.limited)
+    disputed=unresolvedPartIds(selection)
+    for(const candidate of selection.selected){
+      const link=commitAlignedCandidate(assembly,current,candidate)
+      nextLinks.push(link);known.add(connectionKey(link));join(link.shaft.part,link.socket.part)
     }
     return true
   }
@@ -295,7 +306,7 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
       if(!checkpoint())return unchanged()
       if(tested%128===0)yield
       const bodyA = bodyOf(a.id), bodyB = bodyOf(b.id)
-      if (bodyA === bodyB || (bodyA.fixed && bodyB.fixed)) continue
+      if (bodyA === bodyB || (bodyA.fixed && bodyB.fixed) || bodyA.ids.some(id=>disputed.has(id)) || bodyB.ids.some(id=>disputed.has(id))) continue
       const moveSecond = bodyA.fixed || (!bodyB.fixed && (bodyA.ids.length > bodyB.ids.length ||
         (bodyA.ids.length === bodyB.ids.length && bodyA.order < bodyB.order)))
       const moving = moveSecond ? b : a
@@ -377,7 +388,7 @@ function* snapSceneSteps(parts, links, { belts = [], hidden = new Set(), fixed =
       previous.belts.length!==checked.belts.length||previous.belts.some(b=>!beltIds.has(b.record.id)))
       return {parts,links,added:0,adjusted:0,conflict:true}
   }
-  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted,limited,stats:{tested,rounds,scans}}
+  return {parts:nextParts,links:nextLinks,added:nextLinks.length-links.length,adjusted,limited,ambiguous,stats:{tested,rounds,scans}}
 }
 
 export function snapScene(parts,links,options={}){
