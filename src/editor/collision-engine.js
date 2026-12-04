@@ -1,3 +1,4 @@
+import {sweptTriangleContact} from './instruction-sweep.js'
 // Collision queries use the actual LDraw triangle surfaces, not solid
 // bounding boxes. Cache each design's local BVH; transform only candidate
 // node bounds/triangles during a narrow-phase query.
@@ -435,4 +436,52 @@ export function estimateContactLoad(contact,{torqueNm,stiffnessNPerMm=100,linear
     : Number.isFinite(torqueNm)&&torqueNm>=0?torqueNm/(metersPerUnit*180/Math.PI):null
   if(force===null||!Number.isFinite(force)||force>1e6)return null
   return {forceN:force,deflectionMm:force/stiffnessNPerMm,stiffnessNPerMm,torqueNm:unit==='linear'?null:torqueNm}
+}
+
+
+// Optional narrow phase for instruction planning. Returns unknown for missing
+// meshes, dynamic sections or exhausted budget. The caller must retain the
+// conservative AABB rejection in those cases. Only unrelated rigid pairs use
+// this query; connector exemptions remain the planner's responsibility.
+export function createInstructionSweepQuery(models,{maxWork=180000}={}){
+ const budget={left:maxWork}
+ return function query(moving,fixed,direction,distance){
+  if(budget.left<=0||moving.flexibleAxle||fixed.flexibleAxle||moving.actuatorExtension!==undefined||fixed.actuatorExtension!==undefined)return 'unknown'
+  const ma=matrix(fixed),mb=matrix(moving),inverse=ma.clone().invert(),relative=inverse.clone().multiply(mb)
+  const shift=vec(direction).multiplyScalar(distance)
+  const localShift=shift.clone().applyMatrix4(inverse).sub(new Vector3().applyMatrix4(inverse))
+  const a=shapeFor(models.get(fixed.design)),b=shapeFor(models.get(moving.design))
+  if(!a?.length||!b?.length||a.some(x=>x.section!=='body')||b.some(x=>x.section!=='body'))return 'unknown'
+  const sweptBox=box=>{const start=box.clone().applyMatrix4(relative);return start.clone().union(start.clone().translate(localShift))}
+  for(const x of a)for(const y of b){
+   const pending=[[x.node,y.node]],boxes=new WeakMap(),triangles=new WeakMap()
+   const bounds=n=>{if(!boxes.has(n))boxes.set(n,sweptBox(n.box));return boxes.get(n)}
+   const vertices=t=>{if(!triangles.has(t))triangles.set(t,t.vertices.map(v=>v.clone().applyMatrix4(relative).toArray()));return triangles.get(t)}
+   while(pending.length){
+    if(--budget.left<0)return 'unknown'
+    const [f,m]=pending.pop();if(!f.box.intersectsBox(bounds(m)))continue
+    if(f.triangles&&m.triangles){
+     for(const ft of f.triangles)for(const mt of m.triangles){
+      if(--budget.left<0)return 'unknown'
+      if(!ft.box.intersectsBox(bounds(mt)))continue
+      if(sweptTriangleContact(vertices(mt),ft.vertices.map(v=>v.toArray()),localShift.toArray()))return 'blocked'
+     }
+    }else if(!f.triangles&&(m.triangles||f.box.getSize(new Vector3()).lengthSq()>=m.box.getSize(new Vector3()).lengthSq()))pending.push([f.left,m],[f.right,m])
+    else pending.push([f,m.left],[f,m.right])
+   }
+   // A closed shell can contain an entire part without surface crossing.
+   // Use the existing containment check at the final and external poses.
+   for(const transform of [relative,new Matrix4().makeTranslation(...localShift.toArray()).multiply(relative)]){
+    if(!x.node.box.intersectsBox(y.node.box.clone().applyMatrix4(transform)))continue
+    const hit=intersectNodes(x.node,y.node,transform,ma,()=>false,budget)
+    if(hit?.limited||budget.left<0)return 'unknown'
+    if(hit?.point)return 'blocked'
+    // If one enclosing box contains the other, parity on non-watertight
+    // LDraw geometry may be ambiguous. Do not clear that candidate.
+    const box=y.node.box.clone().applyMatrix4(transform)
+    if(x.node.box.containsBox(box)||box.containsBox(x.node.box))return 'unknown'
+   }
+  }
+  return 'clear'
+ }
 }

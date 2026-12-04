@@ -52,7 +52,7 @@ function projection(box,dir){
  return [min,max]
 }
 function fallback(part,reason){return {id:part.id,kind:'manual',reason,from:[...part.position],to:[...part.position]}}
-export function createInstallationPlanner(build,models,{maxChecks=2500000,externalApproach=false}={}){
+export function createInstallationPlanner(build,models,{maxChecks=2500000,externalApproach=false,meshSweep}={}){
  const byId=new Map(build.parts.map(p=>[p.id,p])),boxes=new Map(),edges=new Map(),installed=new Set()
  for(const p of build.parts){boxes.set(p.id,installationBounds(p,models.get(p.design)));edges.set(p.id,[])}
  for(const l of build.connections??[]){const a=l.shaft?.part,b=l.socket?.part;if(a!==b&&edges.has(a)&&edges.has(b)){edges.get(a).push({other:b,link:l});edges.get(b).push({other:a,link:l})}}
@@ -83,7 +83,7 @@ export function createInstallationPlanner(build,models,{maxChecks=2500000,extern
    for(const id of installed){
     if(mateIds.has(id))continue
     if(++checks>maxChecks){exhausted=true;return best??fallback(p,'budget')}
-    if(sweptOverlap(box,boxes.get(id),dir,distance)){blocked=true;break}
+    if(sweptOverlap(box,boxes.get(id),dir,distance)&&meshSweep?.(p,byId.get(id),dir.toArray(),distance)!=='clear'){blocked=true;break}
    }
    if(!blocked&&(!best||distance<best.distance)){
     best={id:p.id,kind:mates.length?'axial':'free',reason:null,from:V(p.position).addScaledVector(dir,distance).toArray(),to:[...p.position],distance}
@@ -95,8 +95,8 @@ export function createInstallationPlanner(build,models,{maxChecks=2500000,extern
  function remove(id){if(installed.delete(id)&&!boxes.get(id))unknownInstalled--}
  return {add,remove,track:id=>planPart(byId.get(id)),neighbors:id=>(edges.get(id)??[]).map(e=>e.other),has:id=>installed.has(id),get exhausted(){return exhausted},get checks(){return checks}}
 }
-export function planInstallation(build,steps,models,{maxChecks=2500000,preserveOrder=false,externalApproach=false}={}){
- const planner=createInstallationPlanner(build,models,{maxChecks,externalApproach}),valid=new Set(build.parts.map(p=>p.id)),results=[]
+export function planInstallation(build,steps,models,{maxChecks=2500000,preserveOrder=false,externalApproach=false,meshSweep}={}){
+ const planner=createInstallationPlanner(build,models,{maxChecks,externalApproach,meshSweep}),valid=new Set(build.parts.map(p=>p.id)),results=[]
  for(const step of steps){
   const pending=new Set(step.ids.filter(id=>valid.has(id)&&!planner.has(id))),tracks=[]
   while(pending.size){
@@ -111,4 +111,49 @@ export function planInstallation(build,steps,models,{maxChecks=2500000,preserveO
 export function sampleInstallation(track,progress){
  const t=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:0)),smooth=t*t*(3-2*t)
  return {visible:track.kind!=='manual'||t>=1,position:t===0?[...track.from]:t===1?[...track.to]:track.from.map((v,i)=>v+(track.to[i]-v)*smooth)}
+}
+
+
+// A rigid subassembly translates as a unit. All crossing recorded joints must
+// admit the same axial direction; collision tests are swept per member, not
+// against the group's enclosing box (which would incorrectly fill cavities).
+// Same conservative mating-pair exemption as the single-part planner.
+// No claim of rotational, flexible or mesh-level motion validation.
+export function createRigidInstallationPlanner(build,models,{maxChecks=2000000,meshSweep}={}){
+ const byId=new Map(build.parts.map(p=>[p.id,p])),boxes=new Map(build.parts.map(p=>[p.id,installationBounds(p,models.get(p.design))]))
+ let checks=0
+ function plan(movingIds,fixedIds){
+  const moving=new Set(movingIds),fixed=new Set(fixedIds)
+  if(!moving.size||!fixed.size||moving.size!==movingIds.length||fixed.size!==fixedIds.length||movingIds.some(id=>fixed.has(id)))return null
+  for(const id of [...moving,...fixed]){const p=byId.get(id);if(!p||!boxes.get(id)||p.flexibleAxle||p.actuatorExtension!==undefined)return null}
+  const boundary=[],mates=new Map(movingIds.map(id=>[id,new Set()]))
+  for(const link of build.connections??[]){
+   const a=link.shaft?.part,b=link.socket?.part
+   if(moving.has(a)&&fixed.has(b)){boundary.push(axialDirections(link,byId.get(a),byId));mates.get(a).add(b)}
+   else if(moving.has(b)&&fixed.has(a)){boundary.push(axialDirections(link,byId.get(b),byId));mates.get(b).add(a)}
+  }
+  if(!boundary.length||boundary.some(d=>!d.length))return null
+  const dirs=boundary[0].filter(d=>boundary.every(options=>options.some(q=>d.dot(q)>.9999)))
+  let best=null
+  for(const dir of dirs){
+   let low=Infinity,high=-Infinity
+   for(const id of moving){const [a,b]=projection(boxes.get(id),dir);low=Math.min(low,a);high=Math.max(high,b)}
+   let distance=Math.max(28,Math.min(90,(high-low)*.65+18))
+   for(const id of fixed){if(++checks>maxChecks)return best;distance=Math.max(distance,projection(boxes.get(id),dir)[1]-low+8)}
+   if(distance>1500)continue
+   let blocked=false
+   for(const a of moving){for(const b of fixed){
+    if(mates.get(a).has(b))continue
+    if(++checks>maxChecks)return best
+    if(sweptOverlap(boxes.get(a),boxes.get(b),dir,distance)&&meshSweep?.(byId.get(a),byId.get(b),dir.toArray(),distance)!=='clear'){blocked=true;break}
+   }if(blocked)break}
+   if(!blocked&&(!best||distance<best.distance)){
+    const center=[0,0,0];for(const id of moving){const b=boxes.get(id);for(const [i,k] of ['x','y','z'].entries())center[i]+=(b.min[k]+b.max[k])/2/moving.size}
+    const delta=dir.toArray().map(v=>v*distance)
+    best={kind:'rigid',ids:[...moving],distance,delta,from:center.map((v,i)=>v+delta[i]),to:center}
+   }
+  }
+  return best
+ }
+ return {plan,get checks(){return checks},get exhausted(){return checks>maxChecks}}
 }

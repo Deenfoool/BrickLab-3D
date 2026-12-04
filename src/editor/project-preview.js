@@ -78,7 +78,8 @@ export function createProjectPreviewRenderer(options={}) {
   }
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 100)
   const contactShadow = makeContactShadow()
-  const models = new Map(options.models??[]),ownedModels=new Set()
+  const models = new Map(options.models??[]),ownedModels=new Set(),edgeCache=new Map()
+  const outlineMaterial=new THREE.LineBasicMaterial({color:0x26303b,transparent:true,opacity:.8,depthTest:true,depthWrite:false,toneMapped:false})
 
 
   function surfaceView(solids,bounds,shot){
@@ -119,7 +120,7 @@ export function createProjectPreviewRenderer(options={}) {
         // The visibility ratio is primary; keep a readable insertion arrow.
         let arrow=0,n=0
         for(const t of shot.installationTracks??[]){if(t.kind==='manual')continue;const d=new THREE.Vector3(...t.from).sub(new THREE.Vector3(...t.to)).normalize();arrow+=Math.sqrt(Math.max(0,1-d.dot(dir)**2));n++}
-        score+=(n?.35*arrow/n:0)+(angle===preferred?.13:0)
+        score+=(n?.35*arrow/n:0)+(angle===preferred?(shot.viewContinuity??.13):0)
         if(score>best){result=angle;best=score}
       }
     }catch(error){console.warn('Instruction surface view:',error.message);result=preferred}
@@ -158,7 +159,7 @@ export function createProjectPreviewRenderer(options={}) {
       const emphasized=Array.isArray(shot.highlightIds)?new Set(shot.highlightIds):null
       for (const part of visible) {
         const object = partMesh(models.get(part.design), part.color ?? parts[part.design].color)
-        if(emphasized&&!emphasized.has(part.id))object.userData.finish.color.lerp(new THREE.Color('#a5adb7'),.75)
+        if(emphasized&&!shot.keepColors&&!emphasized.has(part.id))object.userData.finish.color.lerp(new THREE.Color('#a5adb7'),.75)
         previewActuatorMesh(object,part)
         object.position.fromArray(part.position)
         object.quaternion.fromArray(part.rotation)
@@ -175,6 +176,16 @@ export function createProjectPreviewRenderer(options={}) {
         if (bounds.isEmpty()) return null
         const chosenView=surfaceView(solids,bounds,shot)
         if(typeof shot.onView==='function')shot.onView(chosenView)
+        if(shot.outlines){
+          for(const object of solids.children){
+            // Avoid retaining deformed or parameterized instance geometry in the edge cache.
+            if(object.userData.flexBounds)continue
+            for(const mesh of object.children.filter(m=>m.isMesh&&m.geometry?.getAttribute('position'))){
+              if(!edgeCache.has(mesh.geometry))edgeCache.set(mesh.geometry,new THREE.EdgesGeometry(mesh.geometry,28))
+              const edge=new THREE.LineSegments(edgeCache.get(mesh.geometry),outlineMaterial);edge.renderOrder=1;mesh.add(edge)
+            }
+          }
+        }
         for(const track of (shot.installationTracks??[]).filter(t=>t.kind!=='manual').slice(0,12)){const end=new THREE.Vector3(...track.to),start=new THREE.Vector3(...track.from),delta=end.clone().sub(start),length=Math.min(36,delta.length());if(length<2)continue;const dir=delta.normalize(),origin=end.clone().addScaledVector(dir,-length);const arrow=new THREE.ArrowHelper(dir,origin,length,0xe68a12,Math.min(8,length*.35),Math.min(5,length*.24));arrow.line.material.depthTest=false;arrow.cone.material.depthTest=false;arrow.line.renderOrder=10;arrow.cone.renderOrder=10;world.add(arrow);arrows.push(arrow);bounds.expandByPoint(origin)}
         fitCamera(camera, bounds, width, height, directionFor(shot.autoView?chosenView:(shot.angle??options.angle)),options.framing==='wide'?.63:options.framing==='close'?.51:.53)
         const size = bounds.getSize(new THREE.Vector3())
@@ -205,6 +216,8 @@ export function createProjectPreviewRenderer(options={}) {
           for (const geometry of model.meshes) geometry.dispose()
         }
       }
+      for(const edges of edgeCache.values())edges.dispose()
+      edgeCache.clear();outlineMaterial.dispose()
       contactShadow.geometry.dispose()
       contactShadow.material.dispose()
       contactShadow.texture.dispose()
