@@ -579,3 +579,25 @@ test('rolling differential follows signed wheel travel and retains its split acr
  assert.ok(Math.abs(next.split+.4)<1e-10)
  assert.deepEqual(advanceDriveGroup(plan,next.turn,next.split,[demands[0]]),next)
 })
+
+test('an unconfigured vehicle infers its heading from its wheel axes',()=>{
+ const turn=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),Math.PI/2)
+ const pieces=buggy.parts.map(p=>({...p,position:new Vector3(...p.position).applyQuaternion(turn).toArray(),rotation:new Quaternion(...p.rotation).premultiply(turn).toArray()}))
+ const vehicle=prepareTestDrive(pieces,createAssembly(pieces,buggy.connections),models,{steering:buggy.testDrive.steering},catalog)
+ assert.ok(Math.abs(Math.abs(vehicle.settings.heading)-90)<.01)
+ assert.equal(vehicle.ready,true)
+})
+test('steering stop calibration clamps a confirmed physical stop',async()=>{
+ const {calibrateSteering}=await import('../src/editor/drive-steering-stops.js')
+ const {BoxGeometry,Box3}=await import('three')
+ const g=new BoxGeometry(10,10,10);g.computeBoundingBox()
+ const localModels=new Map([['test-box',{meshes:[g],bounds:new Box3().copy(g.boundingBox)}]])
+ const a={id:'a',design:'test-box',position:[0,0,0],rotation:[0,0,0,1]},b={...a,id:'b',position:[12,0,0]}
+ const vehicle={parts:[a,b],steered:['a'],steeringParts:x=>new Map([['a',{...a,position:[x*10,0,0]}]])}
+ const result=await calibrateSteering(vehicle,{connections:[]},localModels,{yieldTask:async()=>{}})
+ assert.equal(result.complete,true)
+ assert.ok(result.limits.right>.19&&result.limits.right<.201)
+ assert.ok(Math.abs(vehicle.steeringParts(1).get('a').position[0]-2)<.01)
+ assert.equal(vehicle.steeringParts(-1).get('a').position[0],-10)
+ g.dispose()
+})

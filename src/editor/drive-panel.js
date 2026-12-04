@@ -9,6 +9,8 @@ const labels = {
     sketchbook: 'Sketchbook',
     loadingTrack: 'Загружаем полигон и готовим заезд…',
     loadingPhysics: 'Запускаем физический движок…',
+    loadingSteering:'Проверяем ход рулевого механизма…',
+    steeringIncomplete:'Не все физические упоры руля проверены.',
     physicsError: 'Физический движок не запустился. Повтори попытку или выбери кинематический режим.',
     simulation: 'Режим заезда',
     physical: 'Физика',
@@ -60,6 +62,8 @@ const labels = {
     sketchbook: 'Sketchbook',
     loadingTrack: 'Loading the playground and preparing the drive…',
     loadingPhysics: 'Starting the physics engine…',
+    loadingSteering:'Checking steering travel…',
+    steeringIncomplete:'Some steering stops could not be verified.',
     physicsError: 'Could not start physics. Try again or select the kinematic mode.',
     simulation: 'Driving mode',
     physical: 'Physics',
@@ -146,6 +150,7 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
       <output data-drive="telemetry"></output>
       <p data-drive="trackStatus" role="status" hidden></p>
       <p data-drive="mechanics" hidden></p>
+      <p data-drive="steeringStatus" role="status" hidden></p>
       <p>${t.shortcuts}</p>
       <div class="drive-controls">
         ${[['forward','W'],['left','A'],['reverse','S'],['right','D'],['brake','⏹']].map(([key, label]) =>
@@ -228,6 +233,7 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
   }
 
   function change(update) {
+    if(loadingTrack)clearTrackRequest()
     write(driveSettings({ ...vehicle?.settings, ...read().config, ...update }))
     sync()
   }
@@ -324,6 +330,23 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
       }
       if (!active || !vehicle.ready) return
     }
+    // Calibrate physical steering stops only once, not every physics step.
+    // Yield to the UI between bounded sweeps. Cancel on leaving setup.
+    if(location.hostname==='preview.bricklab-3d.ru'&&vehicle.steered.length){
+      const request=loadingTrack={message:'loadingSteering'}
+      sync()
+      const target=vehicle
+      let calibration
+      try{
+        const {calibrateSteering}=await import('./drive-steering-stops.js?v=motion-native-3')
+        calibration=await calibrateSteering(target,read().assembly,models,{modelFor:scene.collisionModel,valid:()=>active&&loadingTrack===request&&!signal.aborted})
+      }catch(error){console.warn('Steering stop check incomplete',error)}
+      if(!active||loadingTrack!==request||signal.aborted)return
+      loadingTrack=undefined
+      vehicle=target
+      el('steeringStatus').hidden=calibration?.complete===true
+      el('steeringStatus').textContent=calibration?.complete?'':t.steeringIncomplete
+    }else el('steeringStatus').hidden=true
     track = venue === 'sketchbook' ? sketchbook : undefined
     if (simulation === 'physical') {
       try {

@@ -40,7 +40,7 @@ import {engineeringReport,downloadEngineeringReport} from './engineering-report.
 import {mechanismMobility} from './mechanism-mobility.js?v=preview-dof-1'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
-import { driveTitle, mountDrivePanel } from './drive-panel.js?v=motion-native-2'
+import { driveTitle, mountDrivePanel } from './drive-panel.js?v=motion-native-3'
 import { mountBeltPanel } from './belt-panel.js?v=belt-drive'
 import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
@@ -1760,7 +1760,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=motion-native-2')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=motion-native-3')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1772,19 +1772,19 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
       const valid=()=>!signal.aborted&&!task.signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
-      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, validateCollision:(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next), signal:combineSignals([signal,task.signal]),yieldTask:async()=>{
+      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, practical:location.hostname==='preview.bricklab-3d.ru', validateCollision:(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next,{reference:[]}), signal:combineSignals([signal,task.signal]),yieldTask:async()=>{
         await new Promise(resolve=>setTimeout(resolve,0))
         if(!valid())task.abort()
       } })
       if(!valid())return
-      const remaining = Number.isFinite(result.beforePorts) ? tr(` · Отклонения соединений: ${result.beforePorts} → ${result.remainingPorts} · Посадки рамы: ${result.beforeFrame} → ${result.remainingFrame}`, ` · Connector deviations: ${result.beforePorts} → ${result.remainingPorts} · Frame seats: ${result.beforeFrame} → ${result.remainingFrame}`) : (result.remaining ? tr(` · Осталось отклонений: ${result.remaining}`, ` · Remaining deviations: ${result.remaining}`) : '')
-      const partial = (result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : '') + (result.ambiguous ? tr(` · Неоднозначных креплений: ${result.ambiguous}`, ` · Ambiguous contacts: ${result.ambiguous}`) : '')
+      const remaining = result.practicalRemaining ? tr(' · Требуют проверки крепления: ',' · Connections requiring attention: ')+result.practicalRemaining : ''
+      const partial = result.ambiguous ? tr(' · Неоднозначные крепления: ',' · Ambiguous contacts: ')+result.ambiguous : ''
       if (result.added || result.adjusted) {
         if(!commit({ ...state, parts: result.parts, links: result.links }))return
         audio.play('snap')
         if (message !== t.storage) setMessage(t.snapAllResult(result.added, result.adjusted) + remaining + partial)
       } else {
-        setMessage((result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):t.snapAllNoMatch) + remaining + partial)
+        setMessage((result.conflict?tr('Соединения не изменены: проверка обнаружила конфликт геометрии.','Connections unchanged: geometry validation found a conflict.'):tr('Новых креплений не найдено.','No additional connections found.')) + remaining + partial)
       }
     } catch (error) {
       if (signal.aborted) return

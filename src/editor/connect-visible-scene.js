@@ -7,14 +7,22 @@ import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 import {previewPrecisionRepair} from './precision-inspector.js?v=motion-native-2'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
 import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
+import {previewCadRepair} from './cad-repair.js?v=motion-native-2'
 
 const ends=l=>[l.shaft.part,l.socket.part]
 const sameSet=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x))
+// Keep the precision inspector strict. The everyday assembly tool should
+// not spend seconds chasing import rounding far below native fit tolerance.
+export function practicalDeviationCount({ports,frame,gears}){
+ const linear=.01,angle=.05*Math.PI/180
+ return ports.unknown+ports.issues.filter(i=>!i.directionMatches||Math.max(i.lateral,i.axial,i.seatError)>linear||Math.max(i.angle,i.rollError??0)>angle).length+
+  frame.issues.filter(i=>i.error>linear).length+gears.issues.filter(i=>i.spread>linear).length
+}
 
 // Run the same engineering repair as the inspector, not a second divergent
 // implementation. Each phase is transactional: a failed discovery must not
 // throw away previously validated repairs. The editor commits only once.
-function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),rejected=[],...snapOptions}={}){
+function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=new Set(),rejected=[],practical=false,...snapOptions}={}){
   yield {phase:'audit'}
   const anchors=new Set([...fixed,...hidden,...belts.flatMap(b=>[b.a?.part,b.b?.part])])
   for(const l of links)if(ends(l).some(id=>hidden.has(id)))for(const id of ends(l))anchors.add(id)
@@ -62,6 +70,9 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
     return true
   }
   function repair(name,protectedIds=new Set()){
+    if(practical&&!practicalDeviationCount(audit(current,currentLinks))){
+      phases.push({name,ok:true,added:0,moved:0,reason:'within-working-tolerance'});return new Set()
+    }
     const plan=previewPrecisionRepair(current,currentLinks,{belts,hidden,fixed:new Set([...anchors,...protectedIds]),validateCollision:snapOptions.validateCollision,signal:snapOptions.cadSignal})
     limited||=Boolean(plan.limited)
     if(!plan.applicable){phases.push({name,ok:true,added:0,moved:0,cad:plan.cadDiagnostics,blockedParts:plan.cadBlockedParts});return new Set()}
@@ -84,12 +95,21 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   else if(snapped.added||snapped.adjusted){
     if(accept('discovery',snapped))repair('new-contacts',corrected)
   }
+  // Global repair is available to the normal connection button, not only
+  // the hidden lab. Do not disturb a numerically healthy assembly.
+  if(practical&&practicalDeviationCount(audit(current,currentLinks))){
+    yield {phase:'global'}
+    const plan=previewCadRepair(current,currentLinks,{belts,hidden,fixed:anchors,global:true,maxBodies:2000,maxGroups:16,maxEvaluations:500000,maxLinearWork:60000000,maxMove:2,maxTurn:Math.PI/90,validateCollision:snapOptions.validateCollision,signal:snapOptions.cadSignal})
+    limited||=Boolean(plan.limited)
+    if(plan.applicable)accept('global',plan.result)
+    else phases.push({name:'global',ok:true,moved:0,cad:plan.diagnostics})
+  }
   yield {phase:'final'}
   const after=audit(current,currentLinks)
   const adjusted=current.filter((p,i)=>!precisionSamePose(p,parts[i])).length
   return {parts:current,links:currentLinks,added:currentLinks.length-links.length,adjusted,conflict,limited,ambiguous,phases,connectivity:inspectConnectivity(current,currentLinks,{belts,hidden}),
     remaining:after.ports.issues.length+after.frame.issues.length+after.gears.issues.length,
-    remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length,beforePorts:before.ports.issues.length,beforeFrame:before.frame.issues.length,beforeRows:before.gears.issues.length}
+    practicalRemaining:practicalDeviationCount(after),remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length,beforePorts:before.ports.issues.length,beforeFrame:before.frame.issues.length,beforeRows:before.gears.issues.length}
 }
 
 export function connectVisibleScene(parts,links,options={}){
