@@ -173,3 +173,20 @@ test('instruction sweep refines a hollow opening and detects continuous surface 
  assert.equal(sweep({...pin,position:[2,0,-12]},ring,[0,0,1],24),'blocked')
  assert.equal(createInstructionSweepQuery(models,{maxWork:0})(pin,ring,[0,0,1],24),'unknown')
 })
+
+test('static audit detects pre-existing penetration without changing motion semantics',()=>{
+ const a=piece('a','collision-box'),b=piece('b','collision-box',[3,0,0])
+ const s=createCollisionScene([a,b],[],fixture())
+ assert.equal(s.check([]),null)
+ const report=s.audit();assert.equal(report.complete,true);assert.equal(report.contacts.length,1)
+ assert.deepEqual(report.contacts[0].ids.sort(),['a','b'])
+})
+test('static audit reports missing geometry and exhausted work as incomplete',()=>{
+ const a=piece('a','collision-box'),b=piece('b','missing')
+ assert.equal(createCollisionScene([a,b],[],fixture()).audit().complete,false)
+ assert.equal(createCollisionScene([a,{...b,design:a.design}],[],fixture(),{workBudget:0}).audit().complete,false)
+})
+test('sweep travel accounts for opposing moving bodies',()=>{
+ const a=piece('a','collision-box'),b=piece('b','collision-box',[20,0,0])
+ assert.equal(createCollisionScene([a,b],[],fixture()).travel([a,b],[moved(a,2),moved(b,18)]),4)
+})

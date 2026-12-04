@@ -4,7 +4,7 @@ import {sweptTriangleContact} from './instruction-sweep.js'
 // node bounds/triangles during a narrow-phase query.
 import {Box3,Matrix4,Quaternion,Triangle,Vector3} from 'three'
 import {worldPort,retainedPlacement} from './placement.js?v=catch-51149-1'
-import {portsFor} from '../mechanics/catalog.js?v=stage2-differential-1'
+import {portsFor,portsForPart} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {rackMesh} from '../mechanics/linkage.js?v=rack-contact-1'
 import {gearPoses,rackPoses} from './model.js?v=rack-contact-1'
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
@@ -205,8 +205,14 @@ function intersectNodes(a,b,relative,toWorld,allow,budget){
   return budget.left<0?{limited:true}:null
 }
 function regionForLink(link,a,b){
-  const male=portsFor(a.design).find(p=>p.id===link.shaft.port),female=portsFor(b.design).find(p=>p.id===link.socket.port)
-  if(!male||!female)return null
+  const male=portsForPart(a).find(p=>p.id===link.shaft.port),female=portsForPart(b).find(p=>p.id===link.socket.port)
+  if(!male||!female||!connectionMode(male,female))return null
+  // An old link is not permission to ignore intersecting parts after they
+  // have separated. Verify current insertion geometry for regular joints.
+  if(link.fit&&!male.flexible&&male.role!=='shift-tip'&&female.role!=='shift-groove'){
+    const measured=retainedPlacement(a.previewActuatorRod?commitActuatorPose(a):a,male,b.previewActuatorRod?commitActuatorPose(b):b,female)
+    if(!measured||!female.openings.some(side=>evaluateInsertion(male,female,{...measured.placement,side},{seated:true}).ok))return null
+  }
   // Only ignore the actual occupied connector region, not the two entire
   // parts. Thus a mounted lever can still strike the surrounding beam.
   const socket=worldPort(b.previewActuatorRod?commitActuatorPose(b):b,female),shaft=worldPort(a.previewActuatorRod?commitActuatorPose(a):a,male)
@@ -276,20 +282,20 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
   }
   const staticBoxes=new Map(visible.map(p=>[p.id,roughBounds(p,geometry.get(p.id))]))
   const missing=visible.filter(p=>!staticBoxes.get(p.id)).map(p=>p.id)
-  function check(poses){
+  function check(poses,{audit=false,contacts=[],maxContacts=32}={}){
     const changes=new Map(poses.filter(p=>original.has(p.id)).map(p=>[p.id,p]))
     const moving=new Set([...changes].filter(([id,p])=>poseChanged(p,original.get(id))).map(([id])=>id))
-    if(!moving.size)return null
-    if(missing.length)return {kind:'missing-geometry',ids:missing.slice(0,2)}
-    for(const id of moving)if(fixed.has(id))return {kind:'locked',ids:[id]}
+    if(!audit&&!moving.size)return null
+    if(!audit&&missing.length)return {kind:'missing-geometry',ids:missing.slice(0,2)}
+    if(!audit)for(const id of moving)if(fixed.has(id))return {kind:'locked',ids:[id]}
     const get=id=>changes.get(id)??original.get(id)
     const entries=visible.map(p=>({p:get(p.id),box:moving.has(p.id)?roughBounds(get(p.id),geometry.get(p.id)):staticBoxes.get(p.id)}))
       .filter(e=>e.box).sort((a,b)=>a.box.min.x-b.box.min.x)
     const budget={left:workBudget},currentGears=new Map(gearPoses([...changes.values()]).map(g=>[g.part,g]))
-    for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
+    for(let i=0;i<entries.length;i++)pairLoop: for(let j=i+1;j<entries.length;j++){
       const a=entries[i],b=entries[j]
       if(b.box.min.x>=a.box.max.x-EPS)break
-      if(!moving.has(a.p.id)&&!moving.has(b.p.id)||!overlaps(a.box,b.box))continue
+      if((!audit&&!moving.has(a.p.id)&&!moving.has(b.p.id))||!overlaps(a.box,b.box))continue
       if(--budget.left<0)return {kind:'budget',ids:[]}
       const pa=a.p,pb=b.p,ids=[pa.id,pb.id],pair=key(...ids)
       const oa=original.get(pa.id),ob=original.get(pb.id)
@@ -324,31 +330,45 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
         const ma=sectionMatrix(pa,x.section),mb=sectionMatrix(pb,y.section)
         const relative=ma.clone().invert().multiply(mb)
         const old=sectionMatrix(oa,x.section).invert().multiply(sectionMatrix(ob,y.section))
-        if(sameMatrix(relative,old))continue // rigid co-motion never creates a new contact
+        if(!audit&&sameMatrix(relative,old))continue // rigid co-motion never creates a new contact
         if(!overlaps(x.node.box.clone().applyMatrix4(ma),y.node.box.clone().applyMatrix4(mb)))continue
         const hit=intersectNodes(x.node,y.node,relative,ma,allow,budget)
         if(hit?.limited)return {kind:'budget',ids}
-        if(hit?.point)return {kind:'contact',ids,sections:[x.section,y.section],point:hit.point.toArray(),normal:hit.normal?.toArray(),otherNormal:hit.otherNormal?.toArray()}
+        if(hit?.point){
+          const contact={kind:'contact',ids,sections:[x.section,y.section],point:hit.point.toArray(),normal:hit.normal?.toArray(),otherNormal:hit.otherNormal?.toArray()}
+          if(!audit)return contact
+          contacts.push(contact)
+          if(contacts.length>=maxContacts)return {kind:'contact-limit',ids}
+          continue pairLoop
+        }
       }
     }
     return null
   }
+  // Static overlap audit is opt-in; regular motion still ignores unchanged
+  // relative poses. Missing meshes or a work limit are never a clean result.
+  function audit({maxContacts=32}={}){
+    const contacts=[]
+    const stop=check([],{audit:true,contacts,maxContacts:Math.max(1,Math.min(128,maxContacts))})
+    return {contacts,missing:[...missing],complete:!stop&&!missing.length,stop:stop??null}
+  }
   // Radius in LDU about the model origin, used to estimate swept travel.
   function travel(a,b){
-    let max=0
+    let max=0,second=0
     const byId=new Map(a.map(p=>[p.id,p]))
     for(const end of b){
       const start=byId.get(end.id)??original.get(end.id)
       if(!start)continue
       const bounds=geometry.get(end.id)?.bounds
-      const radius=bounds?Math.max(bounds.min.length(),bounds.max.length(),bounds.getSize(new Vector3()).length()):0
+      const radius=bounds?Math.hypot(...['x','y','z'].map(k=>Math.max(Math.abs(bounds.min[k]),Math.abs(bounds.max[k])))):0
       const d=vec(start.position).distanceTo(vec(end.position))+radius*quat(start.rotation).angleTo(quat(end.rotation))+
         Math.abs((end.previewActuatorRod??0)-(start.previewActuatorRod??0))+
         radius*Math.abs((end.previewActuatorInput??0)-(start.previewActuatorInput??0))+
         radius*vec(start.previewScale??[1,1,1]).distanceTo(vec(end.previewScale??[1,1,1]))
-      max=Math.max(max,d)
+      if(d>=max){second=max;max=d}else if(d>second)second=d
     }
-    return max
+    // Two bodies may move towards each other; bound relative surface travel.
+    return max+second
   }
   function contactTravel(contact,a,b){
     if(!contact?.point||!contact.ids?.length)return null
@@ -366,7 +386,7 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
     return Math.max(Math.abs(d.dot(vec(contact.normal))),
       contact.otherNormal ? Math.abs(d.dot(vec(contact.otherNormal))) : 0)
   }
-  return {check,travel,missing,contactTravel}
+  return {check,audit,travel,missing,contactTravel}
 }
 
 // Bounded, sampled swept-motion validation. Evaluate the ORIGINAL

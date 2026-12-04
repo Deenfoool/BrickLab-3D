@@ -1,0 +1,9 @@
+# Preview engineering checks
+
+The packed Shadow Library audit examines every catalog record, including unused type/location entries, provenance, references, axis vectors, profile sections, duplicate IDs and shadowed designs. Run npm run audit:shadow for packed and runtime coverage, with per-design omissions. A missing connector is not proof of an error: decorative or composite parts may have no independent connector. Raw upstream source traversal and independent mesh-by-mesh fit certification remain separate work; do not treat structural coverage as geometric certification.
+
+Collision audit is opt-in in the engineering report: existing static overlaps are no longer skipped, and incomplete results are reported separately from contacts. Motion uses a relative surface-travel bound for two moving parts. Valid native insertion geometry is required for ordinary connector exemptions. This remains sampled mesh collision checking, not continuous collision detection or an ABS deformation solver.
+
+Mobility uses a spatial joint Jacobian with bounded sparse rank elimination; one root per disconnected component removes global rigid motion, or use explicit locked parts. Coaxial constraints are redundant rather than counted twice. Native joint axial travel and ordinary spur contact are represented. Detents and travel limits are noted, flexible/spring/torque-clutch joints are unknown, and unsupported bevel, differential, rack and belt effects remain outside the local rank model. A zero local degree count is not proof of global rigidity at a singular pose. No automatic changes are made from the report.
+
+All work is restricted to feature/preview-connectivity. No production release or deployment is triggered here. The full test suite and private Supra reference must be checked before release.

@@ -16,7 +16,7 @@ import { mountWorkspace } from './workspace.js?v=vehicle-reference-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
-import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=rack-contact-1'
+import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=preview-collision-1'
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
@@ -34,7 +34,8 @@ import {mountMotorBench} from './motor-bench-panel.js'
 import {mountCollaboration} from './collaboration-client.js?v=stage2-differential-1'
 import {sharedDelta} from './shared-document.js'
 import {mountDriveEstimate} from './drive-estimate-panel.js?v=feedback-2'
-import {engineeringReport,downloadEngineeringReport} from './engineering-report.js'
+import {engineeringReport,downloadEngineeringReport} from './engineering-report.js?v=preview-engineering-1'
+import {mechanismMobility} from './mechanism-mobility.js?v=preview-dof-1'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
 import { driveTitle, mountDrivePanel } from './drive-panel.js?v=compat-2'
@@ -465,7 +466,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
   const mapUI=mountTransmissionMap(el('transmissionMap'),{language,signal,onChange:()=>{refreshTransmissionMap();updateHighlights()},onFocus:ids=>scene.focus(ids)})
   const estimateUI=mountDriveEstimate(el('driveEstimate'),{language,signal,onFocus:ids=>scene.focus(ids),onReport:value=>{driveReport=value}})
   const benchUI=mountMotorBench(el('motorBench'),{language,signal,onReport:value=>{motorBenchReport=value},onRun:async(motorId,seconds,request,onProgress)=>{const {runMotorBench}=await import('./motor-bench.js');request.throwIfAborted();return runMotorBench({parts:state.parts.filter(p=>!hidden.has(p.id)),links:state.links,models,motorId,seconds,signal:request,onProgress})}})
-  on(el('engineeringReport'),'click',()=>downloadEngineeringReport(engineeringReport({name:currentDocument().name,driver:selected,parts:state.parts.length,connections:links.length,belts:state.belts.length,hidden:hidden.size,importIssues:initialIssues,motion:transmission,drive:driveReport,motorBench:motorBenchReport})))
+  on(el('engineeringReport'),'click',()=>{
+    const fixed=new Set(state.layers.lockedPartIds??[])
+    const mobility=mechanismMobility(state.parts,assembly,{fixed})
+    const collisions=createCollisionScene(state.parts,assembly.connections,models,{modelFor:scene.collisionModel,fixed,hidden}).audit()
+    downloadEngineeringReport(engineeringReport({name:currentDocument().name,driver:selected,parts:state.parts.length,connections:links.length,belts:state.belts.length,hidden:hidden.size,importIssues:initialIssues,motion:transmission,drive:driveReport,motorBench:motorBenchReport,mobility,collisions}))
+  })
   const audio = createEditorAudio(signal)
   function updateSoundControl() {
     const button = el('sound')

@@ -7,7 +7,8 @@
     "test": "node --test",
     "demo": "node examples/drivetrain.js",
     "test:server": "node --test tests/server-http.test.js",
-    "build:auth-vehicle": "node scripts/build-auth-vehicle.mjs"
+    "build:auth-vehicle": "node scripts/build-auth-vehicle.mjs",
+    "audit:shadow": "node scripts/audit-shadow-library.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.19.3"
