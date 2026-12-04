@@ -12,7 +12,7 @@ import { node, control } from '../sets/catalog.js?v=diagnostics-8'
 import { mountCablePanel } from './cable-panel.js'
 import { mountFloatingPanels } from './floating-panels.js?v=workspace-21'
 import { bindPartContextInput } from './part-context-input.js?v=context-pages-1'
-import { mountWorkspace } from './workspace.js?v=vehicle-reference-1'
+import { mountWorkspace } from './workspace.js?v=motion-native-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
@@ -27,6 +27,8 @@ import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=compat-2'
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
+import {migrateNativeStudioParts} from './native-studio-migration.js?v=motion-native-1'
+import {retainMotionPose} from './retained-motion.js?v=motion-native-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=recovery-1'
 import {mountTransmissionMap,transmissionMap,transmissionCodes} from './transmission-map.js?v=menu-studio-1'
@@ -72,7 +74,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   if (signal.aborted) return
   const normalized=normalizeDocumentDesigns(document,parts)
   // Studio exports may already contain the individual components of shortcuts.
-  const source = upgradeInlineEngineFan(promoteLegacyBelts(document.studioSource?.format==='BrickLink Studio'?normalized:expandComponents(normalized,parts)))
+  let source = upgradeInlineEngineFan(promoteLegacyBelts(document.studioSource?.format==='BrickLink Studio'?normalized:expandComponents(normalized,parts)))
   let buildingSet = instructionState(source.buildingSet)
   const resolvedInventory = buildingSet ? enrichInventory(buildingSet.set.inventory, parts, { signal }) : null
   const pdf = buildingSet ? createInstructionPdfReader() : undefined
@@ -101,13 +103,21 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   // Register private geometry only for this editor session; never overwrite catalog IDs.
   const embeddedParts=new Map()
+  let nativeMigration={converted:[],remaining:[]}
   if(source.studioGeometry){
     const pack=validateStudioGeometry(source.studioGeometry)
-    const needed=new Set(source.parts.map(part=>String(part?.design??'')))
+    let needed=new Set(source.parts.map(part=>String(part?.design??'')))
     const releaseProfiles=await registerStudioProfiles(pack,{needed})
     if(signal.aborted){releaseProfiles();return}
     const cleanup=()=>{releaseProfiles();for(const [id,value] of embeddedParts){if(parts[id]===value)delete parts[id];for(const g of models.get(id)?.meshes??[])g.dispose();models.delete(id)}}
     signal.addEventListener('abort',cleanup,{once:true})
+    if(location.hostname==='preview.bricklab-3d.ru'){
+      try{
+        nativeMigration=await migrateNativeStudioParts(source,pack,parts,{signal,ensureModel:async id=>{await prepareModel(parts[id]);return models.has(id)}})
+        source=nativeMigration.document
+        needed=new Set(source.parts.map(p=>String(p.design)))
+      }catch(error){if(signal.aborted)return;console.warn('Native Studio migration skipped',error)}
+    }
     for(const [id,spec] of Object.entries(pack.parts)){
       if(!needed.has(id)||signal.aborted)continue
       if(Object.hasOwn(parts,id))throw Error('studio_design_conflict')
@@ -397,6 +407,8 @@ export async function mountEditor(root, { document, projectId, language, save, d
     }catch(error){if(signal.aborted)return;console.warn('Differential recovery skipped',error)}
   }
   const loadNotice = [
+    nativeMigration.converted.length?(language==='ru'?'Заменено на детали BrickLab: ':'Converted to BrickLab parts: ')+nativeMigration.converted.length:'',
+    nativeMigration.remaining.length?(language==='ru'?'Оставлено импортированных деталей: ':'Retained imported parts: ')+nativeMigration.remaining.length:'',
     recoveredDifferentials ? (language==='ru'?'Восстановлены посадки дифференциалов: ':'Differential seats restored: ')+recoveredDifferentials : '',
     failedModels.size ? t.modelsUnavailable(failedModels.size) : '',
     discardedLinks ? t.discarded(discardedLinks) : '',
@@ -910,6 +922,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       retry(limited,previous)
       angle=limited.value
       lastPreview=angle
+      if(limited.poses)lastMotionPoses=limited.poses
       scene.previewParts(limited.poses)
       scene.select(selected)
       if(collisionEnabled)paintCollision(pendingMotion?null:limited.contact,hinge)
@@ -1088,7 +1101,22 @@ export async function mountEditor(root, { document, projectId, language, save, d
       belts: state.belts.filter(belt => !ids.has(belt.a.part) && !ids.has(belt.b.part)) })
   }
 
-  function setSelection(id) {
+  // Selection is not a reset command. Freeze the last accepted pose
+  // before compiling another mechanism. Each retained pose is undoable.
+  function retainCurrentMotion(){
+    if(mode!=='kinematics'||!lastMotionPoses.length||runningMotor||clutchTest)return true
+    stopAnimation()
+    const result=retainMotionPose(state.parts,state.links,lastMotionPoses,{belts:state.belts,fixed:new Set(state.layers.lockedPartIds??[])})
+    if(!result.ok){
+      setMessage(tr('Положение не сохранено: нарушается соединение. Верни механизм в допустимое положение.','Cannot retain pose: a joint would be lost. Return the mechanism to a valid position.'),true)
+      render();return false
+    }
+    if(!result.changed.size)return true
+    lastMotionPoses=[]
+    return commit({...state,parts:result.parts,links:result.links})
+  }
+  function setSelection(id,retain=true) {
+    if(retain&&id!==selected&&!retainCurrentMotion())return
     benchUI.clear()
     stopAnimation()
     if(collisionEnabled)releaseMotor()
@@ -1151,7 +1179,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       selected = additional.values().next().value
       additional.delete(selected)
     }
-    setSelection(state.parts.some(part => part.id === selected) ? selected : undefined)
+    setSelection(state.parts.some(part => part.id === selected) ? selected : undefined,false)
     persist()
   }
 
@@ -1982,6 +2010,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
 
   function setMode(next) {
     if (next === mode) return
+    if(!retainCurrentMotion())return
     workspaceUI.exitPresentation()
     if (mode === 'testDrive') drivePanel.setActive(false)
     cancelGizmo()

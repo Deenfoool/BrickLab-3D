@@ -735,7 +735,7 @@ async function openEditor(project, showLoading = startupRoot.hidden) {
   let phase = 'loadEditorError',timedOut=false
   try {
     await withDeadline(async()=>{
-    const { mountEditor } = await import('../editor/editor.js?v=uce-lab-1')
+    const { mountEditor } = await import('../editor/editor.js?v=motion-native-1')
     if (controller.signal.aborted) return
     phase = 'startEditorError'
     await mountEditor(editorRoot, {

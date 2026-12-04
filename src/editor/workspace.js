@@ -114,6 +114,7 @@ export function mountWorkspace(root, { language, scene, signal, grid, axes, chan
   section(projectItems,tr('Инженерные инструменты','Engineering tools'))
   cmdButton(projectItems,'precision','precision',tr('Проверка точности','Precision inspector'))
   cmdButton(projectItems,'vehiclePreflight','precision',tr('Подготовка автомобиля','Vehicle preflight'))
+  if(location.hostname==='preview.bricklab-3d.ru')cmdButton(projectItems,'uceLab','precision','UCE LAB / Experimental')
   section(projectItems,tr('Навигация','Navigation'))
   cmdButton(projectItems,'home','exit',tr('Закрыть проект','Close project'))
   project.append(projectItems);back.after(project,status)
