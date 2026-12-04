@@ -52,7 +52,7 @@ function conjugateGradient(rows,diag,g,lambda,{maxSteps,maxWork,signal}){
  }
  return {step:null,work,limited:true}
 }
-export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=160000,maxLinearWork=30000000,tolerance=1e-6,difference=1e-5,within=()=>true,signal}={}){
+export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=160000,maxLinearWork=30000000,tolerance=1e-6,difference=1e-5,within=()=>true,allowPartial=false,signal}={}){
  let x=[],evaluations=0,lambda=1e-3,iterations=0,linearWork=0
  if(!Number.isInteger(n)||n<0||n>1536)return {ok:false,reason:'variable-limit',iterations,evaluations}
  x=Array(n).fill(0)
@@ -72,6 +72,10 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=
  if(!values)return fail(evaluations>maxEvaluations?'evaluation-limit':'invalid-residual')
  let cost=values.reduce((s,r)=>s+norm2(r),0)
  const initialCost=cost
+ // Partial estimates are opt-in and are proposals only. The caller must
+ // independently validate the final native geometry and all saved joints.
+ const improved=reason=>allowPartial&&initialCost>0&&cost<initialCost*(1-1e-6)
+  ?{ok:true,partial:true,reason,x,iterations,evaluations,initialCost,cost}:fail(reason)
  const converged=()=>values.every(r=>maxAbs(r)<=tolerance)
  if(converged())return {ok:true,x,iterations,evaluations,initialCost,cost}
  if(!n)return fail('locked')
@@ -115,7 +119,7 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=
    lambda*=10
   }
   if(converged())return {ok:true,x,iterations:iterations+1,evaluations,initialCost,cost}
-  if(!accepted)return fail('inconsistent-or-stalled')
+  if(!accepted)return improved('inconsistent-or-stalled')
  }
- return fail('iteration-limit')
+ return improved('iteration-limit')
 }

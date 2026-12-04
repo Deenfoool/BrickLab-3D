@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 registerHooks({resolve(s,c,next){return next(s==='three'?new URL('../vendor/three/build/three.module.min.js',import.meta.url).href:s,c)}})
 const {createAssembly,connectAligned}=await import('../src/editor/model.js')
-const {previewCadRepair}=await import('../src/editor/cad-repair.js')
+const {previewCadRepair,cadRepairWindows}=await import('../src/editor/cad-repair.js')
 const {auditPrecision}=await import('../src/editor/precision.js')
 const piece=(id,position)=>({id,design:'3700',position,rotation:[0,0,0,1]})
 function fixture(){
@@ -32,4 +32,18 @@ test('CAD collision veto and contradictory fixed constraints leave input unchang
  assert.equal(blocked.applicable,false);assert.equal(blocked.result.parts,displaced)
  const locked=previewCadRepair(displaced,links,{fixed:new Set(displaced.map(p=>p.id))})
  assert.equal(locked.applicable,false)
+})
+
+test('large connected assemblies generate bounded windows around actual deviations',()=>{
+ const adjacency=new Map(Array.from({length:808},(_,i)=>[String(i),new Set([String(i-1),String(i+1)].filter(x=>+x>=0&&+x<808))]))
+ const issues=[20,200,600].map(i=>({shaft:{part:String(i)},socket:{part:String(i+1)}}))
+ const windows=cadRepairWindows(issues,adjacency,new Set(['19']),{maxBodies:16})
+ assert.equal(windows.length,3);assert.ok(windows.every(w=>w.length<=16&&!w.includes('19')))
+ assert.ok(issues.every(i=>windows.some(w=>w.includes(i.shaft.part)&&w.includes(i.socket.part))))
+})
+test('explicit selection and fixed anchors have actionable diagnostics',()=>{
+ const {links,displaced}=fixture()
+ const r=previewCadRepair(displaced,links,{fixed:new Set(displaced.map(p=>p.id))})
+ assert.equal(r.applicable,false);assert.equal(r.evaluations,0);assert.ok(r.blockedParts.length>0)
+ assert.ok(r.blockedParts.every(p=>p.reasons.includes('fixed')))
 })

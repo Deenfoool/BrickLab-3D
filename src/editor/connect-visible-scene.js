@@ -4,7 +4,7 @@ import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=p
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {snapScene,snapSceneAsync} from './scene-snap.js?v=preview-connectivity-3'
 import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
-import {previewPrecisionRepair} from './precision-inspector.js?v=preview-cad-2'
+import {previewPrecisionRepair} from './precision-inspector.js?v=preview-cad-3'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
 import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
 
@@ -64,7 +64,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   function repair(name,protectedIds=new Set()){
     const plan=previewPrecisionRepair(current,currentLinks,{belts,hidden,fixed:new Set([...anchors,...protectedIds]),validateCollision:snapOptions.validateCollision,signal:snapOptions.cadSignal})
     limited||=Boolean(plan.limited)
-    if(!plan.applicable)return new Set()
+    if(!plan.applicable){phases.push({name,ok:true,added:0,moved:0,cad:plan.cadDiagnostics,blockedParts:plan.cadBlockedParts});return new Set()}
     if(!accept(name,plan.result))return new Set()
     return new Set([...plan.moved.map(p=>p.id),...(plan.protectedIds??[])])
   }
@@ -89,7 +89,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
   const adjusted=current.filter((p,i)=>!precisionSamePose(p,parts[i])).length
   return {parts:current,links:currentLinks,added:currentLinks.length-links.length,adjusted,conflict,limited,ambiguous,phases,connectivity:inspectConnectivity(current,currentLinks,{belts,hidden}),
     remaining:after.ports.issues.length+after.frame.issues.length+after.gears.issues.length,
-    remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length}
+    remainingPorts:after.ports.issues.length,remainingFrame:after.frame.issues.length,remainingRows:after.gears.issues.length,beforePorts:before.ports.issues.length,beforeFrame:before.frame.issues.length,beforeRows:before.gears.issues.length}
 }
 
 export function connectVisibleScene(parts,links,options={}){

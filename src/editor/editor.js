@@ -1680,7 +1680,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-2')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-3')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       const validateCollision=(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next)
@@ -1712,7 +1712,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-2')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-3')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1729,7 +1729,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         if(!valid())task.abort()
       } })
       if(!valid())return
-      const remaining = result.remaining ? tr(` · Осталось отклонений: ${result.remaining} (см. проверку точности)`, ` · Remaining deviations: ${result.remaining} (see precision inspector)`) : ''
+      const remaining = Number.isFinite(result.beforePorts) ? tr(` · Отклонения соединений: ${result.beforePorts} → ${result.remainingPorts} · Посадки рамы: ${result.beforeFrame} → ${result.remainingFrame}`, ` · Connector deviations: ${result.beforePorts} → ${result.remainingPorts} · Frame seats: ${result.beforeFrame} → ${result.remainingFrame}`) : (result.remaining ? tr(` · Осталось отклонений: ${result.remaining}`, ` · Remaining deviations: ${result.remaining}`) : '')
       const partial = (result.conflict || result.limited ? tr(' · Некоторые исправления пропущены', ' · Some corrections were skipped') : '') + (result.ambiguous ? tr(` · Неоднозначных креплений: ${result.ambiguous}`, ` · Ambiguous contacts: ${result.ambiguous}`) : '')
       if (result.added || result.adjusted) {
         if(!commit({ ...state, parts: result.parts, links: result.links }))return

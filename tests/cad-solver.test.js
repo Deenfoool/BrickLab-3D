@@ -30,3 +30,10 @@ test('sparse path solves a large coupled chain with a stationary boundary',()=>{
  assert.equal(r.ok,true,JSON.stringify(r))
  assert.ok(Math.abs(r.x[n-1]-.01)<.0002)
 })
+
+test('partial least-squares proposals are explicitly opt-in',()=>{
+ const blocks=[{columns:[0],residual:x=>[x[0]-1]},{columns:[0],residual:x=>[x[0]-3]}]
+ assert.equal(solveConstraintBlocks(blocks,1).ok,false)
+ const r=solveConstraintBlocks(blocks,1,{allowPartial:true})
+ assert.equal(r.ok,true);assert.equal(r.partial,true);assert.ok(r.cost<r.initialCost);assert.ok(Math.abs(r.x[0]-2)<1e-5)
+})
