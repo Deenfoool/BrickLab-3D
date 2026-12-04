@@ -1680,10 +1680,12 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=catch-51149-1')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-1')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
+      const validateCollision=(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next)
       openPrecisionInspector({
+        validateCollision,
         language,signal,document:root.ownerDocument,parts:before.parts,links:before.links,belts:before.belts,
         hidden:hiddenBefore,fixed:precisionFixedParts(),importIssues:initialIssues,rejectedConnections,selected:selectionIds(),valid,
         onLocate:ids=>{if(valid()){selectParts(ids);scene.focus(ids)}},
@@ -1710,7 +1712,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-connectivity-3')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-1')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1722,7 +1724,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
         ...hiddenBelts.flatMap(record => [record.a?.part, record.b?.part]),
       ])
       const valid=()=>!signal.aborted&&!task.signal.aborted&&state===before&&mode==='build'&&hidden===hiddenBefore&&!dragActive()&&!pendingPart
-      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, signal:combineSignals([signal,task.signal]),yieldTask:async()=>{
+      const result = await connectVisibleSceneAsync(before.parts, before.links, { belts: before.belts, hidden: hiddenBefore, fixed, rejected: rejectedConnections, validateCollision:(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next), signal:combineSignals([signal,task.signal]),yieldTask:async()=>{
         await new Promise(resolve=>setTimeout(resolve,0))
         if(!valid())task.abort()
       } })

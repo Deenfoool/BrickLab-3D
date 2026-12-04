@@ -4,7 +4,7 @@ import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=p
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {snapScene,snapSceneAsync} from './scene-snap.js?v=preview-connectivity-3'
 import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
-import {previewPrecisionRepair} from './precision-inspector.js?v=catch-51149-1'
+import {previewPrecisionRepair} from './precision-inspector.js?v=preview-cad-1'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
 import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
 
@@ -62,7 +62,7 @@ function* connectVisibleSceneSteps(parts,links,{belts=[],hidden=new Set(),fixed=
     return true
   }
   function repair(name,protectedIds=new Set()){
-    const plan=previewPrecisionRepair(current,currentLinks,{belts,hidden,fixed:new Set([...anchors,...protectedIds])})
+    const plan=previewPrecisionRepair(current,currentLinks,{belts,hidden,fixed:new Set([...anchors,...protectedIds]),validateCollision:snapOptions.validateCollision,signal:snapOptions.cadSignal})
     limited||=Boolean(plan.limited)
     if(!plan.applicable)return new Set()
     if(!accept(name,plan.result))return new Set()
@@ -103,7 +103,7 @@ export function connectVisibleScene(parts,links,options={}){
 }
 
 export async function connectVisibleSceneAsync(parts,links,{signal,yieldTask=()=>new Promise(r=>setTimeout(r,0)),progress=()=>{},...options}={}){
- const iterator=connectVisibleSceneSteps(parts,links,options)
+ const iterator=connectVisibleSceneSteps(parts,links,{...options,cadSignal:signal})
  signal?.throwIfAborted()
  let step=iterator.next()
  while(!step.done){
