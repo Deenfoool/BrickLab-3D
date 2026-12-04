@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 registerHooks({resolve(s,c,next){return next(s==='three'?new URL('../vendor/three/build/three.module.min.js',import.meta.url).href:s,c)}})
 const {createAssembly,connectAligned}=await import('../src/editor/model.js')
-const {previewCadRepair,cadRepairWindows}=await import('../src/editor/cad-repair.js')
+const {previewCadRepair,cadRepairWindows,globalRepairGroups}=await import('../src/editor/cad-repair.js')
 const {auditPrecision}=await import('../src/editor/precision.js')
 const piece=(id,position)=>({id,design:'3700',position,rotation:[0,0,0,1]})
 function fixture(){
@@ -46,4 +46,19 @@ test('explicit selection and fixed anchors have actionable diagnostics',()=>{
  const r=previewCadRepair(displaced,links,{fixed:new Set(displaced.map(p=>p.id))})
  assert.equal(r.applicable,false);assert.equal(r.evaluations,0);assert.ok(r.blockedParts.length>0)
  assert.ok(r.blockedParts.every(p=>p.reasons.includes('fixed')))
+})
+
+test('global solve does not partition a connected 808-body assembly into local windows',()=>{
+ const parts=Array.from({length:808},(_,i)=>({id:String(i)}))
+ const links=parts.slice(1).map((p,i)=>({shaft:{part:String(i)},socket:{part:p.id}}))
+ const groups=globalRepairGroups(parts,links,new Set(['0']),[links[400]])
+ assert.equal(groups.length,1);assert.equal(groups[0].length,807)
+ assert.ok(groups[0].includes('1')&&groups[0].includes('807'))
+})
+test('experimental global repair preserves the locked base and every native link',()=>{
+ const {links,displaced}=fixture()
+ const r=previewCadRepair(displaced,links,{global:true,maxBodies:2000,fixed:new Set(['base'])})
+ assert.ok(r.applicable,JSON.stringify(r.diagnostics))
+ assert.equal(r.result.parts[0],displaced[0])
+ assert.equal(createAssembly(r.result.parts,r.result.links).connections.length,links.length)
 })

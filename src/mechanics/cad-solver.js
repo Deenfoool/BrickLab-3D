@@ -52,9 +52,9 @@ function conjugateGradient(rows,diag,g,lambda,{maxSteps,maxWork,signal}){
  }
  return {step:null,work,limited:true}
 }
-export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=160000,maxLinearWork=30000000,tolerance=1e-6,difference=1e-5,within=()=>true,allowPartial=false,signal}={}){
+export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=160000,maxLinearWork=30000000,tolerance=1e-6,difference=1e-5,within=()=>true,allowPartial=false,maxVariables=1536,signal}={}){
  let x=[],evaluations=0,lambda=1e-3,iterations=0,linearWork=0
- if(!Number.isInteger(n)||n<0||n>1536)return {ok:false,reason:'variable-limit',iterations,evaluations}
+ if(!Number.isInteger(n)||n<0||n>Math.min(12000,maxVariables))return {ok:false,reason:'variable-limit',iterations,evaluations}
  x=Array(n).fill(0)
  const evaluate=(block,p)=>{
   signal?.throwIfAborted()
@@ -86,8 +86,10 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=
    const block=blocks[bi],r=values[bi],columns=[]
    for(const k of [...new Set(block.columns)].sort((a,b)=>a-b)){
     if(!Number.isInteger(k)||k<0||k>=n)return fail('invalid-column')
-    const p=x.slice(),q=x.slice();p[k]+=difference;q[k]-=difference
-    const a=evaluate(block,p),b=evaluate(block,q)
+    // Residual blocks are synchronous and read-only. Perturb one shared
+    // scratch vector rather than copying the entire global state per column.
+    const old=x[k];let a,b
+    try{x[k]=old+difference;a=evaluate(block,x);x[k]=old-difference;b=evaluate(block,x)}finally{x[k]=old}
     if(!a||!b||a.length!==r.length||b.length!==r.length)return evaluations>maxEvaluations?improved('evaluation-limit'):fail('invalid-residual')
     columns.push([k,a.map((v,i)=>(v-b[i])/(2*difference))])
    }
