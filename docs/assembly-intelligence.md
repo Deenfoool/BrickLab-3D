@@ -37,13 +37,36 @@ ordering; it is not a proof of physical feasibility.
   remain visible as warnings. Saved manual edits intentionally flatten the
   generated hierarchy after confirmation.
 
-## Not implemented yet
-Exact mesh/continuous collision solver, full directional blocking graph,
-gravity/hand support, arbitrary rotational insertion, source MPD step import,
-symmetry/repetition detection, dimension/1:1 guides, multi-operation page
-composition, native manual hierarchy editing, and human assembly acceptance
-tests on 858/8845/42099. Full browser rendering and large PDF memory/performance
-must be tested before claiming production quality.
+## Phase 2 additions
+- Optional BVH narrow phase for AABB-obstructed unrelated rigid pairs:
+  continuous swept triangle separating-axis intervals, endpoint containment
+  checks, and conservative rejection on ambiguity or budget exhaustion.
+  Mating pairs retain the earlier connector exemption.
+- Matching source MPD/LDR references are mapped by design and world pose to
+  the existing project. Direct RGB colors are checked when present. Source
+  steps are a candidate order; unsupported or mismatching sources are rejected.
+  Source rotation directives are step boundaries, not camera overrides.
+- Identical translated leaf scopes share build illustrations; both attachment
+  operations and physical part counts remain. Edited, dynamic and mirrored
+  differences prevent merging. General rotation/reflection equivalence is
+  not inferred.
+- Adjacent simple operations can share a page. Guide sheets have physically
+  scaled length references for standard 4L, 6L, 8L and 10L axles; print at 100%.
+  These are length rulers rather than exact part silhouettes.
+- Operation-level note and camera edits persist in a versioned customInstructions
+  object with a model fingerprint. Existing flat arrays remain supported.
+  Changing the model invalidates the saved hierarchy hints. Operation reordering
+  still uses the explicit flat editor.
+- Technical edge outlines and absolute view labels improve the illustrations.
+
+## Remaining limits
+Arbitrary rotational insertion, deformation and gravity/support planning,
+general symmetry equivalence, a full directional blocking graph, exact mating
+surface collision certification, universal dimension silhouettes, and hierarchy
+reordering are not implemented. The continuous test is limited to rigid
+translations and the loaded triangle meshes; it is not a general physical
+assembly proof. Browser rendering, large PDF memory/performance and human
+assembly acceptance on 858/8845/42099 must be tested before production claims.
 
 ## References informing the design
 - Agrawala et al., Designing Effective Step-by-Step Assembly Instructions:
