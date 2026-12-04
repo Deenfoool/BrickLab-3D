@@ -31,9 +31,10 @@ export function instructionInventory(parts,catalog,language,includeIds=true){
  }
  return [...rows.values()].map(r=>({...r,label:r.name+(includeIds&&r.name!==r.design?' · '+r.design:'')+(r.color!==''?' · '+r.color:'')}))
 }
-export function instructionBook(steps,inventory,{cover=true,partsList=true,orientation='portrait'}={}){
- const book=steps.map((s,step)=>({kind:'step',step,parts:s.ids.length}))
+export function instructionBook(steps,inventory,{cover=true,partsList=true,orientation='portrait',descriptors=null,guides=[]}={}){
+ const book=descriptors?[...descriptors]:steps.map((s,step)=>({kind:'step',step,parts:s.ids.length}))
  if(cover)book.unshift({kind:'cover'})
+ if(guides.length)book.push({kind:'guides',rows:guides})
  if(partsList){
   const limit=orientation==='landscape'?22:32
   for(let i=0;i<inventory.length;i+=limit)book.push({kind:'inventory',rows:inventory.slice(i,i+limit)})

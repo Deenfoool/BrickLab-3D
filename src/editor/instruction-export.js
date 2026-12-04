@@ -1,3 +1,4 @@
+import {guidePixels} from './instruction-presentation.js?v=assembly-3'
 // Minimal binary PDF with one JPEG image per page. No external service.
 export function instructionPaper({paper='A4',orientation='portrait'}={}){
  const sizes={A3:[841.89,1190.55],A4:[595.28,841.89],A5:[419.53,595.28]}
@@ -30,7 +31,7 @@ export function instructionPartsLayout(count,width,height){
  const rows=Math.ceil(n/cols),cellWidth=width/cols,cellHeight=Math.min(146,height/rows)
  return {cols,rows,cellWidth,cellHeight,height:rows*cellHeight}
 }
-export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total,operationLabel='',inventoryTitle}){
+export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total,operationLabel='',inventoryTitle,repeatCount=1,rotationHint=false}){
  const landscape=orientation==='landscape',canvas=document.createElement('canvas'),W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
  const ctx=canvas.getContext('2d'),ru=language==='ru',margin=48
  if(!ctx)throw Error('page_render')
@@ -39,6 +40,8 @@ export async function renderInstructionPage({name,index,total,note,inventoryRows
  ctx.fillStyle=style==='technical'?'#ffb448':'#172334';ctx.font='bold 24px sans-serif';ctx.fillText('BRICKLAB 3D',margin,42)
  ctx.fillStyle=style==='technical'?'#fff':'#64748b';ctx.font='22px sans-serif';ctx.fillText(String(operationLabel||name).slice(0,120),margin,76,W-2*margin)
  ctx.fillStyle='#172334';ctx.font='bold 62px sans-serif';ctx.fillText(String(stepIndex+1),margin,177)
+ if(repeatCount>1){ctx.font='bold 30px sans-serif';ctx.fillText(repeatCount+'×',margin,211)}
+ if(rotationHint){ctx.font='bold 18px sans-serif';ctx.fillText(ru?'Поверните':'Rotate',margin,repeatCount>1?240:211)}
  const panelX=margin+138,panelY=119,panelW=W-panelX-margin,panelInner=panelW-24
  const maxPanel=Math.min(H*.38,460),layout=instructionPartsLayout(inventoryRows.length,panelInner,maxPanel-46)
  const panelH=layout.height+40
@@ -56,7 +59,7 @@ export async function renderInstructionPage({name,index,total,note,inventoryRows
   if(includeIds){ctx.fillStyle='#475569';ctx.font=Math.min(16,Math.max(8,idH-2))+'px sans-serif';ctx.fillText(row.design,x+w/2,y+h+1,w-8)}
   ctx.textAlign='left'
  }
- const top=Math.max(205,panelY+panelH+22),footer=note?154:unresolved?108:70
+ const top=Math.max(repeatCount>1&&rotationHint?260:rotationHint||repeatCount>1?235:205,panelY+panelH+22),footer=note?154:unresolved?108:70
  const area={x:margin,y:top,w:W-2*margin,h:Math.max(120,H-top-footer)}
  const bitmap=await createImageBitmap(blob)
  try{const scale=Math.min(area.w/bitmap.width,area.h/bitmap.height);ctx.drawImage(bitmap,area.x+(area.w-bitmap.width*scale)/2,area.y+(area.h-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale)}finally{bitmap.close()}
@@ -96,5 +99,46 @@ export async function renderInstructionExtraPage({name,index,total,kind,rows=[],
  }else throw Error('invalid_page_kind')
  ctx.fillStyle='#64748b';ctx.font='20px sans-serif';ctx.fillText('bricklab-3d.ru',margin,H-42);ctx.textAlign='right';ctx.fillText((index+1)+' / '+total,W-margin,H-42)
  const jpeg=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.9));if(!jpeg)throw Error('page_render')
+ return {jpeg:new Uint8Array(await jpeg.arrayBuffer()),width:W,height:H}
+}
+
+export async function renderInstructionPanels(panels,{orientation='portrait',index,total,language}){
+ const canvas=document.createElement('canvas'),landscape=orientation==='landscape',W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754,ctx=canvas.getContext('2d')
+ if(!ctx||panels.length!==2)throw Error('page_render')
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
+ const cellW=landscape?W/2:W,cellH=landscape?H-35:(H-35)/2
+ for(const [i,p] of panels.entries()){
+  const bitmap=await createImageBitmap(new Blob([p.jpeg],{type:'image/jpeg'}))
+  try{
+   const scale=Math.min((cellW-20)/bitmap.width,(cellH-20)/bitmap.height),x=(landscape?i*cellW:0)+(cellW-bitmap.width*scale)/2,y=(landscape?0:i*cellH)+(cellH-bitmap.height*scale)/2
+   ctx.drawImage(bitmap,x,y,bitmap.width*scale,bitmap.height*scale)
+  }finally{bitmap.close()}
+ }
+ ctx.strokeStyle='#bac4cd';ctx.beginPath()
+ if(landscape){ctx.moveTo(W/2,20);ctx.lineTo(W/2,H-42)}else{ctx.moveTo(24,cellH);ctx.lineTo(W-24,cellH)}
+ ctx.stroke();ctx.fillStyle='#64748b';ctx.font='18px sans-serif';ctx.textAlign='right';ctx.fillText((index+1)+' / '+total,W-30,H-12)
+ const jpeg=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.92));if(!jpeg)throw Error('page_render')
+ return {jpeg:new Uint8Array(await jpeg.arrayBuffer()),width:W,height:H}
+}
+export async function renderInstructionGuides({rows,paper='A4',orientation='portrait',language,index,total}){
+ const canvas=document.createElement('canvas'),landscape=orientation==='landscape',W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754,ctx=canvas.getContext('2d'),ru=language==='ru'
+ if(!ctx)throw Error('page_render')
+ const [pw,ph]=instructionPaper({paper,orientation}),px=mm=>guidePixels(mm,W,H,pw,ph)
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#172334';ctx.font='bold 38px sans-serif';ctx.fillText(ru?'Длина осей · 1:1':'Axle length · 1:1',52,80)
+ ctx.font='23px sans-serif';ctx.fillText(ru?'Печатать в масштабе 100%, без подгонки к странице.':'Print at Actual size / 100%, without fit to page.',52,130,W-104)
+ ctx.fillText(ru?'Линейка длины, не контур детали.':'Length reference, not a part silhouette.',52,164,W-104)
+ let y=245
+ for(const row of rows){
+  const length=px(row.mm),x=52
+  if(x+length>W-52)throw Error('guide_does_not_fit')
+  ctx.font='bold 24px sans-serif';ctx.fillStyle='#172334';ctx.fillText(row.studs+'L · '+row.mm+' mm · '+row.design,x,y)
+  ctx.strokeStyle='#172334';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y+42);ctx.lineTo(x+length,y+42)
+  for(let n=0;n<=row.studs;n++){const at=x+px(n*8);ctx.moveTo(at,y+27);ctx.lineTo(at,y+57)}
+  ctx.stroke();y+=125
+ }
+ const x=52;ctx.font='23px sans-serif';ctx.fillText(ru?'Контроль: 40 мм':'Calibration: 40 mm',x,y+20)
+ ctx.strokeStyle='#172334';ctx.beginPath();ctx.moveTo(x,y+50);ctx.lineTo(x+px(40),y+50);ctx.moveTo(x,y+40);ctx.lineTo(x,y+60);ctx.moveTo(x+px(40),y+40);ctx.lineTo(x+px(40),y+60);ctx.stroke()
+ ctx.fillStyle='#64748b';ctx.font='18px sans-serif';ctx.textAlign='right';ctx.fillText((index+1)+' / '+total,W-30,H-25)
+ const jpeg=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.92));if(!jpeg)throw Error('page_render')
  return {jpeg:new Uint8Array(await jpeg.arrayBuffer()),width:W,height:H}
 }
