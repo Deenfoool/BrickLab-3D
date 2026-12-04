@@ -33,7 +33,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
    if(key==='detail'){
     if(s.value==='current'){steps=structuredClone(originalSteps);plannedTracks=originalTracks;assembly=originalAssembly;options.detail=s.value;page=0;reset();return}
     if(options.detail==='current'&&manualEdited&&!window.confirm(tr('Пересоздать этапы? Ручные комментарии и ракурсы будут сброшены в предпросмотре.','Regenerate steps? Manual notes and angles will be reset in the preview.'))){s.value=options.detail;return}
-    applyResult(generateAssemblyIntelligence(build,models,detailSizes[s.value]));page=0
+    applyResult(generateAssemblyIntelligence(build,models,detailSizes[s.value],{catalog:partsCatalog}));page=0
    }
    options[key]=s.value;reset()
   };return s
@@ -198,5 +198,5 @@ export function openInstructionStudio({document:build,selection,language,signal,
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  dialog.addEventListener('keydown',e=>{if(editing||e.target.matches('input,select,textarea'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();void show(page+(e.key==='ArrowRight'?1:-1))}})
  document.body.append(dialog);dialog.showModal();syncControls();status.textContent=tr('Расчёт последовательности сборки…','Planning assembly order…')
- requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed)return;try{const result=initialAssemblyIntelligence(build,models);applyResult(result);originalAssembly=assembly;originalSteps=structuredClone(steps);originalTracks=plannedTracks;initializing=false;syncControls();reset()}catch{status.textContent=tr('Не удалось рассчитать инструкцию.','Could not plan instructions.')}}))
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed)return;try{const result=initialAssemblyIntelligence(build,models,{catalog:partsCatalog});applyResult(result);originalAssembly=assembly;originalSteps=structuredClone(steps);originalTracks=plannedTracks;initializing=false;syncControls();reset()}catch{status.textContent=tr('Не удалось рассчитать инструкцию.','Could not plan instructions.')}}))
 }

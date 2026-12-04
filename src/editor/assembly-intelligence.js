@@ -75,7 +75,7 @@ export function validateAssemblyOperations(operations,expectedIds){
  return {ok:!errors.length,errors,partCount:introduced.size,unresolved:operations.reduce((n,op)=>n+manual(op.tracks),0),subassemblies:operations.filter(o=>o.kind==='attach').length}
 }
 export function generateAssemblyIntelligence(build,models,requested=4,options={}){
- const ids=build.parts.map(p=>p.id),graph=assemblyGraph(build)
+ const ids=build.parts.map(p=>p.id),graph=assemblyGraph(build,options.catalog)
  if(!ids.length||ids.length>MAX_ASSEMBLY_PARTS||graph.parts.size!==ids.length)throw Error('instruction_limit')
  const baseline=generateSmartInstructions(build,models,requested),order=baseline.steps.flatMap(s=>s.ids),tracks=baseline.tracks.flat(),trackById=new Map(tracks.map(t=>[t.id,t]))
  const rigid=createRigidInstallationPlanner(build,models,{maxChecks:options.maxGroupChecks??2000000})
@@ -115,9 +115,9 @@ export function generateAssemblyIntelligence(build,models,requested=4,options={}
  directAssemblyCameras(operations,new Map(build.parts.map(p=>[p.id,installationBounds(p,models.get(p.design))])))
  return {version:1,operations,report:verified,strategy:operations===hierarchy&&verified.subassemblies?'hierarchical':'adaptive-flat'}
 }
-export function initialAssemblyIntelligence(build,models){
+export function initialAssemblyIntelligence(build,models,options={}){
  if(hasSavedInstructionSteps(build))return {legacy:initialSmartInstructions(build,models)}
- return generateAssemblyIntelligence(build,models)
+ return generateAssemblyIntelligence(build,models,4,options)
 }
 // Compatibility with the existing manual editor. Explicitly flattening is a
 // lossy conversion: an attached unit is not introduced for a second time.

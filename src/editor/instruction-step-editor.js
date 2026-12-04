@@ -1,5 +1,6 @@
+import {generateAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-1'
 import {instructionViews} from './instruction-camera.js?v=local-1'
-import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=assembly-1'
+import {initialSmartInstructions} from './instruction-smart-plan.js?v=assembly-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
 import {createInstructionPlayback} from './instruction-playback.js?v=local-1'
 export {normalizeSteps} from './instruction-steps.js'
@@ -19,7 +20,7 @@ export function openInstructionEditor({document:build,selection,language,signal,
  const split=btn(tr('Выбрать выделение редактора','Use editor selection'),()=>{chosen.clear();for(const id of selected)if(byId.has(id))chosen.add(id);refreshParts()})
  const play=btn(tr('▶ Вся инструкция','▶ Play all'),()=>{if(busy)return;if(playing&&playAll){stop();return}stop();index=0;refresh(false);start(true)})
  const batch=el('select');batch.setAttribute('aria-label',tr('Деталей на этап','Parts per step'));for(const n of [1,2,4,6,8,12,20]){const opt=el('option',null,String(n));opt.value=n;batch.append(opt)}batch.value='4'
- const auto=btn(tr('Автоматически создать этапы','Auto-generate steps'),()=>{if(busy)return;if(!window.confirm(tr('Заменить текущие этапы автоматически созданными? Комментарии будут сброшены.','Replace the current steps with automatically generated steps? Notes will be cleared.')))return;stop();steps=generateSmartInstructions(build,models,Number(batch.value)).steps;index=0;chosen.clear();refresh();notice.textContent=tr('Создано этапов: ','Steps generated: ')+steps.length})
+ const auto=btn(tr('Автоматически создать этапы','Auto-generate steps'),()=>{if(busy)return;if(!window.confirm(tr('Заменить текущие этапы автоматически созданными? Комментарии будут сброшены.','Replace the current steps with automatically generated steps? Notes will be cleared.')))return;stop();steps=flattenAssemblyOperations(generateAssemblyIntelligence(build,models,Number(batch.value),{catalog:partsCatalog,maxDepth:0}).operations);index=0;chosen.clear();refresh();notice.textContent=tr('Создано этапов: ','Steps generated: ')+steps.length})
  const autoControls=el('div','instruction-auto-controls');const batchLabel=el('label');batchLabel.append(el('span',null,tr('Деталей на этап (ориентир)','Parts per step (target)')),batch);autoControls.append(batchLabel,auto)
  const regenerate=btn(tr('Пересчитать траектории','Recalculate paths'),()=>{if(busy)return;stop();planKey='';refresh();notice.textContent=tr('Траектории пересчитаны по текущему порядку этапов.','Paths recalculated for the current step order.')})
  side.append(el('h3',null,tr('Этапы сборки','Assembly steps')),autoControls,stepList,btn('↑',()=>move(-1)),btn('↓',()=>move(1)),play,regenerate,el('h3',null,tr('Детали нового этапа','Parts for new step')),split,partList,add)

@@ -1,11 +1,16 @@
 // Assembly connectivity is derived from actual recorded joints, never distance alone.
-export function assemblyGraph(build){
+export function assemblyPartRole(part,catalog={}){
+ const group=catalog[part.design]?.group
+ return ({beams:'structure',frames:'structure',plates:'structure',baseplates:'structure',axles:'shaft',pins:'fastener',gears:'transmission',joints:'joint',wheels:'wheel',panels:'cover',power:'power',pneumatics:'actuator',flexible:'flexible'})[group]??'unknown'
+}
+export function assemblyGraph(build,catalog={}){
  const parts=new Map(build.parts.map(p=>[p.id,p])),adj=new Map([...parts.keys()].map(id=>[id,new Set()])),links=[]
  for(const link of build.connections??[]){
   const a=link.shaft?.part,b=link.socket?.part
   if(a===b||!parts.has(a)||!parts.has(b))continue
   links.push({a,b,link});adj.get(a).add(b);adj.get(b).add(a)
  }
+ const roles=new Map(build.parts.map(p=>[p.id,assemblyPartRole(p,catalog)]))
  function component(start,allowed,skipA,skipB){
   const found=new Set(),stack=[start]
   while(stack.length){const id=stack.pop();if(found.has(id)||!allowed.has(id))continue;found.add(id);for(const n of adj.get(id))if(!((id===skipA&&n===skipB)||(id===skipB&&n===skipA)))stack.push(n)}
@@ -22,9 +27,19 @@ export function assemblyGraph(build){
    const key=JSON.stringify([...set].sort());if(seen.has(key))return
    const boundary=links.filter(e=>allowed.has(e.a)&&allowed.has(e.b)&&set.has(e.a)!==set.has(e.b))
    if(!boundary.length)return
-   seen.add(key);out.push({ids:ids.filter(id=>set.has(id)),rest,source,name,boundary:boundary.length})
+   seen.add(key);out.push({ids:ids.filter(id=>set.has(id)),rest,source,name,boundary:boundary.length,structuralCount:[...set].filter(id=>roles.get(id)==='structure').length})
   }
   for(const g of build.sceneLayers?.groups??[])if(Array.isArray(g.partIds)&&g.partIds.every(id=>allowed.has(id)))add(g.partIds,'group',g.name)
+  // A connected mechanical island may have several external joints, so it
+  // is a candidate even when the graph has no single bridge at its boundary.
+  const mechanical=new Set(ids.filter(id=>['shaft','transmission','joint','power','fastener'].includes(roles.get(id))))
+  const scanned=new Set()
+  for(const id of mechanical){
+   if(scanned.has(id))continue
+   const island=component(id,mechanical);for(const n of island)scanned.add(n)
+   if(![...island].some(n=>['shaft','transmission','power'].includes(roles.get(n))))continue
+   add([...island],'mechanical')
+  }
   // Tarjan bridges on the induced graph; one graph edge can represent multiple
   // physical joints, which are all retained for motion validation.
   const visited=new Map(),low=new Map(),bridges=[];let tick=0
@@ -36,7 +51,7 @@ export function assemblyGraph(build){
    const small=side.size<=other.length?[...side]:other,big=side.size<=other.length?other:[...side]
    add(small,'bridge');if(big.length<=maxSize&&big.length<=small.length*2)add(big,'bridge')
   }
-  return out.sort((a,b)=>(a.source==='group'?0:1)-(b.source==='group'?0:1)||a.boundary/b.ids.length-b.boundary/a.ids.length||b.ids.length-a.ids.length||a.ids[0].localeCompare(b.ids[0])).slice(0,limit)
+  return out.sort((a,b)=>({group:0,mechanical:1,bridge:2}[a.source]-{group:0,mechanical:1,bridge:2}[b.source])||a.boundary/a.ids.length-b.boundary/b.ids.length||a.structuralCount/a.ids.length-b.structuralCount/b.ids.length||b.ids.length-a.ids.length||a.ids[0].localeCompare(b.ids[0])).slice(0,limit)
  }
- return {parts,adj,links,connected,candidates}
+ return {parts,roles,adj,links,connected,candidates}
 }

@@ -4,7 +4,7 @@ import {registerHooks} from 'node:module'
 const three=new URL('../vendor/three/build/three.module.min.js',import.meta.url).href
 registerHooks({resolve(specifier,context,next){return next(specifier==='three'?three:specifier,context)}})
 const {Box3,Vector3}=await import('three')
-const {assemblyGraph}=await import('../src/editor/assembly-graph.js')
+const {assemblyGraph,assemblyPartRole}=await import('../src/editor/assembly-graph.js')
 const {splitAssemblyOperations,validateAssemblyOperations,generateAssemblyIntelligence,initialAssemblyIntelligence,flattenAssemblyOperations,directAssemblyCameras}=await import('../src/editor/assembly-intelligence.js')
 const {createRigidInstallationPlanner}=await import('../src/editor/instruction-trajectories.js?v=assembly-1')
 const {portsFor}=await import('../src/mechanics/catalog.js')
@@ -71,4 +71,15 @@ test('camera director keeps a coherent direction for unchanged visibility',()=>{
  const ops=[op('root',['a']),op('root',['b'],['a']),op('root',['c'],['a','b'])]
  directAssemblyCameras(ops,new Map())
  assert.deepEqual(ops.map(o=>o.angle),['iso','iso','iso'])
+})
+
+test('semantic mechanical islands may have two boundary connections',()=>{
+ const parts=[part('frame1','beam'),part('frame2','beam'),part('axle','ax'),part('gear','g')]
+ const build={parts,connections:[edge('frame1','frame2'),edge('frame1','axle'),edge('axle','gear'),edge('gear','frame2')]}
+ const catalog={beam:{group:'beams'},ax:{group:'axles'},g:{group:'gears'}}
+ const graph=assemblyGraph(build,catalog)
+ assert.equal(assemblyPartRole(parts[2],catalog),'shaft')
+ assert.equal(graph.roles.get('gear'),'transmission')
+ const candidate=graph.candidates(parts.map(p=>p.id))[0]
+ assert.equal(candidate.source,'mechanical');assert.deepEqual(candidate.ids,['axle','gear']);assert.equal(candidate.boundary,2)
 })
