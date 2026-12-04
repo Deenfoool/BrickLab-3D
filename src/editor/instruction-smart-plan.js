@@ -1,5 +1,5 @@
 import {createInstallationPlanner,installationBounds,planInstallation} from './instruction-trajectories.js?v=smart-order-1'
-import {generateInstructionSteps,initialInstructionSteps,MAX_INSTRUCTION_STEPS} from './instruction-steps.js?v=local-1'
+import {generateInstructionSteps,initialInstructionSteps,MAX_INSTRUCTION_STEPS} from './instruction-steps.js?v=assembly-1'
 import {chooseInstructionView} from './instruction-camera.js?v=local-1'
 
 

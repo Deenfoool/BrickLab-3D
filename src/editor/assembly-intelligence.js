@@ -1,6 +1,6 @@
 import {assemblyGraph} from './assembly-graph.js'
 import {createRigidInstallationPlanner,installationBounds,planInstallation} from './instruction-trajectories.js?v=assembly-1'
-import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=local-1'
+import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-1'
 import {rankInstructionViews,instructionViews} from './instruction-camera.js?v=local-1'
 
 export const MAX_ASSEMBLY_PARTS=2000
@@ -31,12 +31,12 @@ function viewDistance(a,b){const x=normalize(instructionViews[a]??instructionVie
 // Viterbi-style sequence selection on bounded candidate lists. The rank is a
 // heuristic visibility preference; angular continuity is scored globally per scope.
 export function directAssemblyCameras(operations,boxes){
- const scopes=new Map()
+ const scopes=new Map(),budget={remaining:8000000}
  for(const op of operations){if(!scopes.has(op.scopeId))scopes.set(op.scopeId,[]);scopes.get(op.scopeId).push(op)}
  for(const sequence of scopes.values()){
   const stages=[];let prior=[{angle:'iso',cost:0,parent:-1}]
   for(const op of sequence){
-   const ranked=rankInstructionViews(boxes,[...op.beforeIds,...op.ids],op.ids,op.tracks,'iso',{remaining:350000})
+   const ranked=rankInstructionViews(boxes,[...op.beforeIds,...op.ids],op.ids,op.tracks,prior[0]?.angle??'iso',budget)
    const options=[...new Set([...ranked.slice(0,5),...prior.map(p=>p.angle)])].slice(0,12)
    const next=options.map(angle=>{
     let cost=Infinity,parent=0
@@ -64,7 +64,7 @@ export function validateAssemblyOperations(operations,expectedIds){
    for(const id of ids){if(!expected.has(id)||introduced.has(id))errors.push({i,reason:'duplicate_or_unknown',id});introduced.add(id)}
   }else if(op.kind==='attach'){
    const child=scopes.get(op.childScope)
-   if(op.childScope==='root'||op.childScope===op.scopeId||!child||consumed.has(op.childScope)||child.size!==ids.size||[...ids].some(id=>!child.has(id))||op.motion?.kind!=='rigid'||op.motion.ids?.length!==ids.size||op.motion.ids.some(id=>!ids.has(id)))errors.push({i,reason:'invalid_attachment'})
+   if(op.childScope==='root'||op.childScope===op.scopeId||!child||consumed.has(op.childScope)||child.size!==ids.size||[...ids].some(id=>!child.has(id))||op.motion?.kind!=='rigid'||op.motion.ids?.length!==ids.size||new Set(op.motion.ids).size!==ids.size||op.motion.ids.some(id=>!ids.has(id))||!Array.isArray(op.motion.delta)||op.motion.delta.length!==3||!op.motion.delta.every(Number.isFinite)||!(op.motion.distance>0))errors.push({i,reason:'invalid_attachment'})
    consumed.add(op.childScope)
   }else errors.push({i,reason:'unknown_operation'})
   for(const id of ids){if(scope.has(id))errors.push({i,reason:'duplicate_scope_part',id});scope.add(id)}
@@ -88,21 +88,27 @@ export function generateAssemblyIntelligence(build,models,requested=4,options={}
    before.push(...group.ids);return op
   })
  }
- function compile(list,scopeId,scopeName,depth){
-  if(depth>=maxDepth||state.next>=maxNodes||rigid.exhausted)return leaf(list,scopeId,scopeName)
+ function compile(list,scopeId,scopeName,depth,initial){
+  let best=initial??leaf(list,scopeId,scopeName)
+  const score=ops=>ops.reduce((n,op)=>n+manual(op.tracks),0)
+  let unresolved=score(best),units=best.filter(o=>o.kind==='attach').length
+  if(depth>=maxDepth||state.next>=maxNodes||rigid.exhausted)return best
+  let alternatives=0
   for(const candidate of graph.candidates(list)){
-   if(++state.attempts>72||rigid.exhausted)break
+   if(++state.attempts>72||rigid.exhausted||state.next>=maxNodes||alternatives>=3)break
    const motion=rigid.plan(candidate.ids,candidate.rest);if(!motion)continue
+   alternatives++
    const childScope='unit-'+(++state.next),childName=String(candidate.name??'').slice(0,80)
-   // Root's remaining base first, child assembled in its own local context,
-   // then rejoin via one validated rigid operation.
    const base=compile(candidate.rest,scopeId,scopeName,depth+1)
    const child=compile(candidate.ids,childScope,childName,depth+1)
-   return [...base,...child,{kind:'attach',scopeId,scopeName,childScope,childName,beforeIds:candidate.rest,ids:candidate.ids,tracks:[motion],motion,note:'',angle:'iso'}]
+   const proposal=[...base,...child,{kind:'attach',scopeId,scopeName,childScope,childName,beforeIds:candidate.rest,ids:candidate.ids,tracks:[motion],motion,note:'',angle:'iso'}]
+   const n=score(proposal),count=proposal.filter(o=>o.kind==='attach').length
+   if(n<unresolved||n===unresolved&&count>units){best=proposal;unresolved=n;units=count}
+   if(unresolved===0&&units>0)break
   }
-  return leaf(list,scopeId,scopeName)
+  return best
  }
- const flat=leaf(ids,'root',''),hierarchy=compile(ids,'root','',0)
+ const flat=leaf(ids,'root',''),hierarchy=compile(ids,'root','',0,flat)
  const flatReport=validateAssemblyOperations(flat,ids),report=validateAssemblyOperations(hierarchy,ids)
  const operations=report.ok&&report.unresolved<=flatReport.unresolved?hierarchy:flat
  const verified=validateAssemblyOperations(operations,ids);if(!verified.ok)throw Error('invalid_assembly_plan')

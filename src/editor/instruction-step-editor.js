@@ -1,5 +1,5 @@
 import {instructionViews} from './instruction-camera.js?v=local-1'
-import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=local-1'
+import {generateSmartInstructions,initialSmartInstructions} from './instruction-smart-plan.js?v=assembly-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
 import {createInstructionPlayback} from './instruction-playback.js?v=local-1'
 export {normalizeSteps} from './instruction-steps.js'

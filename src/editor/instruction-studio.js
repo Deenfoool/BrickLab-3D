@@ -2,7 +2,7 @@ import {rankInstructionViews} from './instruction-camera.js?v=local-1'
 import {installationBounds} from './instruction-trajectories.js?v=smart-order-1'
 import {instructionPdf,renderInstructionPage,renderInstructionExtraPage} from './instruction-export.js?v=assembly-1'
 import {createProjectPreviewRenderer} from './project-preview.js?v=assembly-1'
-import {hasSavedInstructionSteps} from './instruction-smart-plan.js?v=local-1'
+import {hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-1'
 import {generateAssemblyIntelligence,initialAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
 import {openInstructionEditor} from './instruction-step-editor.js?v=assembly-1'
@@ -52,7 +52,16 @@ export function openInstructionStudio({document:build,selection,language,signal,
  dialog.append(header,rail,main,settings)
  function clearImage(){url=null;image.removeAttribute('src');image.hidden=true}
  function clearUrls(){for(const href of pageUrls.values())URL.revokeObjectURL(href);pageUrls.clear();clearImage()}
- function pageUrl(i,result){if(!pageUrls.has(i)){const href=URL.createObjectURL(new Blob([result.jpeg],{type:'image/jpeg'}));pageUrls.set(i,href);const thumb=thumbs[i]?.querySelector('img');if(thumb)thumb.src=href}return pageUrls.get(i)}
+ function pageUrl(i,result){
+  if(!pageUrls.has(i)){
+   const href=URL.createObjectURL(new Blob([result.jpeg],{type:'image/jpeg'}));pageUrls.set(i,href);const thumb=thumbs[i]?.querySelector('img');if(thumb)thumb.src=href
+  }
+  while(pageUrls.size>48){
+   const old=[...pageUrls.keys()].find(k=>k!==page&&k!==i);if(old===undefined)break
+   URL.revokeObjectURL(pageUrls.get(old));pageUrls.delete(old);thumbs[old]?.querySelector('img')?.removeAttribute('src')
+  }
+  return pageUrls.get(i)
+ }
  function syncControls(){for(const b of [download,advanced,toggle])b.disabled=downloading||editing||initializing;for(const c of settings.querySelectorAll('input,select'))c.disabled=downloading||editing||initializing}
  function shot(doc,angle,highlightIds,installationTracks,renderSignal,extras={}){
   const job=queue.then(()=>{renderSignal.throwIfAborted();lifetime.signal.throwIfAborted();renderer??=createProjectPreviewRenderer({width:1000,height:700,format:'png',requireAll:true,shadow:false,models});return renderer.render(doc,renderSignal,{angle,highlightIds,installationTracks,...extras})})
@@ -118,7 +127,15 @@ export function openInstructionStudio({document:build,selection,language,signal,
      const scale=Math.min(1,60/op.motion.distance),delta=op.motion.delta.map(v=>v*scale),moving=new Set(op.ids)
      renderDoc={...doc,parts:doc.parts.map(p=>moving.has(p.id)?{...p,position:p.position.map((v,i)=>v+delta[i])}:p),connections:doc.connections.filter(l=>moving.has(l.shaft.part)===moving.has(l.socket.part)),belts:doc.belts.filter(b=>moving.has(b.a.part)===moving.has(b.b.part))}
      tracks=[{...op.motion,from:op.motion.to.map((v,i)=>v+delta[i])}]
-    }else inventoryRows=await visualInventory(op.ids,config,renderSignal)
+    }else{
+     inventoryRows=await visualInventory(op.ids,config,renderSignal)
+     if(op.beforeIds.length===0)tracks=[]
+     else if(config.arrows&&op.ids.length===1&&tracks[0]?.kind!=='manual'&&tracks[0]?.distance>0){
+      const t=tracks[0],scale=Math.min(1,48/t.distance),delta=t.from.map((v,i)=>(v-t.to[i])*scale),id=op.ids[0]
+      renderDoc={...doc,parts:doc.parts.map(p=>p.id===id?{...p,position:p.position.map((v,i)=>v+delta[i])}:p),connections:doc.connections.filter(l=>l.shaft.part!==id&&l.socket.part!==id),belts:doc.belts.filter(b=>b.a.part!==id&&b.b.part!==id)}
+      tracks=[{...t,from:t.to.map((v,i)=>v+delta[i])}]
+     }
+    }
     const candidates=rankInstructionViews(worldBoxes,ids,op.ids,op.tracks,op.angle,{remaining:350000}).slice(0,5)
     const blob=await shot(renderDoc,op.angle,op.ids,config.arrows?tracks:[],renderSignal,{autoView:true,viewCandidates:candidates,viewContinuity:1.0,keepColors:true})
     renderSignal.throwIfAborted();if(!blob)throw Error('preview')
@@ -157,7 +174,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
   if(closed||downloading||editing||initializing)return
   downloading=true;syncControls();const cache=revision,config={...options},pages=[]
   try{
-   for(let i=0;i<book.length;i++){lifetime.signal.throwIfAborted();download.textContent=tr('Подготовка ','Preparing ')+(i+1)+' / '+book.length;const result=await cache.get(i);if(closed||cache!==revision)return;pageUrl(i,result);pages.push(result)}
+   for(let i=0;i<book.length;i++){lifetime.signal.throwIfAborted();download.textContent=tr('Подготовка ','Preparing ')+(i+1)+' / '+book.length;const result=await cache.get(i);if(closed||cache!==revision)return;if(i===page||Math.abs(i-page)<=3)pageUrl(i,result);pages.push(result)}
    if(closed||cache!==revision)return
    const blob=instructionPdf(pages,{paper:config.paper,orientation:config.orientation}),href=URL.createObjectURL(blob),a=el('a')
    a.href=href;a.download=build.name.replace(/[\\/:*?"<>|]/g,'-')+'-instructions.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(href),3000)
