@@ -231,3 +231,5 @@
 @media(max-width:800px){.instruction-reader-thumb{min-width:100px}}
 
 .instruction-reader-count[data-warning]{color:#ffcb86}
+
+.instruction-operation-edit{display:grid;gap:8px;padding:12px 0;border-top:1px solid #435064;margin-top:12px}.instruction-operation-edit[hidden]{display:none!important}.instruction-operation-edit textarea{min-height:84px;resize:vertical;width:100%;box-sizing:border-box;background:#253141;color:inherit;border:1px solid #53667c;border-radius:6px;padding:8px}.instruction-operation-edit h3{margin:0}

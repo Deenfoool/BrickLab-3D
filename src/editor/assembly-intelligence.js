@@ -1,3 +1,4 @@
+import {readAssemblyEdits,applyAssemblyEdits} from './assembly-edits.js?v=assembly-5'
 import {assemblyGraph} from './assembly-graph.js'
 import {createRigidInstallationPlanner,installationBounds,planInstallation} from './instruction-trajectories.js?v=assembly-2'
 import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-2'
@@ -127,7 +128,9 @@ export function generateAssemblyIntelligence(build,models,requested=4,options={}
 }
 export function initialAssemblyIntelligence(build,models,options={}){
  if(hasSavedInstructionSteps(build))return {legacy:initialSmartInstructions(build,models)}
- return generateAssemblyIntelligence(build,models,4,options)
+ const edits=readAssemblyEdits(build)
+ const plan=generateAssemblyIntelligence(build,models,edits?.requested??4,{...options,source:edits?.source??options.source})
+ return applyAssemblyEdits(plan,edits)
 }
 // Compatibility with the existing manual editor. Explicitly flattening is a
 // lossy conversion: an attached unit is not introduced for a second time.
