@@ -1,6 +1,6 @@
 import {assemblyGraph} from './assembly-graph.js'
-import {createRigidInstallationPlanner,installationBounds,planInstallation} from './instruction-trajectories.js?v=assembly-1'
-import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-1'
+import {createRigidInstallationPlanner,installationBounds,planInstallation} from './instruction-trajectories.js?v=assembly-2'
+import {generateSmartInstructions,initialSmartInstructions,hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-2'
 import {rankInstructionViews,instructionViews} from './instruction-camera.js?v=local-1'
 
 export const MAX_ASSEMBLY_PARTS=2000
@@ -77,12 +77,12 @@ export function validateAssemblyOperations(operations,expectedIds){
 export function generateAssemblyIntelligence(build,models,requested=4,options={}){
  const ids=build.parts.map(p=>p.id),graph=assemblyGraph(build,options.catalog)
  if(!ids.length||ids.length>MAX_ASSEMBLY_PARTS||graph.parts.size!==ids.length)throw Error('instruction_limit')
- const baseline=generateSmartInstructions(build,models,requested),order=baseline.steps.flatMap(s=>s.ids),tracks=baseline.tracks.flat(),trackById=new Map(tracks.map(t=>[t.id,t]))
- const rigid=createRigidInstallationPlanner(build,models,{maxChecks:options.maxGroupChecks??2000000})
+ const baseline=generateSmartInstructions(build,models,requested,{meshSweep:options.meshSweep}),order=baseline.steps.flatMap(s=>s.ids),tracks=baseline.tracks.flat(),trackById=new Map(tracks.map(t=>[t.id,t]))
+ const rigid=createRigidInstallationPlanner(build,models,{maxChecks:options.maxGroupChecks??2000000,meshSweep:options.meshSweep})
  const state={next:0,attempts:0},maxDepth=options.maxDepth??4,maxNodes=options.maxNodes??24
  function leaf(list,scopeId,scopeName){
   const set=new Set(list),ordered=order.filter(id=>set.has(id))
-  const localTracks=list.length===ids.length?ordered.map(id=>trackById.get(id)):planInstallation(subset(build,list),[{ids:ordered}],models,{preserveOrder:true,externalApproach:true,maxChecks:600000}).flat()
+  const localTracks=list.length===ids.length?ordered.map(id=>trackById.get(id)):planInstallation(subset(build,list),[{ids:ordered}],models,{preserveOrder:true,externalApproach:true,maxChecks:600000,meshSweep:options.meshSweep}).flat()
   const before=[];return splitAssemblyOperations(ordered,graph.parts,localTracks,requested).map(group=>{
    const op={kind:'add',scopeId,scopeName,beforeIds:[...before],ids:group.ids,tracks:group.tracks,note:'',angle:'iso'}
    before.push(...group.ids);return op

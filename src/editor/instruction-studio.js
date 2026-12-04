@@ -1,9 +1,10 @@
+import {createInstructionSweepQuery} from './collision-engine.js?v=instruction-sweep-1'
 import {rankInstructionViews} from './instruction-camera.js?v=local-1'
 import {installationBounds} from './instruction-trajectories.js?v=smart-order-1'
 import {instructionPdf,renderInstructionPage,renderInstructionExtraPage} from './instruction-export.js?v=assembly-1'
 import {createProjectPreviewRenderer} from './project-preview.js?v=assembly-1'
 import {hasSavedInstructionSteps} from './instruction-smart-plan.js?v=assembly-1'
-import {generateAssemblyIntelligence,initialAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-1'
+import {generateAssemblyIntelligence,initialAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-2'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'
 import {openInstructionEditor} from './instruction-step-editor.js?v=assembly-1'
 import {createPageCache,detailSizes,instructionInventory,instructionBook} from './instruction-page-cache.js?v=assembly-1'
@@ -33,7 +34,7 @@ export function openInstructionStudio({document:build,selection,language,signal,
    if(key==='detail'){
     if(s.value==='current'){steps=structuredClone(originalSteps);plannedTracks=originalTracks;assembly=originalAssembly;options.detail=s.value;page=0;reset();return}
     if(options.detail==='current'&&manualEdited&&!window.confirm(tr('Пересоздать этапы? Ручные комментарии и ракурсы будут сброшены в предпросмотре.','Regenerate steps? Manual notes and angles will be reset in the preview.'))){s.value=options.detail;return}
-    applyResult(generateAssemblyIntelligence(build,models,detailSizes[s.value],{catalog:partsCatalog}));page=0
+    applyResult(generateAssemblyIntelligence(build,models,detailSizes[s.value],{catalog:partsCatalog,meshSweep:createInstructionSweepQuery(models)}));page=0
    }
    options[key]=s.value;reset()
   };return s
@@ -198,5 +199,5 @@ export function openInstructionStudio({document:build,selection,language,signal,
  dialog.addEventListener('close',dispose,{once:true});signal.addEventListener('abort',dispose,{once:true})
  dialog.addEventListener('keydown',e=>{if(editing||e.target.matches('input,select,textarea'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();void show(page+(e.key==='ArrowRight'?1:-1))}})
  document.body.append(dialog);dialog.showModal();syncControls();status.textContent=tr('Расчёт последовательности сборки…','Planning assembly order…')
- requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed)return;try{const result=initialAssemblyIntelligence(build,models,{catalog:partsCatalog});applyResult(result);originalAssembly=assembly;originalSteps=structuredClone(steps);originalTracks=plannedTracks;initializing=false;syncControls();reset()}catch{status.textContent=tr('Не удалось рассчитать инструкцию.','Could not plan instructions.')}}))
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed)return;try{const result=initialAssemblyIntelligence(build,models,{catalog:partsCatalog,meshSweep:createInstructionSweepQuery(models)});applyResult(result);originalAssembly=assembly;originalSteps=structuredClone(steps);originalTracks=plannedTracks;initializing=false;syncControls();reset()}catch{status.textContent=tr('Не удалось рассчитать инструкцию.','Could not plan instructions.')}}))
 }
