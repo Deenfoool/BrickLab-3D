@@ -6,7 +6,7 @@ export function instructionPaper({paper='A4',orientation='portrait'}={}){
 }
 export function instructionPdf(pages,options){
  const [paperWidth,paperHeight]=instructionPaper(options)
- if(!Array.isArray(pages)||!pages.length||pages.length>200)throw Error('invalid_pages')
+ if(!Array.isArray(pages)||!pages.length||pages.length>4096)throw Error('invalid_pages')
  const encoder=new TextEncoder(),chunks=[],offsets=[0];let length=0
  const append=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);length+=bytes.length}
  const object=(id,body)=>{offsets[id]=length;append(id+' 0 obj\n');for(const v of body)append(v);append('\nendobj\n')}
@@ -30,21 +30,21 @@ export function instructionPartsLayout(count,width,height){
  const rows=Math.ceil(n/cols),cellWidth=width/cols,cellHeight=Math.min(146,height/rows)
  return {cols,rows,cellWidth,cellHeight,height:rows*cellHeight}
 }
-export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total}){
+export async function renderInstructionPage({name,index,total,note,inventoryRows=[],includeIds=true,blob,language,unresolved=0,orientation='portrait',style='classic',stepIndex=index,stepTotal=total,operationLabel='',inventoryTitle}){
  const landscape=orientation==='landscape',canvas=document.createElement('canvas'),W=canvas.width=landscape?1754:1240,H=canvas.height=landscape?1240:1754
  const ctx=canvas.getContext('2d'),ru=language==='ru',margin=48
  if(!ctx)throw Error('page_render')
  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)
  if(style==='technical'){ctx.fillStyle='#172334';ctx.fillRect(0,0,W,100)}
  ctx.fillStyle=style==='technical'?'#ffb448':'#172334';ctx.font='bold 24px sans-serif';ctx.fillText('BRICKLAB 3D',margin,42)
- ctx.fillStyle=style==='technical'?'#fff':'#64748b';ctx.font='22px sans-serif';ctx.fillText(String(name).slice(0,120),margin,76,W-2*margin)
+ ctx.fillStyle=style==='technical'?'#fff':'#64748b';ctx.font='22px sans-serif';ctx.fillText(String(operationLabel||name).slice(0,120),margin,76,W-2*margin)
  ctx.fillStyle='#172334';ctx.font='bold 62px sans-serif';ctx.fillText(String(stepIndex+1),margin,177)
  const panelX=margin+138,panelY=119,panelW=W-panelX-margin,panelInner=panelW-24
  const maxPanel=Math.min(H*.38,460),layout=instructionPartsLayout(inventoryRows.length,panelInner,maxPanel-46)
  const panelH=layout.height+40
  ctx.fillStyle='#f4f6f8';ctx.fillRect(panelX,panelY,panelW,panelH)
  ctx.strokeStyle='#7d8996';ctx.lineWidth=2;ctx.strokeRect(panelX,panelY,panelW,panelH)
- ctx.fillStyle='#172334';ctx.font='bold 20px sans-serif';ctx.fillText(ru?'Детали шага':'Parts for this step',panelX+12,panelY+25)
+ ctx.fillStyle='#172334';ctx.font='bold 20px sans-serif';ctx.fillText(inventoryTitle??(ru?'Детали шага':'Parts for this step'),panelX+12,panelY+25,panelW-24)
  for(const [i,row] of inventoryRows.entries()){
   const x=panelX+12+(i%layout.cols)*layout.cellWidth,y=panelY+34+Math.floor(i/layout.cols)*layout.cellHeight
   const w=layout.cellWidth,h=layout.cellHeight,quantityH=Math.min(25,h*.25),idH=includeIds?Math.min(18,h*.19):0

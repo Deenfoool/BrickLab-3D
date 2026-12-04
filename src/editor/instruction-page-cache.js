@@ -1,7 +1,7 @@
 // A revision owns its page promises. Failures are retryable, and callers share
 // in-flight work instead of rendering a preview again during PDF export.
 export function createPageCache(count,render){
- if(!Number.isInteger(count)||count<1||count>200)throw Error('invalid_pages')
+ if(!Number.isInteger(count)||count<1||count>4096)throw Error('invalid_pages')
  const pages=new Map(),ready=new Set()
  const controller=new AbortController()
  return {

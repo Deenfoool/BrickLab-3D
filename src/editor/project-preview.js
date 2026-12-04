@@ -119,7 +119,7 @@ export function createProjectPreviewRenderer(options={}) {
         // The visibility ratio is primary; keep a readable insertion arrow.
         let arrow=0,n=0
         for(const t of shot.installationTracks??[]){if(t.kind==='manual')continue;const d=new THREE.Vector3(...t.from).sub(new THREE.Vector3(...t.to)).normalize();arrow+=Math.sqrt(Math.max(0,1-d.dot(dir)**2));n++}
-        score+=(n?.35*arrow/n:0)+(angle===preferred?.13:0)
+        score+=(n?.35*arrow/n:0)+(angle===preferred?(shot.viewContinuity??.13):0)
         if(score>best){result=angle;best=score}
       }
     }catch(error){console.warn('Instruction surface view:',error.message);result=preferred}
@@ -158,7 +158,7 @@ export function createProjectPreviewRenderer(options={}) {
       const emphasized=Array.isArray(shot.highlightIds)?new Set(shot.highlightIds):null
       for (const part of visible) {
         const object = partMesh(models.get(part.design), part.color ?? parts[part.design].color)
-        if(emphasized&&!emphasized.has(part.id))object.userData.finish.color.lerp(new THREE.Color('#a5adb7'),.75)
+        if(emphasized&&!shot.keepColors&&!emphasized.has(part.id))object.userData.finish.color.lerp(new THREE.Color('#a5adb7'),.75)
         previewActuatorMesh(object,part)
         object.position.fromArray(part.position)
         object.quaternion.fromArray(part.rotation)
