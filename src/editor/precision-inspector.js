@@ -1,7 +1,8 @@
+import {createAssembly} from './model.js?v=catch-51149-1'
 import {auditPrecision,connectionKey,precisionLinear,precisionAngle,precisionSamePose} from './precision.js?v=catch-51149-1'
 import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=catch-51149-1'
 import {auditFrameSeats,previewFrameAlignment} from './precision-frame.js?v=catch-51149-1'
-import {previewCadRepair} from './cad-repair.js?v=preview-cad-3'
+import {previewCadRepair} from './cad-repair.js?v=preview-cad-4'
 import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=catch-51149-1'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 
@@ -15,9 +16,18 @@ export function precisionIssueKinds(issue){
 
 export function previewPrecisionRepair(parts,links,options={}){
   // Establish the supporting frame before solving the transmission.
-  const frame=previewFrameAlignment(parts,links,options)
-  const gear=previewGearAlignment(frame.result.parts,frame.result.links,{...options,preserveSeats:frame.preserveSeats})
-  const local=planLocalPrecision(gear.result.parts,gear.result.links,{...options,fixed:new Set([...(options.fixed??[]),...frame.protectedIds,...gear.protectedIds])})
+  const stageDiagnostics=[]
+  const guard=(name,p,l,plan)=>{
+    if(!options.validateCollision||!plan.applicable)return plan
+    const native=createAssembly(p,l,{belts:options.belts??[]})
+    const hit=options.validateCollision(p,native.connections,plan.result.parts,{hidden:options.hidden??new Set(),fixed:options.fixed??new Set()})
+    if(!hit)return plan
+    stageDiagnostics.push({name,reason:'collision-validation',contact:hit})
+    return {...plan,result:{parts:p,links:l},applicable:false,moved:[],resolved:0,protectedIds:new Set(),preserveSeats:new Set()}
+  }
+  const frame=guard('frame',parts,links,previewFrameAlignment(parts,links,options))
+  const gear=guard('gear',frame.result.parts,frame.result.links,previewGearAlignment(frame.result.parts,frame.result.links,{...options,preserveSeats:frame.preserveSeats}))
+  const local=guard('local',gear.result.parts,gear.result.links,planLocalPrecision(gear.result.parts,gear.result.links,{...options,fixed:new Set([...(options.fixed??[]),...frame.protectedIds,...gear.protectedIds])}))
   const cad=previewCadRepair(local.result.parts,local.result.links,{...options,fixed:new Set([...(options.fixed??[]),...frame.protectedIds,...gear.protectedIds])})
   const before=auditPrecision(parts,links,options),after=cad.after
   const remaining=new Set(after.issues.map(connectionKey))
@@ -27,12 +37,12 @@ export function previewPrecisionRepair(parts,links,options={}){
   const finalOffsets=new Map(cad.result.links.map(l=>[connectionKey(l),l.placement.offset]))
   const frameResolved=frame.before.issues.filter(i=>Math.abs(finalOffsets.get(i.key)-i.nominal)<=precisionLinear).length
   const gearAfter=auditGearRows(cad.result.parts,cad.result.links,options)
-  return {...local,result:cad.result,before,after,resolved,moved,cadDiagnostics:cad.diagnostics,cadEvaluations:cad.evaluations,cadBlockedParts:cad.blockedParts,cadScope:cad.scope,frameBefore:frame.before,frameAfter,frameResolved,frameDiagnostics:frame.diagnostics,
+  return {...local,result:cad.result,before,after,resolved,moved,stageDiagnostics,cadDiagnostics:cad.diagnostics,cadEvaluations:cad.evaluations,cadBlockedParts:cad.blockedParts,cadScope:cad.scope,frameBefore:frame.before,frameAfter,frameResolved,frameDiagnostics:frame.diagnostics,
     gearBefore:gear.before,gearAfter,gearDiagnostics:gear.diagnostics,gearResolved:gear.resolved,
     protectedIds:new Set([...frame.protectedIds,...gear.protectedIds]),limited:local.limited||frame.limited||cad.limited,applicable:local.applicable||gear.applicable||frame.applicable||cad.applicable}
 }
 
-export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],selected=[],valid,onLocate,onApply,validateCollision}){
+export function openPrecisionInspector({language,signal,document:d,parts,links,belts,hidden,fixed,importIssues=[],rejectedConnections=[],selected=[],valid,onLocate,onHighlight,onApply,validateCollision}){
   if(signal.aborted||d.querySelector('dialog[open]'))return
   const ru=language==='ru',tr=(r,e)=>ru?r:e
   const report=auditPrecision(parts,links,{hidden})
@@ -158,11 +168,17 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
     if(ids.length){dialog.close();onLocate(ids)}
   })
   locateIssues.disabled=!report.issues.length
+  const highlightIssues=btn(tr('Подсветить отклонения на сцене','Highlight deviations in scene'),()=>{
+    if(!valid()||!onHighlight)return
+    const ids=[...new Set(report.issues.flatMap(i=>[i.shaft.part,i.socket.part]))].filter(id=>!hidden.has(id))
+    dialog.close();onHighlight(ids)
+  })
+  highlightIssues.disabled=!report.issues.length||!onHighlight
   const exportBtn=btn(tr('Скачать отчёт','Export report'),exportReport)
   const recover=btn(tr('Рассчитать восстановление','Preview import recovery'),calculateRecovery)
   recover.hidden=!diagnostics.length
   const discover=btn(tr('Найти и выровнять связи','Find and align connections'),calculateGeometry)
-  actions.append(exportBtn,locateIssues,recover,discover,preview,apply)
+  actions.append(exportBtn,locateIssues,highlightIssues,recover,discover,preview,apply)
   const warning=make('p','precision-note',tr('Проверяются порты, а не поверхности. Локальные исправления и перемещения связанных групп ограничены допустимой геометрией.','Checks ports, not surfaces. Local and rigid group corrections are bounded by validated connector geometry.'))
   footer.append(status,actions,warning)
   dialog.append(header,intro,stats,coverage,frameSection,gearSection,structure,recovery,controls,summary,list,footer)
@@ -233,6 +249,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
       if(!plan.applicable)status.textContent+= ' · '+tr('Безопасное локальное исправление не найдено. Проверь закрепления или запусти поиск связей.','No validated local repair. Check locks or run connection discovery.')
       if(plan.cadScope?.anchors)status.textContent+=' · '+tr('Закреплено для CAD: ','CAD anchors: ')+plan.cadScope.anchors+' · '+tr('Затронутых закреплено: ','Affected anchors: ')+(plan.cadBlockedParts?.length??0)
       if(plan.cadDiagnostics?.length)status.textContent+=' · '+tr('CAD-групп исправлено: ','CAD groups solved: ')+plan.cadDiagnostics.filter(g=>g.reason==='solved').length+'/'+plan.cadDiagnostics.length
+      if(plan.stageDiagnostics?.length)status.textContent+=' · '+tr('Этапы отклонены коллизиями: ','Stages rejected by collision check: ')+plan.stageDiagnostics.length
       if(plan.limited)status.textContent+=' · '+tr('Достигнут лимит расчёта; доступные исправления сохранены.','Calculation limit reached; validated corrections retained.')
       redraw()
     }catch(error){console.error(error);plan=null;apply.hidden=true;filter.options[4].disabled=true;filter.value='all';status.textContent=tr('Расчёт не выполнен. Сборка не изменена.','Calculation failed. Model unchanged.');redraw()}
@@ -272,7 +289,7 @@ export function openPrecisionInspector({language,signal,document:d,parts,links,b
   function exportReport(){
     const payload={format:'bricklab-precision-report',version:1,scope:'saved-visible-connectors',...report,frameSeats:frameReport,gearRows:gearReport,rejectedImportRecords:importIssues,graph,importDiagnostics:diagnostics,importRecovery:importPlan?{restored:importPlan.restored,moved:importPlan.moved,applicable:importPlan.applicable}:null,
       geometryPreview:geometryPlan?{applicable:geometryPlan.applicable,reason:geometryPlan.reason,added:geometryPlan.added,movedPartIds:geometryPlan.moved.map(p=>p.id)}:null,
-      preview:plan?{safe:plan.safe,applicable:plan.applicable,attempts:plan.attempts,limited:plan.limited,movedPartIds:plan.moved.map(p=>p.id),after:plan.after,frameAfter:plan.frameAfter,frameDiagnostics:plan.frameDiagnostics,gearAfter:plan.gearAfter,gearDiagnostics:plan.gearDiagnostics,cadDiagnostics:plan.cadDiagnostics,cadEvaluations:plan.cadEvaluations,cadBlockedParts:plan.cadBlockedParts,cadScope:plan.cadScope,scope:repairScope().selected.length?'selected':'all',resolved:plan.resolved.size}:null}
+      preview:plan?{safe:plan.safe,applicable:plan.applicable,attempts:plan.attempts,limited:plan.limited,movedPartIds:plan.moved.map(p=>p.id),after:plan.after,frameAfter:plan.frameAfter,frameDiagnostics:plan.frameDiagnostics,gearAfter:plan.gearAfter,gearDiagnostics:plan.gearDiagnostics,cadDiagnostics:plan.cadDiagnostics,cadEvaluations:plan.cadEvaluations,cadBlockedParts:plan.cadBlockedParts,cadScope:plan.cadScope,stageDiagnostics:plan.stageDiagnostics,scope:repairScope().selected.length?'selected':'all',resolved:plan.resolved.size,metrics:{before:{count:plan.before.issues.length,maxLateral:plan.before.maxLateral,maxAxial:plan.before.maxAxial,maxAngle:plan.before.maxAngle,maxRoll:plan.before.maxRoll},after:{count:plan.after.issues.length,maxLateral:plan.after.maxLateral,maxAxial:plan.after.maxAxial,maxAngle:plan.after.maxAngle,maxRoll:plan.after.maxRoll}}}:null}
     const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}))
     const a=make('a');a.href=url;a.download='bricklab-precision-report.json';d.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }

@@ -1,5 +1,5 @@
 import {Quaternion,Vector3} from 'three'
-import {solveConstraintBlocks} from '../mechanics/cad-solver.js?v=preview-cad-3'
+import {solveConstraintBlocks} from '../mechanics/cad-solver.js?v=preview-cad-4'
 import {createAssembly,gearPoses,rackPoses} from './model.js?v=preview-cad-1'
 import {portsForPart} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {connectionMode,evaluateInsertion,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
@@ -150,10 +150,19 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
  const adjacency=new Map(parts.map(p=>[p.id,new Set()]))
  for(const l of links){const [a,b]=ends(l);adjacency.get(a)?.add(b);adjacency.get(b)?.add(a)}
  const groups=cadRepairWindows(before.issues,adjacency,anchors,{maxBodies})
- for(const ids of groups){
+ const attempted=new Set()
+ // Wide windows first, then smaller overlapping windows around residual
+ // errors. A failed large solve does not prevent independent pin repair.
+ const widths=[maxBodies,Math.max(4,Math.floor(maxBodies/3)),8]
+ let attemptedGroups=0
+ for(const width of [...new Set(widths)]){
+ const windows=width===maxBodies?groups:cadRepairWindows(report.issues,adjacency,anchors,{maxBodies:width,halo:width<=8?1:2})
+ for(const ids of windows){
   signal?.throwIfAborted()
-  if(diagnostics.length>=maxGroups||evaluations>=maxEvaluations){limited=true;break}
-  const group=new Set(ids)
+  if(attemptedGroups>=maxGroups||evaluations>=maxEvaluations){limited=true;break}
+  const group=new Set(ids),signature=JSON.stringify(ids)
+  if(attempted.has(signature)||!report.issues.some(i=>ends(i).some(id=>group.has(id))))continue
+  attempted.add(signature);attemptedGroups++
   const incident=currentLinks.filter(l=>ends(l).some(id=>group.has(id)))
   const hasBoundary=incident.some(l=>ends(l).some(id=>!group.has(id)))
   // Remove global gauge only when no stationary boundary is present.
@@ -175,7 +184,8 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
   })
   const solve=solveConstraintBlocks(blocks,movable.length*6,{maxEvaluations:Math.min(160000,maxEvaluations-evaluations),tolerance:Math.min(precisionLinear,precisionAngle*angularScale)/4,within,allowPartial:true,signal})
   evaluations+=solve.evaluations
-  if(!solve.ok){limited||=solve.reason.endsWith('limit');diagnostics.push({ids,reason:solve.reason,iterations:solve.iterations});continue}
+  if(!solve.ok){limited||=solve.reason.endsWith('limit');diagnostics.push({ids,reason:solve.reason,iterations:solve.iterations,evaluations:solve.evaluations});continue}
+  if(solve.partial&&solve.reason?.endsWith('limit'))limited=true
   if(!within(solve.x)){diagnostics.push({ids,reason:'movement-budget'});continue}
   const next=current.map(p=>cols.has(p.id)?get(p.id,solve.x):p),nextById=new Map(next.map(p=>[p.id,p]))
   const changes=new Map();let invalid=false
@@ -203,6 +213,8 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
   const beforeCount=report.issues.length,afterCount=after.issues.length
   current=next;currentLinks=nextLinks;report=after
   diagnostics.push({ids,reason:'solved',partial:Boolean(solve.partial),beforeCount,afterCount,iterations:solve.iterations,initialCost:solve.initialCost,cost:solve.cost})
+ }
+ if(attemptedGroups>=maxGroups||evaluations>=maxEvaluations||!report.issues.length)break
  }
  if(report.issues.length&&!groups.length)diagnostics.push({reason:'all-affected-parts-locked-or-unsupported',blockedParts:blockedParts()})
  return result()

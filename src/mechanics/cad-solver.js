@@ -88,7 +88,7 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=
     if(!Number.isInteger(k)||k<0||k>=n)return fail('invalid-column')
     const p=x.slice(),q=x.slice();p[k]+=difference;q[k]-=difference
     const a=evaluate(block,p),b=evaluate(block,q)
-    if(!a||!b||a.length!==r.length||b.length!==r.length)return fail(evaluations>maxEvaluations?'evaluation-limit':'invalid-residual')
+    if(!a||!b||a.length!==r.length||b.length!==r.length)return evaluations>maxEvaluations?improved('evaluation-limit'):fail('invalid-residual')
     columns.push([k,a.map((v,i)=>(v-b[i])/(2*difference))])
    }
    for(const [k,d] of columns){
@@ -104,14 +104,14 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=
    else {
     const cg=conjugateGradient(rows,diag,g,lambda,{maxSteps:Math.min(768,n*2),maxWork:maxLinearWork-linearWork,signal})
     linearWork+=cg.work
-    if(linearWork>=maxLinearWork)return fail('linear-work-limit')
+    if(linearWork>=maxLinearWork)return improved('linear-work-limit')
     step=cg.step
    }
    if(!step||!step.every(Number.isFinite)){lambda*=10;continue}
    const next=x.map((v,i)=>v+step[i])
    if(!within(next)){lambda*=10;continue}
    const r=all(next)
-   if(!r)return fail(evaluations>maxEvaluations?'evaluation-limit':'invalid-residual')
+   if(!r)return evaluations>maxEvaluations?improved('evaluation-limit'):fail('invalid-residual')
    const nextCost=r.reduce((s,v)=>s+norm2(v),0)
    if(nextCost<cost){
     x=next;values=r;cost=nextCost;lambda=Math.max(1e-10,lambda/4);accepted=true;break
