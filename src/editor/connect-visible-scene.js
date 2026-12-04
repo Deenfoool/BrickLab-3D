@@ -4,7 +4,7 @@ import {connectionKey,precisionSamePose,auditPrecision} from './precision.js?v=p
 import {evaluateGearMesh} from '../mechanics/gears.js?v=volvo-actuator-xl-1'
 import {snapScene,snapSceneAsync} from './scene-snap.js?v=preview-connectivity-3'
 import {previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
-import {previewPrecisionRepair} from './precision-inspector.js?v=preview-cad-1'
+import {previewPrecisionRepair} from './precision-inspector.js?v=preview-cad-2'
 import {auditFrameSeats} from './precision-frame.js?v=catch-51149-1'
 import {auditGearRows} from './precision-gears.js?v=catch-51149-1'
 

@@ -22,3 +22,11 @@ test('abort propagates before an estimate is published',()=>{
  const ac=new AbortController();ac.abort()
  assert.throws(()=>solveConstraintBlocks([{columns:[0],residual:x=>[x[0]]}],1,{signal:ac.signal}),{name:'AbortError'})
 })
+
+test('sparse path solves a large coupled chain with a stationary boundary',()=>{
+ const n=180,blocks=[{columns:[0],residual:x=>[x[0]-.01]}]
+ for(let i=1;i<n;i++)blocks.push({columns:[i-1,i],residual:x=>[x[i]-x[i-1]]})
+ const r=solveConstraintBlocks(blocks,n,{maxIterations:32,maxEvaluations:160000})
+ assert.equal(r.ok,true,JSON.stringify(r))
+ assert.ok(Math.abs(r.x[n-1]-.01)<.0002)
+})

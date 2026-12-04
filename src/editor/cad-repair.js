@@ -1,5 +1,5 @@
 import {Quaternion,Vector3} from 'three'
-import {solveConstraintBlocks} from '../mechanics/cad-solver.js?v=preview-cad-1'
+import {solveConstraintBlocks} from '../mechanics/cad-solver.js?v=preview-cad-2'
 import {createAssembly,gearPoses,rackPoses} from './model.js?v=preview-cad-1'
 import {portsForPart} from '../mechanics/catalog.js?v=stage2-differential-1'
 import {connectionMode,evaluateInsertion,portLength} from '../mechanics/axial.js?v=linear-actuator-2'
@@ -68,7 +68,7 @@ function preservesGears(before,after,moving){
 // Local graph closure: all erroneous neighboring joints are solved jointly,
 // plus a bounded halo of exact constraints. Every incident edge, including
 // the stationary boundary, participates in the same solve.
-export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=new Set(),selected=[],maxBodies=24,maxGroups=24,maxEvaluations=120000,maxMove=.5,maxTurn=Math.PI/360,validateCollision,signal}={}){
+export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=new Set(),selected=[],maxBodies=256,maxGroups=32,maxEvaluations=480000,maxMove=.5,maxTurn=Math.PI/360,validateCollision,signal}={}){
  const before=auditPrecision(parts,links,{hidden}),diagnostics=[]
  let current=parts,currentLinks=links,report=before,evaluations=0,limited=false
  const original=new Map(parts.map(p=>[p.id,p]))
@@ -85,14 +85,24 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
  for(const l of links)if(!constraint(l,initial))for(const id of ends(l))anchors.add(id)
  const adjacency=new Map(parts.map(p=>[p.id,new Set()]))
  for(const l of links){const [a,b]=ends(l);adjacency.get(a)?.add(b);adjacency.get(b)?.add(a)}
- const seeds=new Set(before.issues.flatMap(ends).filter(id=>!anchors.has(id))),zone=new Set(seeds)
- for(const id of seeds)for(const other of adjacency.get(id)??[])if(!anchors.has(other))zone.add(other)
- const seen=new Set(),groups=[]
- for(const id of [...zone].sort()){
+ const seeds=new Set(before.issues.flatMap(ends).filter(id=>!anchors.has(id))),seen=new Set(),groups=[]
+ // Use complete connected movable islands whenever feasible. For enormous
+ // assemblies, take a two-ring neighborhood of every affected joint,
+ // retaining every crossing edge as an explicit boundary constraint.
+ for(const id of [...seeds].sort()){
   if(seen.has(id))continue
-  const group=[id];seen.add(id)
-  for(const a of group)for(const b of adjacency.get(a)??[])if(zone.has(b)&&!seen.has(b)){seen.add(b);group.push(b)}
-  groups.push(group.sort())
+  const island=[id];seen.add(id)
+  for(const a of island)for(const b of adjacency.get(a)??[])if(!anchors.has(b)&&!seen.has(b)){seen.add(b);island.push(b)}
+  if(island.length<=Math.min(256,maxBodies)){groups.push(island.sort());continue}
+  let zone=new Set(island.filter(id=>seeds.has(id)))
+  for(let ring=0;ring<2;ring++){const next=new Set(zone);for(const a of zone)for(const b of adjacency.get(a)??[])if(!anchors.has(b))next.add(b);zone=next}
+  const visited=new Set()
+  for(const a of [...zone].sort()){
+   if(visited.has(a))continue
+   const group=[a];visited.add(a)
+   for(const x of group)for(const b of adjacency.get(x)??[])if(zone.has(b)&&!visited.has(b)){visited.add(b);group.push(b)}
+   groups.push(group.sort())
+  }
  }
  for(const ids of groups){
   signal?.throwIfAborted()
@@ -103,7 +113,7 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
   // Remove global gauge only when no stationary boundary is present.
   const movable=ids.filter(id=>hasBoundary||id!==ids[0])
   if(!movable.length){diagnostics.push({ids,reason:'locked'});continue}
-  if(movable.length>Math.min(24,maxBodies)){limited=true;diagnostics.push({ids,reason:'body-limit'});continue}
+  if(movable.length>Math.min(256,maxBodies)){limited=true;diagnostics.push({ids,reason:'body-limit'});continue}
   const byId=new Map(current.map(p=>[p.id,p])),cols=new Map(movable.map((id,i)=>[id,i*6]))
   const records=incident.map(l=>constraint(l,byId))
   if(records.some(c=>!c)){diagnostics.push({ids,reason:'unsupported-boundary'});continue}
@@ -118,7 +128,7 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
     return a.start.distanceTo(b.start)<=maxMove+1e-9&&a.start.clone().addScaledVector(a.axis,length).distanceTo(b.start.clone().addScaledVector(b.axis,length))<=maxMove+1e-9
    })
   })
-  const solve=solveConstraintBlocks(blocks,movable.length*6,{maxEvaluations:Math.min(40000,maxEvaluations-evaluations),tolerance:Math.min(precisionLinear,precisionAngle*angularScale)/4,within,signal})
+  const solve=solveConstraintBlocks(blocks,movable.length*6,{maxEvaluations:Math.min(160000,maxEvaluations-evaluations),tolerance:Math.min(precisionLinear,precisionAngle*angularScale)/4,within,signal})
   evaluations+=solve.evaluations
   if(!solve.ok){limited||=solve.reason.endsWith('limit');diagnostics.push({ids,reason:solve.reason,iterations:solve.iterations});continue}
   if(!within(solve.x)){diagnostics.push({ids,reason:'movement-budget'});continue}
@@ -141,7 +151,8 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
   if(after.unknown!==report.unknown||after.skipped!==report.skipped||after.issues.length>=report.issues.length||after.issues.some(i=>touched.has(connectionKey(i))||!oldIssues.has(connectionKey(i)))){diagnostics.push({ids,reason:'precision-validation'});continue}
   if(!preservesGears(current,next,new Set(movable))){diagnostics.push({ids,reason:'transmission-validation'});continue}
   if(validateCollision){
-   const hit=validateCollision(current,currentLinks,next,{hidden,fixed:anchors})
+   const native=createAssembly(current,currentLinks,{belts})
+   const hit=validateCollision(current,native.connections,next,{hidden,fixed:anchors})
    if(hit){diagnostics.push({ids,reason:'collision-validation',contact:hit});continue}
   }
   current=next;currentLinks=nextLinks;report=after

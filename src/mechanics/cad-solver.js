@@ -17,9 +17,45 @@ function cholesky(A,b,n){
  for(let i=n-1;i>=0;i--){let v=x[i];for(let j=i+1;j<n;j++)v-=L[j*n+i]*x[j];x[i]=v/L[i*n+i]}
  return Array.from(x)
 }
-export function solveConstraintBlocks(blocks,n,{maxIterations=24,maxEvaluations=40000,tolerance=1e-6,difference=1e-5,within=()=>true,signal}={}){
- let x=Array(n).fill(0),evaluations=0,lambda=1e-3,iterations=0
- if(!Number.isInteger(n)||n<0||n>144)return {ok:false,reason:'variable-limit',iterations,evaluations}
+// Matrix-free preconditioned CG for large connected groups. J is stored in
+// sparse residual rows; the damping term keeps the system positive definite.
+function conjugateGradient(rows,diag,g,lambda,{maxSteps,maxWork,signal}){
+ const n=g.length,d=Float64Array.from(diag,v=>lambda*Math.max(1,v))
+ const x=new Float64Array(n),r=Float64Array.from(g,v=>-v),z=new Float64Array(n),p=new Float64Array(n)
+ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0)
+ let work=0
+ const apply=v=>{
+  const out=Float64Array.from(v,(x,i)=>d[i]*x)
+  for(const row of rows){
+   let a=0
+   for(const [k,j] of row){a+=v[k]*j;work++}
+   for(const [k,j] of row){out[k]+=a*j;work++}
+  }
+  return out
+ }
+ for(let i=0;i<n;i++)p[i]=z[i]=r[i]/(diag[i]+d[i])
+ let rz=dot(r,z),initial=Math.sqrt(dot(r,r))
+ if(initial<1e-15)return {step:Array.from(x),work}
+ for(let k=0;k<maxSteps;k++){
+  signal?.throwIfAborted()
+  const Ap=apply(p)
+  if(work>maxWork)return {step:null,work,limited:true}
+  const den=dot(p,Ap)
+  if(!(den>0)||!Number.isFinite(den))return {step:null,work}
+  const alpha=rz/den
+  for(let i=0;i<n;i++){x[i]+=alpha*p[i];r[i]-=alpha*Ap[i]}
+  if(Math.sqrt(dot(r,r))<=Math.max(1e-12,initial*1e-8))return {step:Array.from(x),work}
+  for(let i=0;i<n;i++)z[i]=r[i]/(diag[i]+d[i])
+  const next=dot(r,z),beta=next/rz
+  for(let i=0;i<n;i++)p[i]=z[i]+beta*p[i]
+  rz=next
+ }
+ return {step:null,work,limited:true}
+}
+export function solveConstraintBlocks(blocks,n,{maxIterations=32,maxEvaluations=160000,maxLinearWork=30000000,tolerance=1e-6,difference=1e-5,within=()=>true,signal}={}){
+ let x=[],evaluations=0,lambda=1e-3,iterations=0,linearWork=0
+ if(!Number.isInteger(n)||n<0||n>1536)return {ok:false,reason:'variable-limit',iterations,evaluations}
+ x=Array(n).fill(0)
  const evaluate=(block,p)=>{
   signal?.throwIfAborted()
   if(++evaluations>maxEvaluations)return null
@@ -41,7 +77,7 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=24,maxEvaluations=
  if(!n)return fail('locked')
  for(;iterations<maxIterations;iterations++){
   signal?.throwIfAborted()
-  const A=new Float64Array(n*n),g=new Float64Array(n)
+  const dense=n<=144,A=dense?new Float64Array(n*n):null,g=new Float64Array(n),diag=new Float64Array(n),rows=[]
   for(let bi=0;bi<blocks.length;bi++){
    const block=blocks[bi],r=values[bi],columns=[]
    for(const k of [...new Set(block.columns)].sort((a,b)=>a-b)){
@@ -52,15 +88,21 @@ export function solveConstraintBlocks(blocks,n,{maxIterations=24,maxEvaluations=
     columns.push([k,a.map((v,i)=>(v-b[i])/(2*difference))])
    }
    for(const [k,d] of columns){
-    for(let i=0;i<r.length;i++)g[k]+=d[i]*r[i]
-    for(const [j,e] of columns){let v=0;for(let i=0;i<r.length;i++)v+=d[i]*e[i];A[k*n+j]+=v}
+    for(let i=0;i<r.length;i++){g[k]+=d[i]*r[i];diag[k]+=d[i]*d[i]}
+    if(dense)for(const [j,e] of columns){let v=0;for(let i=0;i<r.length;i++)v+=d[i]*e[i];A[k*n+j]+=v}
    }
+   if(!dense)for(let i=0;i<r.length;i++)rows.push(columns.map(([k,d])=>[k,d[i]]).filter(([,v])=>Math.abs(v)>1e-14))
   }
   let accepted=false
   for(let trial=0;trial<8;trial++){
-   const damped=A.slice()
-   for(let i=0;i<n;i++)damped[i*n+i]+=lambda*Math.max(1,A[i*n+i])
-   const step=cholesky(damped,Array.from(g,v=>-v),n)
+   let step
+   if(dense){const damped=A.slice();for(let i=0;i<n;i++)damped[i*n+i]+=lambda*Math.max(1,diag[i]);step=cholesky(damped,Array.from(g,v=>-v),n)}
+   else {
+    const cg=conjugateGradient(rows,diag,g,lambda,{maxSteps:Math.min(768,n*2),maxWork:maxLinearWork-linearWork,signal})
+    linearWork+=cg.work
+    if(linearWork>=maxLinearWork)return fail('linear-work-limit')
+    step=cg.step
+   }
    if(!step||!step.every(Number.isFinite)){lambda*=10;continue}
    const next=x.map((v,i)=>v+step[i])
    if(!within(next)){lambda*=10;continue}

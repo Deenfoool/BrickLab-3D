@@ -1,7 +1,7 @@
 import {auditPrecision,connectionKey,precisionLinear,precisionAngle,precisionSamePose} from './precision.js?v=catch-51149-1'
 import {auditGearRows,previewGearAlignment} from './precision-gears.js?v=catch-51149-1'
 import {auditFrameSeats,previewFrameAlignment} from './precision-frame.js?v=catch-51149-1'
-import {previewCadRepair} from './cad-repair.js?v=preview-cad-1'
+import {previewCadRepair} from './cad-repair.js?v=preview-cad-2'
 import {planLocalPrecision,previewGeometryAlignment} from './precision-practical.js?v=catch-51149-1'
 import {inspectConstraintGraph,inspectRejectedConnections,previewImportRecovery} from './precision-recovery.js?v=catch-51149-1'
 
