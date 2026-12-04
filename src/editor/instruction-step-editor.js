@@ -1,4 +1,4 @@
-import {generateAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-2'
+import {generateAssemblyIntelligence,flattenAssemblyOperations} from './assembly-intelligence.js?v=assembly-4'
 import {instructionViews} from './instruction-camera.js?v=local-1'
 import {initialSmartInstructions} from './instruction-smart-plan.js?v=assembly-1'
 import {planInstallation} from './instruction-trajectories.js?v=smart-order-1'

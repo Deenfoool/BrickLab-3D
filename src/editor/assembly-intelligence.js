@@ -75,15 +75,25 @@ export function validateAssemblyOperations(operations,expectedIds){
  return {ok:!errors.length,errors,partCount:introduced.size,unresolved:operations.reduce((n,op)=>n+manual(op.tracks),0),subassemblies:operations.filter(o=>o.kind==='attach').length}
 }
 export function generateAssemblyIntelligence(build,models,requested=4,options={}){
- const ids=build.parts.map(p=>p.id),graph=assemblyGraph(build,options.catalog)
+ const ids=build.parts.map(p=>p.id),source=options.source,graph=assemblyGraph(source?{...build,sceneLayers:{...build.sceneLayers,groups:[...(source.groups??[]),...(build.sceneLayers?.groups??[])]}}:build,options.catalog)
  if(!ids.length||ids.length>MAX_ASSEMBLY_PARTS||graph.parts.size!==ids.length)throw Error('instruction_limit')
- const baseline=generateSmartInstructions(build,models,requested,{meshSweep:options.meshSweep}),order=baseline.steps.flatMap(s=>s.ids),tracks=baseline.tracks.flat(),trackById=new Map(tracks.map(t=>[t.id,t]))
+ const baseline=generateSmartInstructions(build,models,requested,{meshSweep:options.meshSweep})
+ let order=baseline.steps.flatMap(s=>s.ids),tracks=baseline.tracks.flat(),sourceUsed=false
+ if(Array.isArray(source?.steps)){
+  const proposed=source.steps.flat(),valid=new Set(ids)
+  if(proposed.length===ids.length&&new Set(proposed).size===ids.length&&proposed.every(id=>valid.has(id))){
+   const checked=planInstallation(build,source.steps.map(ids=>({ids})),models,{preserveOrder:true,externalApproach:true,meshSweep:options.meshSweep}).flat()
+   if(manual(checked)<=manual(tracks)){order=proposed;tracks=checked;sourceUsed=true}
+  }
+ }
+ const trackById=new Map(tracks.map(t=>[t.id,t]))
  const rigid=createRigidInstallationPlanner(build,models,{maxChecks:options.maxGroupChecks??2000000,meshSweep:options.meshSweep})
  const state={next:0,attempts:0},maxDepth=options.maxDepth??4,maxNodes=options.maxNodes??24
  function leaf(list,scopeId,scopeName){
   const set=new Set(list),ordered=order.filter(id=>set.has(id))
   const localTracks=list.length===ids.length?ordered.map(id=>trackById.get(id)):planInstallation(subset(build,list),[{ids:ordered}],models,{preserveOrder:true,externalApproach:true,maxChecks:600000,meshSweep:options.meshSweep}).flat()
-  const before=[];return splitAssemblyOperations(ordered,graph.parts,localTracks,requested).map(group=>{
+  const groups=sourceUsed?source.steps.map(ids=>ids.filter(id=>set.has(id))).filter(ids=>ids.length).flatMap(ids=>splitAssemblyOperations(ids,graph.parts,ids.map(id=>localTracks[ordered.indexOf(id)]),requested)):splitAssemblyOperations(ordered,graph.parts,localTracks,requested)
+  const before=[];return groups.map(group=>{
    const op={kind:'add',scopeId,scopeName,beforeIds:[...before],ids:group.ids,tracks:group.tracks,note:'',angle:'iso'}
    before.push(...group.ids);return op
   })
@@ -92,7 +102,7 @@ export function generateAssemblyIntelligence(build,models,requested=4,options={}
   let best=initial??leaf(list,scopeId,scopeName)
   const score=ops=>ops.reduce((n,op)=>n+manual(op.tracks),0)
   let unresolved=score(best),units=best.filter(o=>o.kind==='attach').length
-  if(depth>=maxDepth||state.next>=maxNodes||rigid.exhausted)return best
+  if(depth>=maxDepth||state.next>=maxNodes||rigid.exhausted||sourceUsed&&!source.groups?.length)return best
   let alternatives=0
   for(const candidate of graph.candidates(list)){
    if(++state.attempts>72||rigid.exhausted||state.next>=maxNodes||alternatives>=3)break
@@ -113,7 +123,7 @@ export function generateAssemblyIntelligence(build,models,requested=4,options={}
  const operations=report.ok&&report.unresolved<=flatReport.unresolved?hierarchy:flat
  const verified=validateAssemblyOperations(operations,ids);if(!verified.ok)throw Error('invalid_assembly_plan')
  directAssemblyCameras(operations,new Map(build.parts.map(p=>[p.id,installationBounds(p,models.get(p.design))])))
- return {version:1,operations,report:verified,strategy:operations===hierarchy&&verified.subassemblies?'hierarchical':'adaptive-flat'}
+ return {version:1,operations,report:verified,sourceUsed,strategy:operations===hierarchy&&verified.subassemblies?'hierarchical':'adaptive-flat'}
 }
 export function initialAssemblyIntelligence(build,models,options={}){
  if(hasSavedInstructionSteps(build))return {legacy:initialSmartInstructions(build,models)}
