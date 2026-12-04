@@ -116,7 +116,7 @@ export function createAssembly(parts, links, { belts,repairLegacyActuators=false
   return assembly
 }
 
-export function connectPlaced(assembly, a, b, { shaft, socket, placement }, checkSaved = false) {
+export function connectPlaced(assembly, a, b, { shaft, socket, placement }, checkSaved = false, previewOnly = false) {
   const male = assembly.port(a.id, shaft.port)
   const female = assembly.port(b.id, socket.port)
   if (!male || !female) return { ok: false, reason: 'invalid-endpoint' }
@@ -141,12 +141,12 @@ export function connectPlaced(assembly, a, b, { shaft, socket, placement }, chec
         Math.abs(Math.sin((fit.placement.roll - measured.placement.roll) / 2)) > .001) {
       return { ok: false, reason: 'invalid-rotation' }
     }
-    return assembly.connect(shaft, socket, fit.placement, options)
+    return previewOnly ? fit : assembly.connect(shaft, socket, fit.placement, options)
   }
   return failure ?? { ok: false, reason: 'closed-entry' }
 }
 
-export function connectAligned(assembly, changed, fixed, { accept = () => true } = {}) {
+export function connectAligned(assembly, changed, fixed, { accept = () => true, previewOnly = false } = {}) {
   const added = []
   for (const a of changed) {
     for (const b of fixed) {
@@ -162,8 +162,8 @@ export function connectAligned(assembly, changed, fixed, { accept = () => true }
           const shaft = { part: shaftPart.id, port: male.id }
           const socket = { part: socketPart.id, port: female.id }
           if (!accept(shaftPart, male, socketPart, female)) continue
-          const fit = connectPlaced(assembly, shaftPart, socketPart, { shaft, socket })
-          if (fit.ok) added.push({ shaft, socket, placement: fit.placement })
+          const fit = connectPlaced(assembly, shaftPart, socketPart, { shaft, socket }, false, previewOnly)
+          if (fit.ok) added.push({ shaft, socket, placement: fit.placement, ...(previewOnly ? { fit } : {}) })
         }
       }
     }
