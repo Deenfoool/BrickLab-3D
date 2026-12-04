@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=stage2-crown-2'
+import { driveScale, driveScaleLimits, driveSettings, forwardVector, newDriveState, prepareTestDrive, resizeKinematicDrive, stepTestDrive } from './vehicle-drive.js?v=motion-native-2'
 
 const labels = {
   ru: {
@@ -208,7 +208,8 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
     el('invert').checked = settings.invert
     showScale(settings.scale)
     previewScale(settings.scale)
-    el('traction').hidden = settings.mode !== 'powered'
+    // Assignment must be accessible even before a drive shaft is chosen.
+    el('traction').hidden = false
     el('assignedDrive').textContent = settings.driveParts.map(nameOf).join(', ') || t.none
     el('assignedSteering').textContent = settings.steering ? nameOf(settings.steering) : t.none
     el('pickDrive').setAttribute('aria-pressed', String(picking === 'drive'))
@@ -227,7 +228,7 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
   }
 
   function change(update) {
-    write(driveSettings({ ...read().config, ...update }))
+    write(driveSettings({ ...vehicle?.settings, ...read().config, ...update }))
     sync()
   }
 
@@ -416,7 +417,9 @@ export function mountDrivePanel(root, { language, scene, models, catalog, read, 
       change({ steering: id })
     } else {
       const { driveParts } = driveSettings(read().config)
-      change({ driveParts: driveParts.includes(id) ? driveParts.filter(part => part !== id) : [...driveParts, id] })
+      const next=driveParts.includes(id)?driveParts.filter(part=>part!==id):[...driveParts,id]
+      change({driveParts:next,mode:next.length?'powered':'push'})
+      if(vehicle?.driven.length){picking=undefined;sync()}
     }
   })
   on(scene.canvas, 'pointercancel', () => { press = undefined })

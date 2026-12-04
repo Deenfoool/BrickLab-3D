@@ -3,7 +3,7 @@
 // physically valid build. Saved topology is evidence, not ground truth.
 import {createAssembly} from './model.js?v=catch-51149-1'
 import {snapSceneAsync} from './scene-snap.js?v=preview-connectivity-3'
-import {previewCadRepair} from './cad-repair.js?v=uce-lab-1'
+import {previewCadRepair} from './cad-repair.js?v=motion-native-2'
 import {auditPrecision,connectionKey,precisionSamePose,precisionLinear,precisionAngle} from './precision.js?v=catch-51149-1'
 import {inspectConnectivity} from './connectivity-graph.js?v=preview-connectivity-2'
 import {portsForPart} from '../mechanics/catalog.js?v=catch-51149-1'

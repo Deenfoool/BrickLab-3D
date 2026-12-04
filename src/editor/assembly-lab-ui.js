@@ -1,5 +1,5 @@
 // Standalone lab dialog; the normal auto-connect command is unchanged.
-import {runAssemblyLab} from './assembly-lab.js?v=uce-lab-1'
+import {runAssemblyLab} from './assembly-lab.js?v=motion-native-2'
 export function openAssemblyLab({d,language,signal,parts,links,belts,hidden,fixed,valid,collisionCheck,onDownload,onReport}){
  if(signal.aborted||d.querySelector('dialog[open]'))return
  const tr=(r,e)=>language==='ru'?r:e

@@ -105,6 +105,23 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
   const settings = driveSettings(input)
   const byId = new Map(parts.map(part => [part.id, part]))
   const wheels = wheelsIn(parts, assembly.connections, models, catalog)
+  // A new build may face along X instead of Z. Infer a sensible heading
+  // from actual wheel axes, not a set-specific orientation.
+  if(!Number.isFinite(input?.heading)&&wheels.length>=2){
+    const candidates=wheels.map(w=>{
+      const c=wheelContact(w,byId.get(w.id),forwardVector(0))
+      return Math.atan2(c.heading.x,c.heading.z)/rad
+    })
+    let best=settings.heading,score=-Infinity
+    for(const angle of [settings.heading,...candidates]){
+      const f=forwardVector(angle),cs=wheels.map(w=>wheelContact(w,byId.get(w.id),f))
+      const aligned=cs.filter(c=>c.heading.dot(f)>.65),stations=aligned.map(c=>c.position.dot(f))
+      const span=stations.length?Math.max(...stations)-Math.min(...stations):0
+      const value=aligned.length*10000+Math.min(span,1000)
+      if(value>score){best=angle;score=value}
+    }
+    settings.heading=best
+  }
   const forward = forwardVector(settings.heading)
   const initial = wheels.map(wheel => wheelContact(wheel, byId.get(wheel.id), forward))
   const origin = new Vector3()
@@ -183,7 +200,7 @@ export function prepareTestDrive(parts, assembly, models, input, catalog = {}) {
   const rolling=[...assigned]
   const aligned = initial.filter(c => c.heading.dot(forward) > .65).length >= 2
   return { parts, byId, settings, forward, origin, lift, wheelbase, initial, groups, driven, rolling, steered, steeringParts, aligned,
-    ready: wheelbase > 5 && aligned && (settings.mode === 'push' || driven.length > 0) }
+    ready: wheelbase > 5 && aligned && (settings.mode === 'push' || driven.length > 0) && (!settings.steering || steered.length > 0) }
 }
 
 export function newDriveState(vehicle, terrain) {

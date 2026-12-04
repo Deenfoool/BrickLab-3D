@@ -14,7 +14,7 @@ const datums=Object.freeze({
  '7101':{design:'7101',shift:[0,-10,0]},
  '7244':{design:'7244',shift:[-10.5,-10,0]},
  // Native satellite support is along Y, imported support along X.
- '62821b':{design:'62821',shift:[0,-36.25,0],turn:-Math.PI/2,ports:{'differential-satellite-support':'shadow-cf0d5773226b'}}
+ '62821b':{design:'62821',shift:[0,-36.25,0],turn:Math.PI/2,ports:{'differential-satellite-support':'shadow-cf0d5773226b'}}
 })
 const key=l=>JSON.stringify([l.shaft.part,l.shaft.port,l.socket.part,l.socket.port])
 const record=({shaft,socket,fit})=>({shaft,socket,placement:fit.placement})

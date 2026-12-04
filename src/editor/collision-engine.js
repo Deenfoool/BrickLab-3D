@@ -265,7 +265,25 @@ function poseChanged(a,b){
   return !sameMatrix(matrix(a),matrix(b))||
     !near(a.previewActuatorRod??0,b.previewActuatorRod??0)||!near(a.previewActuatorInput??0,b.previewActuatorInput??0)
 }
-export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=new Set(),modelFor=p=>models.get(p.design),workBudget=160000}={}){
+// Conservative overlap proxy in both bodies' local frames. It is used ONLY
+// for a confirmed, pre-existing mesh intersection while stepping out of it.
+// A new contact always requires the full narrow-phase check.
+function overlapMeasure(a,b,relative){
+  const bb=b.clone().applyMatrix4(relative)
+  const size=['x','y','z'].map(k=>Math.max(0,Math.min(a.max[k],bb.max[k])-Math.max(a.min[k],bb.min[k])))
+  return {depth:Math.min(...size),volume:size[0]*size[1]*size[2]}
+}
+function separatingOverlap(a,b,old,next){
+  const pairs=[
+    [overlapMeasure(a,b,old),overlapMeasure(a,b,next)],
+    [overlapMeasure(b,a,old.clone().invert()),overlapMeasure(b,a,next.clone().invert())]
+  ]
+  // Both frames must show non-increasing overlap, and at least one must
+  // show a real reduction. A stationary or tangential contact is not a pass.
+  return pairs.every(([p,n])=>n.depth<=p.depth+1e-6&&n.volume<=p.volume+Math.max(1e-6,p.volume*1e-7))&&
+    pairs.some(([p,n])=>n.depth<p.depth-1e-6||n.volume<p.volume-Math.max(1e-6,p.volume*1e-7))
+}
+export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=new Set(),modelFor=p=>models.get(p.design),workBudget=160000,allowEscape=true}={}){
   const visible=parts.filter(p=>!hidden.has(p.id)),original=new Map(visible.map(p=>[p.id,p]))
   const geometry=new Map(visible.map(p=>[p.id,modelFor(p)]))
   const joined=new Map()
@@ -282,23 +300,28 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
   }
   const staticBoxes=new Map(visible.map(p=>[p.id,roughBounds(p,geometry.get(p.id))]))
   const missing=visible.filter(p=>!staticBoxes.get(p.id)).map(p=>p.id)
-  function check(poses,{audit=false,contacts=[],maxContacts=32}={}){
+  function check(poses,{audit=false,contacts=[],maxContacts=32,reference}={}){
     const changes=new Map(poses.filter(p=>original.has(p.id)).map(p=>[p.id,p]))
-    const moving=new Set([...changes].filter(([id,p])=>poseChanged(p,original.get(id))).map(([id])=>id))
+    const previous=new Map((reference??[]).filter(p=>original.has(p.id)).map(p=>[p.id,p]))
+    const getOld=id=>previous.get(id)??original.get(id)
+    const get=id=>changes.get(id)??original.get(id)
+    const moving=new Set([...new Set([...changes.keys(),...previous.keys()])].filter(id=>poseChanged(get(id),getOld(id))))
+    const displaced=new Set([...changes].filter(([id,p])=>poseChanged(p,original.get(id))).map(([id])=>id))
     if(!audit&&!moving.size)return null
     if(!audit&&missing.length)return {kind:'missing-geometry',ids:missing.slice(0,2)}
     if(!audit)for(const id of moving)if(fixed.has(id))return {kind:'locked',ids:[id]}
-    const get=id=>changes.get(id)??original.get(id)
-    const entries=visible.map(p=>({p:get(p.id),box:moving.has(p.id)?roughBounds(get(p.id),geometry.get(p.id)):staticBoxes.get(p.id)}))
+    const entries=visible.map(p=>({p:get(p.id),box:displaced.has(p.id)?roughBounds(get(p.id),geometry.get(p.id)):staticBoxes.get(p.id)}))
       .filter(e=>e.box).sort((a,b)=>a.box.min.x-b.box.min.x)
     const budget={left:workBudget},currentGears=new Map(gearPoses([...changes.values()]).map(g=>[g.part,g]))
+    const previousGears=new Map(gearPoses([...previous.values()]).map(g=>[g.part,g]))
     for(let i=0;i<entries.length;i++)pairLoop: for(let j=i+1;j<entries.length;j++){
       const a=entries[i],b=entries[j]
       if(b.box.min.x>=a.box.max.x-EPS)break
-      if(--budget.left<0)return {kind:'budget',ids:[]}
+      // Static pairs cannot change contact. Never spend the narrow-phase
+      // budget on the hundreds of thousands of chassis/chassis candidates.
       if((!audit&&!moving.has(a.p.id)&&!moving.has(b.p.id))||!overlaps(a.box,b.box))continue
       const pa=a.p,pb=b.p,ids=[pa.id,pb.id],pair=key(...ids)
-      const oa=original.get(pa.id),ob=original.get(pb.id)
+      const oa=getOld(pa.id),ob=getOld(pb.id)
       const sa=shapeFor(geometry.get(pa.id)),sb=shapeFor(geometry.get(pb.id))
       if(!sa?.length||!sb?.length)return {kind:'missing-geometry',ids}
       const connections=joined.get(pair)??[]
@@ -306,25 +329,30 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
       // Its catalog port denotes the mounting datum, not the bearing radius.
       const actuatorMount=connections.find(l=>l.shaft.port==='actuator-housing-seat'&&l.socket.port==='actuator-bracket-seat')
       const seated=actuatorMount && sameMatrix(matrix(pa).invert().multiply(matrix(pb)),matrix(oa).invert().multiply(matrix(ob)))
-      const regions=connections.map(l=>regionForLink(l,get(l.shaft.part),get(l.socket.part))).filter(Boolean)
-      if(meshes.has(pair)){
-        const ga=currentGears.get(pa.id)??gears.get(pa.id),gb=currentGears.get(pb.id)??gears.get(pb.id)
-        if(ga&&gb&&evaluateGearMesh(ga,gb).ok)regions.push(p=>toothBand(ga,p)&&toothBand(gb,p))
+      const allowFor=(pa,pb,get,gearMap)=>{
+        const regions=connections.map(l=>regionForLink(l,get(l.shaft.part),get(l.socket.part))).filter(Boolean)
+        if(meshes.has(pair)){
+          const ga=gearMap.get(pa.id)??gears.get(pa.id),gb=gearMap.get(pb.id)??gears.get(pb.id)
+          if(ga&&gb&&evaluateGearMesh(ga,gb).ok)regions.push(p=>toothBand(ga,p)&&toothBand(gb,p))
+        }
+        if(rackPairs.has(pair)){
+          const rackPart=racks.has(pa.id)?pa:pb
+          const gearId=rackPart===pa?pb.id:pa.id
+          const rack=rackPoses([rackPart])[0]
+          const gear=gearMap.get(gearId)??gears.get(gearId)
+          if(rackMesh(rack,[gear]))regions.push(point=>{
+            const offset=point.clone().sub(rack.start)
+            return Math.abs(offset.dot(rack.axis))<=rack.length/2+contactMargin &&
+              Math.abs(offset.dot(rack.normal))<=3.2*gear.radius/gear.teeth+contactMargin &&
+              Math.abs(offset.dot(vec(gear.axis)))<=rack.width/2+contactMargin && toothBand(gear,point)
+          })
+        }
+        regions.push(...clutchRegions(pa,pb))
+        return p=>regions.some(fn=>fn(p))
+  
       }
-      if(rackPairs.has(pair)){
-        const rackPart=racks.has(pa.id)?pa:pb
-        const gearId=rackPart===pa?pb.id:pa.id
-        const rack=moving.has(rackPart.id)?rackPoses([rackPart])[0]:racks.get(rackPart.id)
-        const gear=currentGears.get(gearId)??gears.get(gearId)
-        if(rackMesh(rack,[gear]))regions.push(point=>{
-          const offset=point.clone().sub(rack.start)
-          return Math.abs(offset.dot(rack.axis))<=rack.length/2+contactMargin &&
-            Math.abs(offset.dot(rack.normal))<=3.2*gear.radius/gear.teeth+contactMargin &&
-            Math.abs(offset.dot(vec(gear.axis)))<=rack.width/2+contactMargin && toothBand(gear,point)
-        })
-      }
-      regions.push(...clutchRegions(pa,pb))
-      const allow=p=>regions.some(fn=>fn(p))
+      const allow=allowFor(pa,pb,get,currentGears)
+      let oldAllow
       for(const x of sa)for(const y of sb){
         if(seated && (actuatorMount.shaft.part===pa.id?x:y).section==='input')continue
         const ma=sectionMatrix(pa,x.section),mb=sectionMatrix(pb,y.section)
@@ -332,9 +360,16 @@ export function createCollisionScene(parts,links,models,{hidden=new Set(),fixed=
         const old=sectionMatrix(oa,x.section).invert().multiply(sectionMatrix(ob,y.section))
         if(!audit&&sameMatrix(relative,old))continue // rigid co-motion never creates a new contact
         if(!overlaps(x.node.box.clone().applyMatrix4(ma),y.node.box.clone().applyMatrix4(mb)))continue
+        if(--budget.left<0)return {kind:'budget',ids}
         const hit=intersectNodes(x.node,y.node,relative,ma,allow,budget)
         if(hit?.limited)return {kind:'budget',ids}
         if(hit?.point){
+          if(!audit&&allowEscape&&reference&&separatingOverlap(x.node.box,y.node.box,old,relative)){
+            oldAllow??=allowFor(oa,ob,getOld,previousGears)
+            const prior=intersectNodes(x.node,y.node,old,sectionMatrix(oa,x.section),oldAllow,budget)
+            if(prior?.limited)return {kind:'budget',ids}
+            if(prior?.point)continue
+          }
           const contact={kind:'contact',ids,sections:[x.section,y.section],point:hit.point.toArray(),normal:hit.normal?.toArray(),otherNormal:hit.otherNormal?.toArray()}
           if(!audit)return contact
           contacts.push(contact)
@@ -417,7 +452,7 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSampl
     }
     if(!s.poses){contact=s;break}
     if(distance>maxTravel){contact={kind:'budget',ids:[]};break}
-    const hit=scene.check(s.poses)
+    const hit=scene.check(s.poses,{reference:poses})
     if(!hit){
       const delta=Math.abs(next-value)
       step=Math.min(maxStep,delta*Math.max(1,Math.min(2,maxTravel/Math.max(distance,1e-8))))
@@ -430,7 +465,7 @@ export function limitMotion(scene,solve,from,to,{maxStep=2,maxTravel=.5,maxSampl
       for(let i=0;i<14&&Math.abs(high-low)>1e-5;i++){
         const mid=(low+high)/2,t=sample(mid)
         if(!t.poses)break
-        const h=scene.check(t.poses)
+        const h=scene.check(t.poses,{reference:poses})
         if(h){high=mid;if(h.kind==='contact'){contact=h;blockedValue=mid;blockedPoses=t.poses}}
         else {low=mid;value=mid;poses=t.poses}
       }

@@ -190,3 +190,21 @@ test('sweep travel accounts for opposing moving bodies',()=>{
  const a=piece('a','collision-box'),b=piece('b','collision-box',[20,0,0])
  assert.equal(createCollisionScene([a,b],[],fixture()).travel([a,b],[moved(a,2),moved(b,18)]),4)
 })
+
+test('motion escapes an existing overlap, blocks deeper penetration and does not re-enter',()=>{
+ const a=piece('a','collision-box'),b=piece('b','collision-box',[9.5,0,0])
+ const scene=createCollisionScene([a,b],[],fixture())
+ const solve=x=>[moved(a,x)]
+ const deeper=limitMotion(scene,solve,0,2,options)
+ assert.equal(deeper.blocked,true);assert.ok(deeper.value<.001)
+ const escape=limitMotion(scene,solve,0,-2,options)
+ assert.equal(escape.blocked,false);assert.equal(escape.value,-2)
+ const reverse=limitMotion(scene,solve,-2,2,options)
+ assert.equal(reverse.contact.kind,'contact');assert.ok(reverse.value<=-.499)
+})
+test('unrelated stationary overlaps cannot exhaust a moving part budget',()=>{
+ const a=piece('moving','collision-box',[100,0,0])
+ const staticParts=Array.from({length:500},(_,i)=>piece('static-'+i,'collision-box',[0,0,0]))
+ const scene=createCollisionScene([a,...staticParts],[],fixture(),{workBudget:20})
+ assert.equal(scene.check([moved(a,101)]),null)
+})

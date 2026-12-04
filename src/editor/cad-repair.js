@@ -55,9 +55,12 @@ function constraint(link,byId){
    const pa=get(a.id),pb=get(b.id),u=worldPort(pa,male),v=worldPort(pb,female)
    const d=u.start.clone().sub(v.start)
    if(sphere)return d.toArray()
-   d.addScaledVector(v.axis,sliding?-d.dot(v.axis):-wanted)
+   const depth=d.dot(v.axis)
+   d.addScaledVector(v.axis,sliding?-depth:-wanted)
    const axis=u.axis.clone().addScaledVector(v.axis,-direction).multiplyScalar(angularScale)
    const result=[...d.toArray(),...axis.toArray()]
+   // Preserve the installed depth as a soft preference, not a physical lock.
+   if(sliding)result.push((depth-offset)*.15)
    if(keyed)result.push(wrap(connectorRoll(pa,male,pb,female)-rollTarget)*angularScale)
    return result
   }}
@@ -200,6 +203,10 @@ export function previewCadRepair(parts,links,{belts=[],fixed=new Set(),hidden=ne
   const records=incident.map(l=>constraint(l,byId)??preservationConstraint(l,byId))
   const get=(id,x)=>pose(byId.get(id),x,cols.get(id))
   const blocks=records.map(c=>({columns:[c.a,c.b].flatMap(id=>cols.has(id)?Array.from({length:6},(_,i)=>cols.get(id)+i):[]),residual:x=>c.residual(id=>get(id,x))}))
+  // Resolve free numerical directions by preferring the original pose.
+  // Otherwise least squares can slide a free axle by several LDU while
+  // correcting a micron-scale import residual.
+  if(global)for(const id of movable){const k=cols.get(id),columns=Array.from({length:6},(_,i)=>k+i);blocks.push({columns,residual:x=>columns.map(i=>x[i]*.05)})}
   const within=x=>movable.every(id=>{
    const p=get(id,x),old=original.get(id)
    if(vec(p.position).distanceTo(vec(old.position))>maxMove+1e-9||quat(p.rotation).angleTo(quat(old.rotation))>maxTurn+1e-9)return false

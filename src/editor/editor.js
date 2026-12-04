@@ -16,7 +16,7 @@ import { mountWorkspace } from './workspace.js?v=motion-native-1'
 import { createEditorAudio } from './audio.js?v=editor-sound'
 import { mountMotorPanel } from './motor-panel.js?v=service-1'
 import { Plane, Quaternion, Vector3 } from 'three'
-import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=preview-collision-1'
+import {createCollisionScene,limitMotion,estimateContactLoad} from './collision-engine.js?v=motion-native-2'
 import { commitActuatorPose } from '../mechanics/actuators.js'
 import { hasConnectors, portsFor } from '../mechanics/catalog.js?v=stage2-differential-1'
 import { baseRotation, mirrorPose, samePose, worldPort } from './placement.js?v=catch-51149-1'
@@ -27,7 +27,7 @@ import { chooseSnapCandidate, nearbyConnections, translationSnaps } from './snap
 import { loadCoreModels, loadPartModel, loadStudioGeometryModel, parts, sections } from './parts.js?v=compat-2'
 import {validateStudioGeometry,studioRenderAsset} from './studio-geometry.js?v=diagnostics-1'
 import {registerStudioProfiles} from '../mechanics/studio-profiles.js'
-import {migrateNativeStudioParts} from './native-studio-migration.js?v=motion-native-1'
+import {migrateNativeStudioParts} from './native-studio-migration.js?v=motion-native-2'
 import {retainMotionPose} from './retained-motion.js?v=motion-native-1'
 import { mountLibrary } from './library.js?v=catalog-engine-1'
 import { createScene } from './scene.js?v=recovery-1'
@@ -40,7 +40,7 @@ import {engineeringReport,downloadEngineeringReport} from './engineering-report.
 import {mechanismMobility} from './mechanism-mobility.js?v=preview-dof-1'
 import { mountScenePartsPanel } from './scene-parts-panel.js?v=menu-studio-2'
 import { hiddenSceneParts, moveToSceneGroup, readSceneLayers } from './scene-layers.js?v=menu-studio-1'
-import { driveTitle, mountDrivePanel } from './drive-panel.js?v=compat-2'
+import { driveTitle, mountDrivePanel } from './drive-panel.js?v=motion-native-2'
 import { mountBeltPanel } from './belt-panel.js?v=belt-drive'
 import { mountTrackPanel, trackLabels } from './track-panel.js?v=level-treads'
 import { upgradeInlineEngineFan } from './inline-engine.js'
@@ -458,7 +458,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   let angle = 0
   let motionSpeed = 1
   let lastPreview = 0
-  let collisionEnabled=readPreference('kinematicCollisions')==='on',collisionScene=null,collisionContact=null,collisionMotion=null
+  let collisionEnabled=readPreference('kinematicCollisions')==='on'||(location.hostname==='preview.bricklab-3d.ru'&&readPreference('kinematicCollisions')!=='off'),collisionScene=null,collisionContact=null,collisionMotion=null
   let collisionTurns=0
   let frame, pendingMotion, settleSelector = false
   let clutchTest
@@ -628,6 +628,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
 
   function persist(showMessage = false) {
+    if(showMessage&&mode==='kinematics'&&!retainCurrentMotion())return false
     const successful = save(currentDocument())
     blackBox.record('save',{mode,parts:state.parts.length,connections:state.links.length})
     if(successful&&showMessage&&state.parts.length)reportFunnel('save')
@@ -1104,8 +1105,9 @@ export async function mountEditor(root, { document, projectId, language, save, d
   // Selection is not a reset command. Freeze the last accepted pose
   // before compiling another mechanism. Each retained pose is undoable.
   function retainCurrentMotion(){
-    if(mode!=='kinematics'||!lastMotionPoses.length||runningMotor||clutchTest)return true
-    stopAnimation()
+    if(mode!=='kinematics'||clutchTest)return true
+    stopAnimation();releaseMotor()
+    if(!lastMotionPoses.length)return true
     const result=retainMotionPose(state.parts,state.links,lastMotionPoses,{belts:state.belts,fixed:new Set(state.layers.lockedPartIds??[])})
     if(!result.ok){
       setMessage(tr('Положение не сохранено: нарушается соединение. Верни механизм в допустимое положение.','Cannot retain pose: a joint would be lost. Return the mechanism to a valid position.'),true)
@@ -1117,9 +1119,10 @@ export async function mountEditor(root, { document, projectId, language, save, d
   }
   function setSelection(id,retain=true) {
     if(retain&&id!==selected&&!retainCurrentMotion())return
+    if(retain&&id===selected&&mode==='kinematics')return
     benchUI.clear()
     stopAnimation()
-    if(collisionEnabled)releaseMotor()
+    releaseMotor()
     clearCollision()
     audio.resetRotation()
     scene.setParts(state.parts)
@@ -1157,6 +1160,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       }))
     const mechanicalChange = geometryChanged || state.links !== next.links || state.belts !== next.belts
     state = next
+    lastMotionPoses=[]
     blackBox.record('state',{mode,parts:state.parts.length,connections:state.links.length})
     setPalette?.update([...state.parts, ...hiddenParts])
     instructionUI?.refreshInventory()
@@ -1709,7 +1713,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision()||location.hostname!=='preview.bricklab-3d.ru')return
     const before=state,hiddenBefore=hidden,valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
     try{
-      const {openAssemblyLab}=await import('./assembly-lab-ui.js?v=uce-lab-1')
+      const {openAssemblyLab}=await import('./assembly-lab-ui.js?v=motion-native-2')
       if(!valid())return
       openAssemblyLab({d:root.ownerDocument,language,signal,parts:before.parts,links:before.links,belts:before.belts,hidden:hiddenBefore,fixed:precisionFixedParts(),valid,
         collisionCheck:(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next),
@@ -1723,7 +1727,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     if(!canInspectPrecision())return
     const before=state,hiddenBefore=hidden
     try{
-      const {openPrecisionInspector}=await import('./precision-inspector.js?v=preview-cad-5')
+      const {openPrecisionInspector}=await import('./precision-inspector.js?v=motion-native-2')
       if(!canInspectPrecision()||state!==before||hidden!==hiddenBefore)return
       const valid=()=>canInspectPrecision()&&state===before&&hidden===hiddenBefore
       const validateCollision=(p,l,next,opts)=>createCollisionScene(p,l,models,{...opts,modelFor:scene.collisionModel}).check(next)
@@ -1756,7 +1760,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     setMessage(t.snapAllWorking, true)
     render()
     try {
-      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=preview-cad-5')
+      const { connectVisibleSceneAsync } = await import('./connect-visible-scene.js?v=motion-native-2')
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       if (signal.aborted || task.signal.aborted || state !== before || mode !== 'build' || hidden !== hiddenBefore || dragActive() || pendingPart) {
         if (message === t.snapAllWorking) setMessage()
@@ -1872,7 +1876,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   function updateHighlights() {
     if(precisionHighlights&&(precisionHighlights.parts!==state.parts||precisionHighlights.links!==state.links||precisionHighlights.hidden!==hidden))precisionHighlights=null
     if(mode==='build'&&precisionHighlights){scene.highlight(precisionHighlights.ids,0xffc247,true);return}
-    if(mode==='kinematics'&&collisionEnabled&&collisionContact?.ids?.length){scene.highlight(collisionContact.ids,0xff5555,true);return}
+    if(mode==='kinematics'&&collisionEnabled&&collisionContact?.kind==='contact'&&collisionContact.ids?.length){scene.highlight(collisionContact.ids,0xff5555,true);return}
     if(mode==='kinematics'&&mapUI.enabled&&transmission?.ok){
       scene.highlight(mappedParts.keys(),0xff6666,true,new Map([...mappedParts].map(([id,key])=>[id,transmissionCodes[key]])))
     }else scene.highlight(activeJoint?.moving ?? additional, 0xffb01b, false)
@@ -2024,7 +2028,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
     blackBox.record('mode',{mode,parts:state.parts.length,connections:state.links.length})
     if(mode!=='kinematics')mapUI.clear()
     additional.clear()
-    setSelection(selected)
+    setSelection(selected,false)
     if (mode === 'testDrive') drivePanel.setActive(true)
     audio.play('tool')
     if (mode === 'kinematics') tutorial?.handle('kinematics')
@@ -2344,6 +2348,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
   on(el('stopRunningMotor'), 'click', () => {
     if (!runningMotor) return
     const id = runningMotor.id
+    if(!retainCurrentMotion())return
     commit({ ...state, parts: state.parts.map(part => part.id === id
       ? { ...part, electric: { ...part.electric, power: 0 } } : part) })
   })
@@ -2357,7 +2362,7 @@ export async function mountEditor(root, { document, projectId, language, save, d
       render()
       return
     }
-    if(runningMotor&&collisionEnabled){releaseMotor();render();return}
+    if(runningMotor){retainCurrentMotion();render();return}
     if (frame) stopAnimation()
     else {
       audio.unlock()
