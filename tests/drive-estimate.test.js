@@ -29,6 +29,20 @@ test('engineering export omits removed collision diagnostics and geometry',()=>{
  const report=engineeringReport({name:'fixture',driver:'a',parts:2,connections:1,belts:0,hidden:0,importIssues:[],motion:{ok:true,spins:new Map([['a',{ratio:1}]])},drive:null,collisions:{truncated:true,samples:[]}})
  assert.equal(report.format,'bricklab-engineering-report')
  assert.equal(Object.hasOwn(report,'collisionInspection'),false)
+ assert.equal(report.collisions,null)
  assert.equal(report.scope.parts,2)
  assert.equal(report.kinematics.spins[0].ratio,1)
+})
+
+test('engineering export summarizes static collision audit without contact geometry',()=>{
+ const report=engineeringReport({name:'fixture',parts:2,connections:1,belts:0,hidden:0,collisions:{complete:false,contacts:[{kind:'contact',ids:['a','b'],sections:['main','main'],point:[1,2,3],normal:[0,1,0]}],missing:['c'],stop:{kind:'budget',ids:[]}}})
+ assert.deepEqual(report.collisions,{complete:false,contacts:[{kind:'contact',ids:['a','b'],sections:['main','main']}],missing:['c'],stop:{kind:'budget',ids:[]}})
+ assert.ok(report.recommendations.some(s=>s.includes('audit incomplete')))
+ assert.ok(report.recommendations.some(s=>s.includes('static intersections')))
+})
+test('engineering export accepts absent or partial optional collision diagnostics',()=>{
+ for(const collisions of [undefined,null,{}, {complete:true}, {complete:true,contacts:[]}]){
+  const r=engineeringReport({name:'fixture',collisions})
+  assert.equal(r.collisions,null)
+ }
 })
